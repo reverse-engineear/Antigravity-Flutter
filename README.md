@@ -346,7 +346,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **109 tests pass**, and `dart analyze lib` reports
+Result at the time of writing: **111 tests pass**, and `dart analyze lib` reports
 0 errors and 0 warnings.
 
 The widget layer was type-checked against the Flutter framework sources with the

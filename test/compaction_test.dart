@@ -189,4 +189,58 @@ void main() {
     expect(messages.first.text, 'task');
     expect(estimateHistoryTokens(messages), greaterThan(100));
   });
+
+  test('consecutive same-role turns are merged for Gemini', () async {
+    expect(
+      mergeRoleTurns([
+        {
+          'role': 'user',
+          'parts': [
+            {'text': 'a'},
+          ],
+        },
+        {
+          'role': 'user',
+          'parts': [
+            {'text': 'b'},
+          ],
+        },
+        {
+          'role': 'model',
+          'parts': [
+            {'text': 'c'},
+          ],
+        },
+      ]).map((turn) => turn['role']),
+      ['user', 'model'],
+    );
+
+    final server = await _ScriptedServer.start([_sse('ok')]);
+    final client = GeminiClient(apiKey: 'k', endpoint: Uri.parse(server.baseUrl));
+    await client
+        .stream(
+          model: model,
+          history: [
+            _message(ChatRole.user, 'the task'),
+            summaryMessage('compact summary'),
+            _message(ChatRole.assistant, 'looking at the file'),
+            ChatMessage(
+              id: uniqueId(),
+              role: ChatRole.tool,
+              text: 'file contents',
+              toolName: 'read_file',
+            ),
+            _message(ChatRole.user, 'continue'),
+          ],
+          systemPrompt: '',
+          tools: const [],
+        )
+        .toList();
+    final sent = jsonDecode(server.requests.single) as Map<String, dynamic>;
+    final contents = (sent['contents'] as List).cast<Map>();
+    expect(contents.map((turn) => turn['role']), ['user', 'model', 'user']);
+    final last = (contents.last['parts'] as List).cast<Map>();
+    expect(last, hasLength(2), reason: 'tool result and next user turn merge');
+    await server.close();
+  });
 }

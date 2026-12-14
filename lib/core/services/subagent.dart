@@ -173,6 +173,8 @@ class SubagentRunner {
             case LlmFailure(:final message):
               failed = true;
               assistant.isError = true;
+              assistant.text =
+                  textBuffer.isEmpty ? message : '$textBuffer\n\n$message';
               run.error = message;
               run.output =
                   textBuffer.isEmpty ? message : '$textBuffer\n\n$message';
@@ -180,9 +182,9 @@ class SubagentRunner {
           }
         }
 
-        assistant
-          ..toolCalls = calls
-          ..text = textBuffer.toString();
+        assistant.toolCalls = calls;
+        // Keep the provider's failure message instead of clearing the bubble.
+        if (!failed) assistant.text = textBuffer.toString();
         if (failed) {
           run.status = SubagentStatus.failed;
           break;

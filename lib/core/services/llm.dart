@@ -102,6 +102,25 @@ String flattenToolCalls(ChatMessage message) {
   return buffer.toString();
 }
 
+/// Gemini rejects two turns with the same role in a row, which a compacted
+/// history (anchor, summary, live turns) or a tool result next to a user
+/// message can easily produce. Adjacent same-role entries are folded into one
+/// turn by appending their parts.
+List<Map<String, dynamic>> mergeRoleTurns(List<Map<String, dynamic>> turns) {
+  final merged = <Map<String, dynamic>>[];
+  for (final turn in turns) {
+    final parts = (turn['parts'] as List? ?? const [])
+        .map((part) => Map<String, dynamic>.from(part as Map))
+        .toList();
+    if (merged.isNotEmpty && merged.last['role'] == turn['role']) {
+      (merged.last['parts'] as List).addAll(parts);
+      continue;
+    }
+    merged.add({...turn, 'parts': parts});
+  }
+  return merged;
+}
+
 Iterable<ChatMessage> _dialogue(List<ChatMessage> history) => history.where(
       (m) => !m.isError && (m.text.trim().isNotEmpty || m.toolCalls.isNotEmpty),
     );
@@ -178,13 +197,15 @@ class GeminiClient implements LlmClient {
       }
     }
 
+    final mergedContents = mergeRoleTurns(contents);
+
     final body = <String, dynamic>{
       'systemInstruction': {
         'parts': [
           {'text': systemPrompt},
         ],
       },
-      'contents': contents,
+      'contents': mergedContents,
       if (tools.isNotEmpty)
         'tools': [
           {'functionDeclarations': tools.map((t) => t.toGemini()).toList()},

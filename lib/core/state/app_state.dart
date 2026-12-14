@@ -1833,7 +1833,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         }
 
         assistant.toolCalls = calls;
-        assistant.text = textBuffer.toString();
+        // A failure already wrote the provider message into `assistant.text`;
+        // overwriting it with the (usually empty) buffer would hide the reason.
+        if (!failed) assistant.text = textBuffer.toString();
         if (failed) break;
 
         if (run.cancelled) break;

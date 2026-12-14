@@ -237,4 +237,41 @@ void main() {
     expect(call.status, ToolStatus.failed);
     expect(call.output, contains('File not found'));
   });
+
+  test('a provider failure keeps its message in the transcript', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      await utf8.decoder.bind(request).join();
+      request.response.statusCode = 500;
+      request.response.write('{"error":{"message":"provider exploded"}}');
+      await request.response.close();
+    });
+    addTearDown(() => server.close(force: true));
+
+    final runner = SubagentRunner(
+      settings: AppSettings(geminiApiKey: 'test-key'),
+      model: model,
+      workspace: Directory.systemTemp.path,
+      toolSpecs: kToolSpecs,
+      execute: (name, args) async => ToolResult('not used'),
+      clientFactory: (m) => GeminiClient(
+        apiKey: 'test-key',
+        endpoint: Uri.parse('http://127.0.0.1:${server.port}'),
+      ),
+    );
+
+    final run = await runner.run(SubagentTask(prompt: 'do something'));
+    expect(run.status, SubagentStatus.failed);
+    expect(run.error, contains('provider exploded'));
+    expect(run.output, contains('provider exploded'));
+
+    final assistant = run.transcript.last;
+    expect(assistant.role, ChatRole.assistant);
+    expect(assistant.isError, isTrue);
+    expect(
+      assistant.text,
+      contains('provider exploded'),
+      reason: 'the failure text must survive the end of the stream',
+    );
+  });
 }
