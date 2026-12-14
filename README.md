@@ -228,6 +228,10 @@ Protocol:
   `Input.dispatchMouseEvent`), `browser_type` (focus + `Input.insertText`, with
   optional Enter), `browser_press`, `browser_eval`, `browser_console`,
   `browser_screenshot`.
+- Every navigation goes through `BrowserUrlPolicy`: only `http(s)` and
+  `about:blank` are accepted, so `file:`, `chrome:`, `javascript:`, `data:` and
+  `view-source:` are rejected before a command reaches Chromium; bare hosts are
+  normalized to `https://`.
 - Tabs: `browser_tabs`, `browser_new_tab`, `browser_select_tab`,
   `browser_close_tab` (by 1-based index, title, URL or target id). Browser-level
   `Target.*` commands are sent without the flattened session id.
@@ -280,11 +284,15 @@ that message index, and drops that checkpoint and everything newer.
   and preview images, Markdown (128 KB clip) or monospace text.
 - **Editor** has a bounded workspace tree, tabs, dirty markers,
   `Ctrl/Cmd+S`, and Markdown preview; reads reject binary/oversized files and
-  writes use the same workspace-escape check as the agent tools.
-- **Terminal** runs the shell under `script` (a real pseudo-terminal) on Linux
-  and macOS, so prompts, colours, `read` and full-screen programs behave
+  writes use the same workspace-escape check as the agent tools. Search results
+  and the agent open files at a specific line, which focuses the field and puts
+  the caret on the match. Conversations can be renamed, deep-copied or deleted
+  from the sidebar's row menu.
+- **Terminal** runs each tab's shell under `script` (a real pseudo-terminal) on
+  Linux and macOS, so prompts, colours, `read` and full-screen programs behave
   normally; Windows falls back to the shell's pipes. Commands are written to
-  stdin, so `cd` and exports persist.
+  stdin, so `cd` and exports persist per tab. `+` opens another shell; each tab
+  keeps its own 2000-line log and PTY, and closing one leaves the rest running.
 - **Search** (rail, palette or `Ctrl/Cmd+Shift+F`) walks the workspace while
   skipping `.git`, `build`, `node_modules` and friends, ignores binary and
   oversized files, and reports path, line and column. `Aa` toggles case, `.*`
@@ -331,7 +339,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **100 tests pass**, and `dart analyze lib` reports
+Result at the time of writing: **101 tests pass**, and `dart analyze lib` reports
 0 errors and 0 warnings.
 
 The widget layer was type-checked against the Flutter framework sources with the
