@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../services/artifacts.dart';
 import '../services/browser.dart';
 import '../services/checkpoints.dart';
+import '../services/context.dart';
 import '../services/llm.dart';
 import '../services/git.dart';
 import '../services/hooks.dart';
@@ -218,32 +219,45 @@ class AppState extends ChangeNotifier {
     return all;
   }
 
-  int get estimatedTokens => _estimateTokens(current?.messages ?? const []);
+  int get estimatedTokens =>
+      estimateHistoryTokens(current?.messages ?? const []);
 
   int compactedCount = 0;
 
-  int _estimateTokens(List<ChatMessage> messages) {
-    var chars = 0;
-    for (final message in messages) {
-      chars += message.text.length + (message.thinking?.length ?? 0);
-      for (final call in message.toolCalls) {
-        chars += call.output?.length ?? 0;
-        chars += call.summary.length;
-      }
-    }
-    return (chars / 4).round();
-  }
-
-  /// Drops the oldest messages once the conversation exceeds the model's
-  /// compaction budget (the "Max Tokens Until Compaction" field in the custom
-  /// model dialog). The first user message is kept as an anchor.
-  void _compactIfNeeded(Conversation conversation) {
+  /// Folds the oldest turns into a model-written summary once the conversation
+  /// exceeds the "Max Tokens Until Compaction" budget of the selected model.
+  /// If the provider cannot summarise, the oldest messages are dropped instead
+  /// so the run never stalls on a full window. The first user message and the
+  /// last few turns are always kept verbatim.
+  Future<void> _compactIfNeeded(
+    Conversation conversation,
+    LlmClient client,
+  ) async {
     final budget = selectedModel.maxTokensUntilCompaction;
     if (budget <= 0) return;
-    while (_estimateTokens(conversation.messages) > budget &&
-        conversation.messages.length > 4) {
-      conversation.messages.removeAt(1);
+    var plan = planCompaction(conversation.messages, budget);
+    for (var pass = 0; pass < 4 && !plan.isEmpty; pass++) {
+      runStatus = 'Compacting context';
+      notifyListeners();
+      final slice = conversation.messages.sublist(
+        plan.start,
+        plan.start + plan.count,
+      );
+      final summary = await summarizeHistory(client, selectedModel, slice);
+      if (summary == null) {
+        dropOldestUntilFit(conversation.messages, budget);
+        compactedCount++;
+        break;
+      }
+      applyCompaction(
+        conversation.messages,
+        plan,
+        summaryMessage(summary, modelLabel: selectedModel.label),
+      );
       compactedCount++;
+      _persist();
+      notifyListeners();
+      plan = planCompaction(conversation.messages, budget);
     }
   }
 
@@ -900,6 +914,17 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
   }
 
   /// Drops the stored token for [name] and reconnects.
+  /// Every cached MCP token, for the Automation center's token list.
+  List<McpOAuthSession> get mcpTokens =>
+      mcpOauth.store.sessions.values.toList(growable: false);
+
+  /// Revokes a cached token by its resource URL (the store's key).
+  void revokeMcpToken(String resource) {
+    mcpOauth.store.sessions.remove(resource);
+    mcpOauth.onChanged?.call();
+    notifyListeners();
+  }
+
   Future<void> signOutMcp(String name) async {
     final config = _mcpConfig(name);
     final url = config == null ? null : Uri.tryParse(config.url.trim());
@@ -1750,7 +1775,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       for (var step = 0; step < 14; step++) {
         if (run.cancelled) break;
 
-        _compactIfNeeded(conversation);
+        await _compactIfNeeded(conversation, client);
 
         final assistant = ChatMessage(
           id: uniqueId(),

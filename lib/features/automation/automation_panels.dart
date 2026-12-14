@@ -8,6 +8,7 @@ import '../../core/services/agent_defs.dart';
 import '../../core/services/battle.dart';
 import '../../core/services/computer.dart';
 import '../../core/services/llm.dart';
+import '../../core/services/mcp_oauth.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
@@ -154,7 +155,7 @@ class _AutomationCenter extends StatefulWidget {
 
 class _AutomationCenterState extends State<_AutomationCenter>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 7, vsync: this);
+  late final TabController _tabs = TabController(length: 8, vsync: this);
 
   AppState get state => widget.state;
 
@@ -206,6 +207,7 @@ class _AutomationCenterState extends State<_AutomationCenter>
                 Tab(text: 'Skills (${state.hub.skills.skills.length})'),
                 Tab(text: 'Agents (${state.hub.agents.definitions.length})'),
                 const Tab(text: 'Usage'),
+                Tab(text: 'MCP tokens (${state.mcpTokens.length})'),
               ],
             ),
             const Divider(height: 1, color: AgColors.border),
@@ -220,6 +222,7 @@ class _AutomationCenterState extends State<_AutomationCenter>
                   _SkillsTab(state: state, refresh: _refresh),
                   _AgentsTab(state: state, refresh: _refresh),
                   _UsageTab(state: state, refresh: _refresh),
+                  _TokensTab(state: state, refresh: _refresh),
                 ],
               ),
             ),
@@ -587,6 +590,89 @@ class _PermissionsTab extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+class _TokensTab extends StatelessWidget {
+  final AppState state;
+  final VoidCallback refresh;
+  const _TokensTab({required this.state, required this.refresh});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = state.mcpTokens;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(14, 10, 14, 0),
+          child: Text(
+            'Access tokens cached for remote MCP servers. Sign-in happens from '
+            'the server row in Settings; revoking a token here forces the next '
+            'request to authorize again.',
+            style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+          ),
+        ),
+        Expanded(
+          child: tokens.isEmpty
+              ? const _Empty('No MCP tokens cached.')
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                  itemCount: tokens.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, color: AgColors.border),
+                  itemBuilder: (context, index) {
+                    final token = tokens[index];
+                    return ListTile(
+                      dense: true,
+                      leading: const Icon(
+                        Icons.key_outlined,
+                        size: 16,
+                        color: AgColors.accent,
+                      ),
+                      title: Text(
+                        token.label,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                      subtitle: Text(
+                        _describe(token),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AgColors.textFaint,
+                        ),
+                      ),
+                      trailing: TextButton(
+                        onPressed: () {
+                          state.revokeMcpToken(token.resource);
+                          refresh();
+                        },
+                        style: TextButton.styleFrom(
+                          foregroundColor: AgColors.red,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        child: const Text('Revoke', style: TextStyle(fontSize: 12)),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  String _describe(McpOAuthSession token) {
+    final expiry = token.credentials.expiresAt;
+    final scope = token.scope.isEmpty ? 'default scope' : token.scope;
+    if (expiry == null) return '$scope · no expiry';
+    final left = expiry.difference(DateTime.now());
+    if (left.isNegative) return '$scope · expired';
+    final minutes = left.inMinutes;
+    final when = minutes < 60
+        ? '$minutes min left'
+        : minutes < 24 * 60
+            ? '${left.inHours} h left'
+            : '${left.inDays} d left';
+    return '$scope · $when';
   }
 }
 

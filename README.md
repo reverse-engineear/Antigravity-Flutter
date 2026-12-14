@@ -50,7 +50,7 @@ desktop, and snapshot the workspace before changing it.
 | Model battle: 2–4 models answer the same prompt side by side | done |
 | Desktop notifications, update manifest check, OAuth PKCE plumbing | done |
 | Agent modes: Agent, Plan (read-only), Accept-edits | done |
-| Inline completion, context meter, compaction budget | done |
+| Inline completion, context meter, summarizing compaction | done |
 | Persistence: conversations, settings, grants, schedules, memory, inbox, usage | done |
 | OS tray, deep-link registration, passkeys, WSL, full LSP | not implemented (platform hooks) |
 
@@ -339,7 +339,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **101 tests pass**, and `dart analyze lib` reports
+Result at the time of writing: **108 tests pass**, and `dart analyze lib` reports
 0 errors and 0 warnings.
 
 The widget layer was type-checked against the Flutter framework sources with the
@@ -362,7 +362,9 @@ constructor arguments, wrong setters and missing imports exactly as
   only support the `plain` challenge or a pre-registered client still need an
   `Authorization` header. WSL and Dev Containers are not implemented.
 - Checkpoints are not git-backed; the snapshot is bounded and best-effort.
-- Compaction is a trim (oldest messages dropped), not a summarization pass.
+- Compaction asks the current model for a dense summary of the oldest turns,
+  keeps the task message and the last six turns verbatim, and falls back to
+  dropping messages when the provider cannot summarize.
 - Inline completion is one model call around the cursor, not a local model.
 - The editor has no LSP, inline diffs, multi-cursor or HTML rendering.
 - OS tray, deep links, WebAuthn/passkeys, WSL and device chooser need platform

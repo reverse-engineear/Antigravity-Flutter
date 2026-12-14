@@ -129,7 +129,7 @@ class RightPanel extends StatelessWidget {
                       if (state.selectedModel.maxTokensUntilCompaction > 0)
                         Text(
                           'compacts at ${state.selectedModel.maxTokensUntilCompaction}'
-                          '${state.compactedCount > 0 ? " · ${state.compactedCount} dropped" : ""}',
+                          '${state.compactedCount > 0 ? " · ${state.compactedCount} compacted" : ""}',
                           style: const TextStyle(
                             fontSize: 10.5,
                             color: AgColors.textFaint,
