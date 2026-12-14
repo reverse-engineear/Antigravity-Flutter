@@ -142,10 +142,11 @@ class RulesSection extends StatelessWidget {
                   color: AgColors.amber,
                 ),
                 const SizedBox(width: 7),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Global rules (Settings)',
-                    style: TextStyle(fontSize: 11, color: AgColors.textDim),
+                    style: const TextStyle(
+                        fontSize: 11, color: AgColors.textDim),
                   ),
                 ),
               ],

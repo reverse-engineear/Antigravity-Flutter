@@ -385,8 +385,9 @@ class AppState extends ChangeNotifier {
 
   ToolResult _updateTasks(Map<String, dynamic> args) {
     final conversation = current;
-    if (conversation == null)
+    if (conversation == null) {
       return ToolResult('No conversation.', failed: true);
+    }
     final raw = args['tasks'];
     if (raw is! List) {
       return ToolResult('update_tasks needs a tasks array.', failed: true);
@@ -862,8 +863,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final trimmed = text.trim();
     if (trimmed.isEmpty || streaming) return;
     final conversation = current ?? (current = _newConversationObject());
-    if (!conversations.contains(conversation))
+    if (!conversations.contains(conversation)) {
       conversations.insert(0, conversation);
+    }
 
     conversation.messages.add(
       ChatMessage(
@@ -1364,8 +1366,18 @@ Guidelines:
     });
   }
 
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) {
+      super.notifyListeners();
+    }
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     _persistDebounce.dispose();
     unawaited(mcp.dispose());
     unawaited(closeBrowser());

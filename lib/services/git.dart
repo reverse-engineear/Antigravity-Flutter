@@ -209,7 +209,7 @@ Future<GitResult> readGitDiff(
         }
       }
     }
-    return GitResult(true, '');
+    return const GitResult(true, '');
   } catch (error) {
     return GitResult(false, '$error');
   }

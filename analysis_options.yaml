@@ -6,3 +6,6 @@ analyzer:
     deprecated_member_use: ignore
   exclude:
     - build/**
+    - windows/**
+    - macos/**
+    - linux/**

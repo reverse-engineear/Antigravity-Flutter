@@ -182,16 +182,16 @@ class _EmptyManager extends StatelessWidget {
         children: [
           const Icon(Icons.hub_outlined, size: 28, color: AgColors.textFaint),
           const SizedBox(height: 10),
-          const Text(
+          Text(
             'No background agents yet',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'The main agent can call spawn_subagent to run parallel or browser '
             'agents. Their runs appear here and in the Agent panel.',
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 11.5,
               color: AgColors.textFaint,
               height: 1.5,

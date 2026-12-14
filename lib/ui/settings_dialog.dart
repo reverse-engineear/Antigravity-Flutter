@@ -374,15 +374,18 @@ class _SettingsDialogState extends State<SettingsDialog> {
                           subtitle:
                               'Composer and workspace shortcuts. On macOS, Cmd works wherever Ctrl is listed.',
                           child: Column(
-                            children: const [
-                              _ShortcutRow('Ctrl/Cmd+K', 'Command palette'),
-                              _ShortcutRow('Ctrl/Cmd+J', 'Toggle terminal'),
-                              _ShortcutRow(
+                            children: [
+                              const _ShortcutRow(
+                                  'Ctrl/Cmd+K', 'Command palette'),
+                              const _ShortcutRow(
+                                  'Ctrl/Cmd+J', 'Toggle terminal'),
+                              const _ShortcutRow(
                                   'Ctrl/Cmd+S', 'Save the active editor tab'),
-                              _ShortcutRow('Enter', 'Send the message'),
-                              _ShortcutRow(
+                              const _ShortcutRow('Enter', 'Send the message'),
+                              const _ShortcutRow(
                                   'Shift+Enter', 'New line in the composer'),
-                              _ShortcutRow('@', 'Mention a workspace file'),
+                              const _ShortcutRow(
+                                  '@', 'Mention a workspace file'),
                               _ShortcutRow(
                                   '/', 'Composer command (/help lists them)'),
                             ],

@@ -106,17 +106,22 @@ class ToolRunner {
 
   String _resolve(String? raw) {
     final path = (raw == null || raw.trim().isEmpty) ? '.' : raw.trim();
-    final absolute = path.startsWith('/')
-        ? _normalize(path)
-        : _normalize('${_root()}/$path');
+    final cleanPath = path.replaceAll('\\', '/');
+    final isAbs = cleanPath.startsWith('/') ||
+        RegExp(r'^[a-zA-Z]:').hasMatch(cleanPath);
+    final absolute = isAbs
+        ? _normalize(cleanPath)
+        : _normalize('${_root()}/$cleanPath');
     final root = _normalize(_root());
     if (absolute == root || absolute.startsWith('$root/')) return absolute;
     throw StateError('Path escapes the workspace: $path');
   }
 
   static String _normalize(String path) {
+    final clean = path.replaceAll('\\', '/');
+    final isUnixAbs = clean.startsWith('/');
     final parts = <String>[];
-    for (final segment in path.split('/')) {
+    for (final segment in clean.split('/')) {
       if (segment.isEmpty || segment == '.') continue;
       if (segment == '..') {
         if (parts.isNotEmpty) parts.removeLast();
@@ -124,7 +129,8 @@ class ToolRunner {
         parts.add(segment);
       }
     }
-    return '/${parts.join('/')}';
+    final joined = parts.join('/');
+    return isUnixAbs ? '/$joined' : joined;
   }
 
   String _clip(String text, [int limit = 30000]) =>
@@ -142,9 +148,11 @@ class ToolRunner {
       milliseconds: timeoutMs.clamp(1000, 600000).toInt(),
     );
     try {
+      final executable = Platform.isWindows ? 'cmd.exe' : '/bin/sh';
+      final arguments = Platform.isWindows ? ['/c', command] : ['-c', command];
       final result = await Process.run(
-        '/bin/sh',
-        ['-c', command],
+        executable,
+        arguments,
         workingDirectory: cwd,
         runInShell: false,
       ).timeout(timeout);
@@ -253,8 +261,9 @@ class ToolRunner {
 
   Future<ToolResult> _grep(Map<String, dynamic> args) async {
     final pattern = args['pattern']?.toString() ?? '';
-    if (pattern.isEmpty)
+    if (pattern.isEmpty) {
       return ToolResult('No pattern provided.', failed: true);
+    }
     RegExp regex;
     try {
       regex = RegExp(pattern, caseSensitive: false);
@@ -322,9 +331,11 @@ class ToolRunner {
 
   String _htmlToText(String html) {
     var text = html
-        .replaceAll(RegExp(r'(?is)<script.*?</script>'), ' ')
-        .replaceAll(RegExp(r'(?is)<style.*?</style>'), ' ')
-        .replaceAll(RegExp(r'(?s)<[^>]+>'), ' ')
+        .replaceAll(
+        RegExp(r'<script.*?</script>', caseSensitive: false, dotAll: true), ' ')
+        .replaceAll(
+        RegExp(r'<style.*?</style>', caseSensitive: false, dotAll: true), ' ')
+        .replaceAll(RegExp(r'<[^>]+>', dotAll: true), ' ')
         .replaceAll('&nbsp;', ' ')
         .replaceAll('&amp;', '&')
         .replaceAll('&lt;', '<')

@@ -176,7 +176,7 @@ class CheckpointService {
         }
         if (entity is! File) continue;
         final path = entity.path;
-        final segments = path.split('/');
+        final segments = path.split(RegExp(r'[/\\]'));
         if (segments.any(_skippedDirectories.contains)) continue;
         final lower = path.toLowerCase();
         final extension =

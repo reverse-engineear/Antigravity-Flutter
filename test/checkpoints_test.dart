@@ -33,10 +33,12 @@ void main() {
       includeWorkspaceSnapshot: false,
     );
     expect(checkpoint.files, hasLength(2));
-    final a = checkpoint.files.firstWhere((f) => f.path.endsWith('/a.txt'));
+    final a = checkpoint.files.firstWhere((f) =>
+        f.path.replaceAll('\\', '/').endsWith('/a.txt'));
     expect(a.existed, isTrue);
     expect(a.content, 'one');
-    final b = checkpoint.files.firstWhere((f) => f.path.endsWith('/b.txt'));
+    final b = checkpoint.files.firstWhere((f) =>
+        f.path.replaceAll('\\', '/').endsWith('/b.txt'));
     expect(b.existed, isFalse);
 
     // Drift further, then restore.

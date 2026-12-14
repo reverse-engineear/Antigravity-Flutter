@@ -261,7 +261,7 @@ class GeminiClient implements LlmClient {
       final json = jsonDecode(body) as Map<String, dynamic>;
       final error = json['error'] as Map?;
       if (error != null) {
-        return 'Gemini error ${status}: ${error['message'] ?? error}';
+        return 'Gemini error $status: ${error['message'] ?? error}';
       }
     } catch (_) {}
     return 'Gemini error $status: ${body.length > 500 ? body.substring(0, 500) : body}';

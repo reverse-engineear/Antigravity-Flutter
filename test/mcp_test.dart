@@ -98,13 +98,42 @@ class HttpMcpTestServer {
   Future<void> close() => _server.close(force: true);
 }
 
+String get _dartExecutable {
+  if (Platform.executable.endsWith('dart') ||
+      Platform.executable.endsWith('dart.exe')) {
+    return Platform.executable;
+  }
+  final dir = Directory(Platform.resolvedExecutable).parent;
+  final cacheDart = File('${dir.path}${Platform.pathSeparator}cache${Platform
+      .pathSeparator}dart-sdk${Platform.pathSeparator}bin${Platform
+      .pathSeparator}dart${Platform.isWindows ? '.exe' : ''}');
+  if (cacheDart.existsSync()) return cacheDart.path;
+
+  try {
+    final res = Process.runSync(
+        Platform.isWindows ? 'where' : 'which', ['dart']);
+    if (res.exitCode == 0 && res.stdout
+        .toString()
+        .trim()
+        .isNotEmpty) {
+      final lines = res.stdout.toString().trim().split(RegExp(r'\r?\n'));
+      for (final l in lines) {
+        final trimmed = l.trim();
+        if (trimmed.endsWith('.exe')) return trimmed;
+        if (trimmed.endsWith('.bat') && Platform.isWindows) return trimmed;
+      }
+    }
+  } catch (_) {}
+  return Platform.isWindows ? 'dart.bat' : 'dart';
+}
+
 void main() {
   test('stdio: initialize, list tools, call them, and surface isError',
       () async {
     final manager = McpManager();
     final server = McpServerConfig(
       name: 'demo',
-      command: Platform.resolvedExecutable,
+      command: _dartExecutable,
       args: [
         '${Directory.current.path}/test/fixtures/mcp_stdio_server.dart',
       ],

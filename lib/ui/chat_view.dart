@@ -804,7 +804,8 @@ class _ToolCallCardState extends State<ToolCallCard> {
                   Expanded(
                     child: Text(
                       'The agent wants to run this tool in your workspace.',
-                      style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
+                      style: const TextStyle(
+                          fontSize: 11.5, color: AgColors.textDim),
                     ),
                   ),
                   TextButton(

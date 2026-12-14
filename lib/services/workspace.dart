@@ -42,7 +42,8 @@ String? resolveInsideWorkspace(String root, String relative) {
   final normalizedRoot = Directory(root).absolute.path;
   final raw = relative.trim();
   if (raw.isEmpty) return normalizedRoot;
-  if (File(raw).isAbsolute) return null;
+  if (File(raw).isAbsolute || raw.startsWith('/') || raw.startsWith('\\') ||
+      RegExp(r'^[a-zA-Z]:').hasMatch(raw)) return null;
   final segments = <String>[];
   for (final part in raw.replaceAll('\\', '/').split('/')) {
     if (part.isEmpty || part == '.') continue;
@@ -66,8 +67,9 @@ Future<({String? text, String? error})> readWorkspaceText(
   int maxBytes = 2 * 1024 * 1024,
 }) async {
   final path = resolveInsideWorkspace(root, relative);
-  if (path == null)
+  if (path == null) {
     return (text: null, error: 'Path is outside the workspace.');
+  }
   final file = File(path);
   if (!await file.exists()) return (text: null, error: 'File not found.');
   final stat = await file.stat();

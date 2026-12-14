@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:antigravity_flutter/models.dart';
+import 'package:antigravity_flutter/services/llm.dart';
 import 'package:antigravity_flutter/services/tools.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -147,8 +148,11 @@ void main() {
     });
 
     test('run_command returns exit code and output', () async {
+      final cmd = Platform.isWindows
+          ? 'echo hello && exit /b 3'
+          : 'printf hello && exit 3';
       final result = await runner.run('run_command', {
-        'CommandLine': 'printf hello && exit 3',
+        'CommandLine': cmd,
       });
       expect(result.exitCode, 3);
       expect(result.output, contains('hello'));

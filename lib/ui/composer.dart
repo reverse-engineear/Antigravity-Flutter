@@ -317,7 +317,7 @@ class _ComposerState extends State<Composer> {
                       Expanded(
                         child: Text(
                           'A tool call is waiting for your approval above.',
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 11.5,
                             color: AgColors.amber,
                           ),

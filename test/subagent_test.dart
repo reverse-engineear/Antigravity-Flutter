@@ -95,7 +95,7 @@ void main() {
     );
 
     final run = await runner.run(
-      SubagentTask(
+      const SubagentTask(
         title: 'Read notes',
         prompt: 'Read notes.txt and report its contents.',
       ),
@@ -139,7 +139,7 @@ void main() {
       clientFactory: (m) => client,
     );
 
-    final run = await runner.run(SubagentTask(prompt: 'do something'));
+    final run = await runner.run(const SubagentTask(prompt: 'do something'));
     expect(run.status, SubagentStatus.cancelled);
     expect(client.streams, 0);
   });
