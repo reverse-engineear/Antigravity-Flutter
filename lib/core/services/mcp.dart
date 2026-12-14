@@ -508,6 +508,7 @@ class McpManager {
 
   final Map<String, McpServerState> _states = {};
   final Map<String, McpToolInfo> _toolsByName = {};
+  final Set<String> _refreshing = {};
   String _signature = '';
 
   /// Workspace advertised to servers through `roots/list`.
@@ -624,8 +625,13 @@ class McpManager {
       state.connection = connection;
       if (connection is StdioMcpConnection) {
         connection.rootsPath = workspace;
-        connection.onNotification = (_, __) {
+        connection.onNotification = (method, _) {
           state.error = null;
+          if (method == 'notifications/tools/list_changed' ||
+              method == 'notifications/resources/list_changed' ||
+              method == 'notifications/prompts/list_changed') {
+            unawaited(_refreshCapabilities(state));
+          }
           onChanged?.call();
         };
       }
@@ -643,98 +649,11 @@ class McpManager {
       }
       await connection.notify('notifications/initialized');
 
-      final tools = <McpToolInfo>[];
-      String? cursor;
-      var pages = 0;
-      do {
-        final page = await connection.request(
-          'tools/list',
-          cursor == null ? null : {'cursor': cursor},
-        );
-        for (final raw in (page['tools'] as List? ?? const [])) {
-          if (raw is! Map) continue;
-          final map = raw.cast<String, dynamic>();
-          final name = map['name']?.toString() ?? '';
-          if (name.isEmpty) continue;
-          final schema =
-              (map['inputSchema'] as Map?)?.cast<String, dynamic>() ??
-                  const <String, dynamic>{};
-          final info = McpToolInfo(
-            server: config.name,
-            name: name,
-            description: map['description']?.toString() ?? '',
-            inputSchema: schema,
-            namespaced: _namespace(config.name, name, tools),
-          );
-          tools.add(info);
-        }
-        cursor = page['nextCursor'] as String?;
-        pages++;
-      } while (cursor != null && cursor.isNotEmpty && pages < 40);
+      final tools = await _fetchTools(config, connection);
 
-      final resources = <McpResourceInfo>[];
-      try {
-        String? resourceCursor;
-        var resourcePages = 0;
-        do {
-          final page = await connection.request(
-            'resources/list',
-            resourceCursor == null ? null : {'cursor': resourceCursor},
-          );
-          for (final raw in (page['resources'] as List? ?? const [])) {
-            if (raw is! Map) continue;
-            final map = raw.cast<String, dynamic>();
-            final uri = map['uri']?.toString() ?? '';
-            if (uri.isEmpty) continue;
-            resources.add(
-              McpResourceInfo(
-                server: config.name,
-                uri: uri,
-                name: map['name']?.toString() ?? uri,
-                description: map['description']?.toString() ?? '',
-                mimeType: map['mimeType']?.toString() ?? '',
-              ),
-            );
-          }
-          resourceCursor = page['nextCursor'] as String?;
-          resourcePages++;
-        } while (resourceCursor != null &&
-            resourceCursor.isNotEmpty &&
-            resourcePages < 20);
-      } catch (_) {
-        // Servers without the resources capability answer with an error.
-      }
+      final resources = await _fetchResources(config, connection);
 
-      final prompts = <McpPromptInfo>[];
-      try {
-        String? promptCursor;
-        var promptPages = 0;
-        do {
-          final page = await connection.request(
-            'prompts/list',
-            promptCursor == null ? null : {'cursor': promptCursor},
-          );
-          for (final raw in (page['prompts'] as List? ?? const [])) {
-            if (raw is! Map) continue;
-            final map = raw.cast<String, dynamic>();
-            final name = map['name']?.toString() ?? '';
-            if (name.isEmpty) continue;
-            prompts.add(
-              McpPromptInfo(
-                server: config.name,
-                name: name,
-                description: map['description']?.toString() ?? '',
-              ),
-            );
-          }
-          promptCursor = page['nextCursor'] as String?;
-          promptPages++;
-        } while (promptCursor != null &&
-            promptCursor.isNotEmpty &&
-            promptPages < 20);
-      } catch (_) {
-        // Servers without the prompts capability answer with an error.
-      }
+      final prompts = await _fetchPrompts(config, connection);
 
       state
         ..tools = tools
@@ -753,6 +672,147 @@ class McpManager {
       try {
         await connection?.close();
       } catch (_) {}
+    }
+  }
+
+
+  Future<List<McpToolInfo>> _fetchTools(
+    McpServerConfig config,
+    McpConnection connection,
+  ) async {
+    final tools = <McpToolInfo>[];
+    String? cursor;
+    var pages = 0;
+    do {
+      final page = await connection.request(
+        'tools/list',
+        cursor == null ? null : {'cursor': cursor},
+      );
+      for (final raw in (page['tools'] as List? ?? const [])) {
+        if (raw is! Map) continue;
+        final map = raw.cast<String, dynamic>();
+        final name = map['name']?.toString() ?? '';
+        if (name.isEmpty) continue;
+        final schema = (map['inputSchema'] as Map?)?.cast<String, dynamic>() ??
+            const <String, dynamic>{};
+        tools.add(
+          McpToolInfo(
+            server: config.name,
+            name: name,
+            description: map['description']?.toString() ?? '',
+            inputSchema: schema,
+            namespaced: _namespace(config.name, name, tools),
+          ),
+        );
+      }
+      cursor = page['nextCursor'] as String?;
+      pages++;
+    } while (cursor != null && cursor.isNotEmpty && pages < 40);
+    return tools;
+  }
+
+  Future<List<McpResourceInfo>> _fetchResources(
+    McpServerConfig config,
+    McpConnection connection,
+  ) async {
+    final resources = <McpResourceInfo>[];
+    try {
+      String? cursor;
+      var pages = 0;
+      do {
+        final page = await connection.request(
+          'resources/list',
+          cursor == null ? null : {'cursor': cursor},
+        );
+        for (final raw in (page['resources'] as List? ?? const [])) {
+          if (raw is! Map) continue;
+          final map = raw.cast<String, dynamic>();
+          final uri = map['uri']?.toString() ?? '';
+          if (uri.isEmpty) continue;
+          resources.add(
+            McpResourceInfo(
+              server: config.name,
+              uri: uri,
+              name: map['name']?.toString() ?? uri,
+              description: map['description']?.toString() ?? '',
+              mimeType: map['mimeType']?.toString() ?? '',
+            ),
+          );
+        }
+        cursor = page['nextCursor'] as String?;
+        pages++;
+      } while (cursor != null && cursor.isNotEmpty && pages < 20);
+    } catch (_) {
+      // Servers without the resources capability answer with an error.
+    }
+    return resources;
+  }
+
+  Future<List<McpPromptInfo>> _fetchPrompts(
+    McpServerConfig config,
+    McpConnection connection,
+  ) async {
+    final prompts = <McpPromptInfo>[];
+    try {
+      String? cursor;
+      var pages = 0;
+      do {
+        final page = await connection.request(
+          'prompts/list',
+          cursor == null ? null : {'cursor': cursor},
+        );
+        for (final raw in (page['prompts'] as List? ?? const [])) {
+          if (raw is! Map) continue;
+          final map = raw.cast<String, dynamic>();
+          final name = map['name']?.toString() ?? '';
+          if (name.isEmpty) continue;
+          prompts.add(
+            McpPromptInfo(
+              server: config.name,
+              name: name,
+              description: map['description']?.toString() ?? '',
+            ),
+          );
+        }
+        cursor = page['nextCursor'] as String?;
+        pages++;
+      } while (cursor != null && cursor.isNotEmpty && pages < 20);
+    } catch (_) {
+      // Servers without the prompts capability answer with an error.
+    }
+    return prompts;
+  }
+
+  /// Re-reads capabilities after the server announces a change. The new
+  /// catalogue is fetched first and only then swapped in, so a tool call racing
+  /// the refresh never sees an empty map; repeat notifications for one server
+  /// are coalesced.
+  Future<void> _refreshCapabilities(McpServerState state) async {
+    final connection = state.connection;
+    if (connection == null || state.status != 'ready') return;
+    final config = state.config;
+    if (!_refreshing.add(config.name)) return;
+    try {
+      final tools = await _fetchTools(config, connection);
+      final resources = await _fetchResources(config, connection);
+      final prompts = await _fetchPrompts(config, connection);
+      final fresh = {for (final tool in tools) tool.namespaced: tool};
+      for (final previous in state.tools) {
+        if (!fresh.containsKey(previous.namespaced)) {
+          _toolsByName.remove(previous.namespaced);
+        }
+      }
+      _toolsByName.addAll(fresh);
+      state
+        ..tools = tools
+        ..resources = resources
+        ..prompts = prompts;
+      onChanged?.call();
+    } catch (e) {
+      state.error = '$e';
+      onChanged?.call();
+    } finally {
+      _refreshing.remove(config.name);
     }
   }
 
