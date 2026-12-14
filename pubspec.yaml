@@ -1,0 +1,28 @@
+name: antigravity_flutter
+description: >-
+  A Flutter remake of the Antigravity agentic desktop app: workspace shell,
+  streaming agent chat, tool-call cards with approvals, MCP servers, parallel
+  and browser subagents, restorable checkpoints, an artifacts panel, a code
+  editor, a terminal, workspace rules, task lists, git source control, a command
+  palette, and the model picker with custom (BYOM) models.
+publish_to: "none"
+version: 0.4.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  path_provider: ^2.1.4
+  flutter_markdown: ^0.7.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

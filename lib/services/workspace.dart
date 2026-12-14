@@ -1,0 +1,232 @@
+import 'dart:convert';
+import 'dart:io';
+
+/// A node in the editor's workspace tree. Paths are forward-slash relative to
+/// the workspace root so they can be stored and sent across platforms.
+class WorkspaceEntry {
+  final String name;
+  final String path;
+  final bool isDirectory;
+  final int size;
+  final List<WorkspaceEntry> children;
+
+  const WorkspaceEntry({
+    required this.name,
+    required this.path,
+    required this.isDirectory,
+    this.size = 0,
+    this.children = const [],
+  });
+}
+
+const Set<String> kWorkspaceSkipDirectories = {
+  '.git',
+  '.hg',
+  '.svn',
+  '.dart_tool',
+  '.idea',
+  '.gradle',
+  '.antigravity',
+  'node_modules',
+  'build',
+  'dist',
+  '.next',
+  'target',
+  'vendor',
+};
+
+/// Joins [relative] onto [root], or returns null when the result escapes the
+/// workspace (absolute paths, `..` segments, symlink-free lexical check).
+String? resolveInsideWorkspace(String root, String relative) {
+  if (root.trim().isEmpty) return null;
+  final normalizedRoot = Directory(root).absolute.path;
+  final raw = relative.trim();
+  if (raw.isEmpty) return normalizedRoot;
+  if (File(raw).isAbsolute) return null;
+  final segments = <String>[];
+  for (final part in raw.replaceAll('\\', '/').split('/')) {
+    if (part.isEmpty || part == '.') continue;
+    if (part == '..') {
+      if (segments.isEmpty) return null;
+      segments.removeLast();
+      continue;
+    }
+    segments.add(part);
+  }
+  return segments.isEmpty
+      ? normalizedRoot
+      : '$normalizedRoot${Platform.pathSeparator}${segments.join(Platform.pathSeparator)}';
+}
+
+/// Reads a text file, refusing huge or binary files. Returns a record rather
+/// than throwing so the editor can show a message instead of crashing.
+Future<({String? text, String? error})> readWorkspaceText(
+  String root,
+  String relative, {
+  int maxBytes = 2 * 1024 * 1024,
+}) async {
+  final path = resolveInsideWorkspace(root, relative);
+  if (path == null)
+    return (text: null, error: 'Path is outside the workspace.');
+  final file = File(path);
+  if (!await file.exists()) return (text: null, error: 'File not found.');
+  final stat = await file.stat();
+  if (stat.size > maxBytes) {
+    return (
+      text: null,
+      error: 'File is ${(stat.size / 1024 / 1024).toStringAsFixed(1)} MB; too '
+          'large to open.',
+    );
+  }
+  final bytes = await file.readAsBytes();
+  if (_looksBinary(bytes)) {
+    return (text: null, error: 'Binary file.');
+  }
+  return (
+    text: utf8.decode(bytes, allowMalformed: true),
+    error: null,
+  );
+}
+
+bool _looksBinary(List<int> bytes) {
+  final limit = bytes.length < 8192 ? bytes.length : 8192;
+  for (var i = 0; i < limit; i++) {
+    if (bytes[i] == 0) return true;
+  }
+  return false;
+}
+
+/// Writes UTF-8 text to a workspace path. Returns null on success, or an error
+/// message when the path escapes the workspace or the write fails.
+Future<String?> writeWorkspaceText(
+  String root,
+  String relative,
+  String content,
+) async {
+  final path = resolveInsideWorkspace(root, relative);
+  if (path == null) return 'Path is outside the workspace.';
+  try {
+    final file = File(path);
+    await file.parent.create(recursive: true);
+    await file.writeAsString(content);
+    return null;
+  } catch (error) {
+    return '$error';
+  }
+}
+
+/// Builds a sorted tree for the editor sidebar. Directory reads are bounded by
+/// depth, entry count and the skip list so a huge checkout cannot freeze the UI.
+Future<WorkspaceEntry> buildWorkspaceTree(
+  String root, {
+  int maxDepth = 6,
+  int maxEntries = 1200,
+}) async {
+  final normalizedRoot = Directory(root).absolute.path;
+  var seen = 0;
+
+  Future<WorkspaceEntry> walk(
+      String absolute, String relative, int depth) async {
+    final directory = Directory(absolute);
+    List<FileSystemEntity> entries;
+    try {
+      entries = await directory.list(followLinks: false).toList();
+    } catch (_) {
+      entries = [];
+    }
+    final visible = entries.where((entry) {
+      final name = _basename(entry.path);
+      if (entry is Directory && kWorkspaceSkipDirectories.contains(name)) {
+        return false;
+      }
+      return true;
+    }).toList()
+      ..sort((a, b) {
+        final aDir = a is Directory;
+        final bDir = b is Directory;
+        if (aDir != bDir) return aDir ? -1 : 1;
+        return _basename(a.path)
+            .toLowerCase()
+            .compareTo(_basename(b.path).toLowerCase());
+      });
+
+    final children = <WorkspaceEntry>[];
+    for (final entry in visible) {
+      if (seen >= maxEntries) break;
+      seen++;
+      final name = _basename(entry.path);
+      final childRelative = relative.isEmpty ? name : '$relative/$name';
+      if (entry is Directory) {
+        if (depth >= maxDepth) {
+          children.add(
+            WorkspaceEntry(
+              name: name,
+              path: childRelative,
+              isDirectory: true,
+            ),
+          );
+        } else {
+          children.add(await walk(entry.path, childRelative, depth + 1));
+        }
+      } else {
+        var size = 0;
+        try {
+          size = (await entry.stat()).size;
+        } catch (_) {}
+        children.add(
+          WorkspaceEntry(
+            name: name,
+            path: childRelative,
+            isDirectory: false,
+            size: size,
+          ),
+        );
+      }
+    }
+    return WorkspaceEntry(
+      name: relative.isEmpty ? _basename(normalizedRoot) : _basename(absolute),
+      path: relative,
+      isDirectory: true,
+      children: children,
+    );
+  }
+
+  return walk(normalizedRoot, '', 0);
+}
+
+/// Flattens the bounded tree into workspace-relative file paths, used by the
+/// composer's `@` mention picker. Directories are expanded in tree order.
+Future<List<String>> listWorkspaceFiles(
+  String root, {
+  int maxDepth = 6,
+  int maxEntries = 1200,
+  int limit = 600,
+}) async {
+  if (root.trim().isEmpty) return const [];
+  final tree = await buildWorkspaceTree(
+    root,
+    maxDepth: maxDepth,
+    maxEntries: maxEntries,
+  );
+  final files = <String>[];
+  void walk(WorkspaceEntry entry) {
+    if (files.length >= limit) return;
+    for (final child in entry.children) {
+      if (files.length >= limit) return;
+      if (child.isDirectory) {
+        walk(child);
+      } else if (child.path.isNotEmpty) {
+        files.add(child.path);
+      }
+    }
+  }
+
+  walk(tree);
+  return files;
+}
+
+String _basename(String path) {
+  final normalized = path.replaceAll('\\', '/');
+  final index = normalized.lastIndexOf('/');
+  return index < 0 ? normalized : normalized.substring(index + 1);
+}

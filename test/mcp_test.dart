@@ -1,0 +1,209 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:antigravity_flutter/services/mcp.dart';
+import 'package:antigravity_flutter/models.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Scripted streamable-HTTP MCP endpoint. Verifies the session id is echoed on
+/// requests after initialize, and mixes a plain-JSON response with an SSE one.
+class HttpMcpTestServer {
+  final HttpServer _server;
+  final List<Map<String, dynamic>> requests = [];
+  final List<Map<String, String>> requestHeaders = [];
+
+  HttpMcpTestServer._(this._server) {
+    _server.listen(_handle);
+  }
+
+  static Future<HttpMcpTestServer> start() async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    return HttpMcpTestServer._(server);
+  }
+
+  String get url => 'http://127.0.0.1:${_server.port}/mcp';
+
+  Future<void> _handle(HttpRequest request) async {
+    final body = await utf8.decoder.bind(request).join();
+    final message = (jsonDecode(body) as Map).cast<String, dynamic>();
+    requests.add(message);
+    final headerMap = <String, String>{};
+    request.headers.forEach((name, values) {
+      headerMap[name] = values.join(',');
+    });
+    requestHeaders.add(headerMap);
+
+    if (message['id'] == null) {
+      request.response.statusCode = HttpStatus.accepted;
+      await request.response.close();
+      return;
+    }
+
+    final id = message['id'];
+    final method = message['method'];
+    var result = <String, dynamic>{};
+
+    if (method == 'initialize') {
+      result = {
+        'protocolVersion': '2025-06-18',
+        'capabilities': {'tools': <String, dynamic>{}},
+        'serverInfo': {'name': 'http-test', 'version': '1.0.0'},
+      };
+      request.response.headers.set('mcp-session-id', 'session-42');
+    } else if (method == 'tools/list') {
+      // Deliberately answer with SSE rather than JSON.
+      request.response.headers.contentType =
+          ContentType.parse('text/event-stream');
+      request.response.write(
+        'event: message\n'
+        'data: ${jsonEncode({
+              'jsonrpc': '2.0',
+              'id': id,
+              'result': {
+                'tools': [
+                  {
+                    'name': 'lookup',
+                    'description': 'Look up a value.',
+                    'inputSchema': {
+                      'type': 'object',
+                      'properties': {
+                        'key': {'type': 'string'},
+                      },
+                      'required': ['key'],
+                    },
+                  },
+                ],
+              },
+            })}\n\n',
+      );
+      await request.response.close();
+      return;
+    } else if (method == 'tools/call') {
+      final params = (message['params'] as Map).cast<String, dynamic>();
+      final args = (params['arguments'] as Map?)?.cast<String, dynamic>() ?? {};
+      result = {
+        'content': [
+          {'type': 'text', 'text': 'value:${args['key']}'},
+        ],
+      };
+    }
+
+    request.response.headers.contentType = ContentType.json;
+    request.response.write(
+      jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': result}),
+    );
+    await request.response.close();
+  }
+
+  Future<void> close() => _server.close(force: true);
+}
+
+void main() {
+  test('stdio: initialize, list tools, call them, and surface isError',
+      () async {
+    final manager = McpManager();
+    final server = McpServerConfig(
+      name: 'demo',
+      command: Platform.resolvedExecutable,
+      args: [
+        '${Directory.current.path}/test/fixtures/mcp_stdio_server.dart',
+      ],
+      timeoutMs: 20000,
+    );
+
+    await manager.sync([server]);
+    final state = manager.servers.single;
+    expect(state.status, 'ready', reason: state.error);
+    expect(
+      state.tools.map((t) => t.name),
+      containsAll(['echo', 'add', 'fail']),
+    );
+
+    final specs = manager.toolSpecs;
+    final echoSpec = specs.firstWhere((s) => s.name == 'mcp__demo__echo');
+    expect(echoSpec.description, contains('MCP server: demo'));
+    expect(echoSpec.parameters['type'], 'object');
+
+    final echo = await manager.call('mcp__demo__echo', {'text': 'hi'});
+    expect(echo.failed, isFalse);
+    expect(echo.output, 'echo: hi');
+
+    final add = await manager.call('mcp__demo__add', {'a': 2, 'b': 3.5});
+    expect(add.output, '5.5');
+
+    final failed = await manager.call('mcp__demo__fail', {});
+    expect(failed.failed, isTrue);
+    expect(failed.output, 'boom');
+
+    final unknown = await manager.call('mcp__demo__nope', {});
+    expect(unknown.failed, isTrue);
+
+    await manager.dispose();
+  });
+
+  test('http: session header, SSE list response, tool call', () async {
+    final server = await HttpMcpTestServer.start();
+    final manager = McpManager();
+    await manager.sync([
+      McpServerConfig(
+        name: 'remote',
+        transport: 'http',
+        url: server.url,
+        headers: {'authorization': 'Bearer test-token'},
+        timeoutMs: 20000,
+      ),
+    ]);
+
+    final state = manager.servers.single;
+    expect(state.status, 'ready', reason: state.error);
+    expect(state.tools.single.name, 'lookup');
+    expect(manager.toolSpecs.single.name, 'mcp__remote__lookup');
+
+    final call = await manager.call('mcp__remote__lookup', {'key': 'alpha'});
+    expect(call.failed, isFalse);
+    expect(call.output, 'value:alpha');
+
+    // initialize + notifications/initialized + tools/list + tools/call
+    expect(server.requests.length, 4);
+    final afterInit = server.requestHeaders.skip(1);
+    for (final headers in afterInit) {
+      expect(headers['mcp-session-id'], 'session-42');
+    }
+    expect(
+      server.requests.first['params']['clientInfo']['name'],
+      'antigravity-flutter',
+    );
+
+    await manager.dispose();
+    await server.close();
+  });
+
+  test('invalid and disabled configs become visible states, not exceptions',
+      () async {
+    final manager = McpManager();
+    await manager.sync([
+      McpServerConfig(name: 'blank', command: ''),
+      McpServerConfig(name: 'off', command: 'whatever', enabled: false),
+    ]);
+    expect(manager.servers.firstWhere((s) => s.config.name == 'blank').status,
+        'invalid');
+    expect(manager.servers.firstWhere((s) => s.config.name == 'off').status,
+        'disabled');
+    await manager.dispose();
+  });
+
+  test('a missing binary is reported on the server state', () async {
+    final manager = McpManager();
+    await manager.sync([
+      McpServerConfig(
+        name: 'missing',
+        command: '/nonexistent/mcp-server-binary',
+        timeoutMs: 5000,
+      ),
+    ]);
+    final state = manager.servers.single;
+    expect(state.status, 'error');
+    expect(state.error, contains('Could not start'));
+    await manager.dispose();
+  });
+}

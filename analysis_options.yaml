@@ -1,0 +1,8 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # The UI intentionally uses a few newer Material APIs.
+    deprecated_member_use: ignore
+  exclude:
+    - build/**

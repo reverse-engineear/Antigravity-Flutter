@@ -1,0 +1,368 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+class ToolResult {
+  final String output;
+  final int? exitCode;
+  final String? diff;
+  final bool failed;
+
+  ToolResult(this.output, {this.exitCode, this.diff, this.failed = false});
+}
+
+/// Pre-image of a file recorded before a mutating tool touches it, used to
+/// build conversation checkpoints.
+class ChangeRecord {
+  final String path;
+  final bool existed;
+  final String? content;
+  final bool complete;
+
+  const ChangeRecord({
+    required this.path,
+    required this.existed,
+    this.content,
+    this.complete = true,
+  });
+}
+
+class ChangeJournal {
+  final int maxFileBytes;
+  final Map<String, ChangeRecord> records = {};
+
+  ChangeJournal({this.maxFileBytes = 512 * 1024});
+
+  Future<void> capture(String path) async {
+    final file = File(path);
+    final normalized = file.absolute.path;
+    if (records.containsKey(normalized)) return;
+    try {
+      if (!await file.exists()) {
+        records[normalized] = ChangeRecord(
+          path: normalized,
+          existed: false,
+        );
+        return;
+      }
+      final stat = await file.stat();
+      if (stat.size > maxFileBytes) {
+        records[normalized] = ChangeRecord(
+          path: normalized,
+          existed: true,
+          complete: false,
+        );
+        return;
+      }
+      records[normalized] = ChangeRecord(
+        path: normalized,
+        existed: true,
+        content: await file.readAsString(),
+      );
+    } catch (_) {
+      records[normalized] = ChangeRecord(
+        path: normalized,
+        existed: true,
+        complete: false,
+      );
+    }
+  }
+}
+
+class ToolRunner {
+  final String workspace;
+  ChangeJournal? journal;
+
+  ToolRunner(this.workspace, {this.journal});
+
+  Future<ToolResult> run(String name, Map<String, dynamic> args) async {
+    try {
+      // Awaited so a throw inside a tool becomes a failed ToolResult rather
+      // than escaping into the agent loop.
+      switch (name) {
+        case 'run_command':
+          return await _runCommand(args);
+        case 'read_file':
+          return await _readFile(args);
+        case 'write_file':
+          return await _writeFile(args);
+        case 'edit_file':
+          return await _editFile(args);
+        case 'list_dir':
+          return await _listDir(args);
+        case 'grep':
+          return await _grep(args);
+        case 'web_fetch':
+          return await _webFetch(args);
+        default:
+          return ToolResult('Unknown tool "$name".', failed: true);
+      }
+    } catch (e) {
+      return ToolResult('Tool "$name" failed: $e', failed: true);
+    }
+  }
+
+  String _root() => workspace.isEmpty ? Directory.current.path : workspace;
+
+  String _resolve(String? raw) {
+    final path = (raw == null || raw.trim().isEmpty) ? '.' : raw.trim();
+    final absolute = path.startsWith('/')
+        ? _normalize(path)
+        : _normalize('${_root()}/$path');
+    final root = _normalize(_root());
+    if (absolute == root || absolute.startsWith('$root/')) return absolute;
+    throw StateError('Path escapes the workspace: $path');
+  }
+
+  static String _normalize(String path) {
+    final parts = <String>[];
+    for (final segment in path.split('/')) {
+      if (segment.isEmpty || segment == '.') continue;
+      if (segment == '..') {
+        if (parts.isNotEmpty) parts.removeLast();
+      } else {
+        parts.add(segment);
+      }
+    }
+    return '/${parts.join('/')}';
+  }
+
+  String _clip(String text, [int limit = 30000]) =>
+      text.length <= limit ? text : '${text.substring(0, limit)}\n… truncated';
+
+  Future<ToolResult> _runCommand(Map<String, dynamic> args) async {
+    final command = args['CommandLine']?.toString() ?? '';
+    if (command.trim().isEmpty) {
+      return ToolResult('No command provided.', failed: true);
+    }
+    final cwd =
+        args['Cwd'] == null ? _root() : _resolve(args['Cwd']?.toString());
+    final timeoutMs = (args['WaitMsBeforeAsync'] as num?)?.toInt() ?? 30000;
+    final timeout = Duration(
+      milliseconds: timeoutMs.clamp(1000, 600000).toInt(),
+    );
+    try {
+      final result = await Process.run(
+        '/bin/sh',
+        ['-c', command],
+        workingDirectory: cwd,
+        runInShell: false,
+      ).timeout(timeout);
+      final buffer = StringBuffer();
+      if ((result.stdout as String).isNotEmpty) buffer.write(result.stdout);
+      if ((result.stderr as String).isNotEmpty) {
+        buffer.write(result.stderr);
+      }
+      final output = buffer.isEmpty ? '(no output)' : _clip(buffer.toString());
+      return ToolResult(output, exitCode: result.exitCode);
+    } on TimeoutException {
+      return ToolResult(
+        'Command timed out after ${timeout.inSeconds}s.',
+        failed: true,
+      );
+    }
+  }
+
+  Future<ToolResult> _readFile(Map<String, dynamic> args) async {
+    final path = _resolve(args['path']?.toString());
+    final file = File(path);
+    if (!await file.exists()) {
+      return ToolResult('File not found: ${args['path']}', failed: true);
+    }
+    var lines = await file.readAsLines();
+    final start =
+        ((args['start_line'] as num?)?.toInt() ?? 1).clamp(1, 1 << 30).toInt();
+    final end = ((args['end_line'] as num?)?.toInt() ?? lines.length)
+        .clamp(start, 1 << 30)
+        .toInt();
+    lines = lines.sublist(
+      (start - 1).clamp(0, lines.length).toInt(),
+      end.clamp(0, lines.length).toInt(),
+    );
+    final numbered = <String>[];
+    for (var i = 0; i < lines.length; i++) {
+      numbered.add('${start + i}: ${lines[i]}');
+    }
+    return ToolResult(_clip(numbered.join('\n')));
+  }
+
+  Future<ToolResult> _writeFile(Map<String, dynamic> args) async {
+    final path = _resolve(args['path']?.toString());
+    final content = args['content']?.toString() ?? '';
+    final file = File(path);
+    await journal?.capture(path);
+    final existing = await file.exists() ? await file.readAsString() : '';
+    await file.parent.create(recursive: true);
+    await file.writeAsString(content);
+    final diff = existing.isEmpty
+        ? _diff('', content, args['path']?.toString() ?? path)
+        : _diff(existing, content, args['path']?.toString() ?? path);
+    return ToolResult(
+      'Wrote ${content.length} bytes to ${args['path']}.',
+      diff: diff,
+    );
+  }
+
+  Future<ToolResult> _editFile(Map<String, dynamic> args) async {
+    final path = _resolve(args['path']?.toString());
+    final file = File(path);
+    if (!await file.exists()) {
+      return ToolResult('File not found: ${args['path']}', failed: true);
+    }
+    final existing = await file.readAsString();
+    final oldText = args['old_text']?.toString() ?? '';
+    final newText = args['new_text']?.toString() ?? '';
+    if (oldText.isEmpty || !existing.contains(oldText)) {
+      return ToolResult(
+        'old_text was not found in ${args['path']}.',
+        failed: true,
+      );
+    }
+    await journal?.capture(path);
+    final updated = existing.replaceFirst(oldText, newText);
+    await file.writeAsString(updated);
+    return ToolResult(
+      'Edited ${args['path']}.',
+      diff: _diff(oldText, newText, args['path']?.toString() ?? path),
+    );
+  }
+
+  Future<ToolResult> _listDir(Map<String, dynamic> args) async {
+    final path = _resolve(args['path']?.toString());
+    final dir = Directory(path);
+    if (!await dir.exists()) {
+      return ToolResult('Directory not found: ${args['path']}', failed: true);
+    }
+    final entries = await dir.list(followLinks: false).toList();
+    entries.sort((a, b) {
+      final aDir = a is Directory;
+      final bDir = b is Directory;
+      if (aDir != bDir) return aDir ? -1 : 1;
+      return a.path.compareTo(b.path);
+    });
+    final buffer = StringBuffer();
+    for (final entry in entries.take(400)) {
+      final name = entry.path.split('/').last;
+      if (name == '.git' || name == 'node_modules') continue;
+      buffer.writeln(entry is Directory ? '$name/' : name);
+    }
+    return ToolResult(
+      buffer.isEmpty ? '(empty directory)' : _clip(buffer.toString()),
+    );
+  }
+
+  Future<ToolResult> _grep(Map<String, dynamic> args) async {
+    final pattern = args['pattern']?.toString() ?? '';
+    if (pattern.isEmpty)
+      return ToolResult('No pattern provided.', failed: true);
+    RegExp regex;
+    try {
+      regex = RegExp(pattern, caseSensitive: false);
+    } catch (e) {
+      return ToolResult('Invalid regular expression: $e', failed: true);
+    }
+    final root = Directory(_resolve(args['path']?.toString()));
+    if (!await root.exists()) {
+      return ToolResult('Path not found: ${args['path']}', failed: true);
+    }
+    final matches = <String>[];
+    await for (final entity in root.list(recursive: true, followLinks: false)) {
+      if (matches.length >= 60) break;
+      if (entity is! File) continue;
+      final path = entity.path;
+      if (path.contains('/.git/') ||
+          path.contains('/node_modules/') ||
+          path.endsWith('.lock') ||
+          path.endsWith('.png') ||
+          path.endsWith('.jpg')) {
+        continue;
+      }
+      final stat = await entity.stat();
+      if (stat.size > 512 * 1024) continue;
+      List<String> lines;
+      try {
+        lines = await entity.readAsLines();
+      } catch (_) {
+        continue;
+      }
+      for (var i = 0; i < lines.length; i++) {
+        if (regex.hasMatch(lines[i])) {
+          matches.add(
+            '${path.replaceFirst(_root(), '.')}:${i + 1}: ${lines[i].trim()}',
+          );
+          if (matches.length >= 60) break;
+        }
+      }
+    }
+    return ToolResult(
+      matches.isEmpty ? 'No matches.' : _clip(matches.join('\n')),
+    );
+  }
+
+  Future<ToolResult> _webFetch(Map<String, dynamic> args) async {
+    final raw = args['url']?.toString() ?? '';
+    final uri = Uri.tryParse(raw);
+    if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
+      return ToolResult('Invalid URL: $raw', failed: true);
+    }
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(uri);
+      request.headers.set('user-agent', 'antigravity-flutter/0.1');
+      final response = await request.close().timeout(
+            const Duration(seconds: 30),
+          );
+      final body = await response.transform(utf8.decoder).join();
+      final text = _htmlToText(body);
+      return ToolResult(_clip(text, 20000));
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  String _htmlToText(String html) {
+    var text = html
+        .replaceAll(RegExp(r'(?is)<script.*?</script>'), ' ')
+        .replaceAll(RegExp(r'(?is)<style.*?</style>'), ' ')
+        .replaceAll(RegExp(r'(?s)<[^>]+>'), ' ')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('#39;', "'");
+    text = text
+        .replaceAll(RegExp(r'[ \t]+'), ' ')
+        .replaceAll(RegExp(r'\n\s*\n+'), '\n\n');
+    return text.trim();
+  }
+
+  String _diff(String before, String after, String label) {
+    final oldLines = before.split('\n');
+    final newLines = after.split('\n');
+    var prefix = 0;
+    while (prefix < oldLines.length &&
+        prefix < newLines.length &&
+        oldLines[prefix] == newLines[prefix]) {
+      prefix++;
+    }
+    var suffix = 0;
+    while (suffix < oldLines.length - prefix &&
+        suffix < newLines.length - prefix &&
+        oldLines[oldLines.length - 1 - suffix] ==
+            newLines[newLines.length - 1 - suffix]) {
+      suffix++;
+    }
+    final removed = oldLines.sublist(prefix, oldLines.length - suffix);
+    final added = newLines.sublist(prefix, newLines.length - suffix);
+    final buffer = StringBuffer('--- a/$label\n+++ b/$label\n');
+    buffer.writeln('@@ line ${prefix + 1} @@');
+    for (final line in removed) {
+      buffer.writeln('- $line');
+    }
+    for (final line in added) {
+      buffer.writeln('+ $line');
+    }
+    return buffer.toString();
+  }
+}
