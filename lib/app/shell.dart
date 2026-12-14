@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../features/agents/agent_manager.dart';
 import '../features/chat/chat_view.dart';
 import '../features/palette/command_palette.dart';
+import '../features/computer/computer_panel.dart';
 import '../features/search/search_panel.dart';
 import '../core/ui/common.dart';
 import '../features/chat/composer.dart';
@@ -165,6 +166,11 @@ class _NavRail extends StatelessWidget {
             icon: Icons.search,
             tooltip: 'Search workspace (Ctrl+Shift+F)',
             onTap: () => showSearchPanel(context, state),
+          ),
+          _RailButton(
+            icon: Icons.mouse_outlined,
+            tooltip: 'Computer use',
+            onTap: () => showComputerPanel(context, state),
           ),
           _RailButton(
             icon: Icons.public,

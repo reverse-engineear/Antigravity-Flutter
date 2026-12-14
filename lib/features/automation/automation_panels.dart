@@ -1,12 +1,9 @@
 import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../../core/models/automation.dart';
 import '../../core/services/agent_defs.dart';
 import '../../core/services/battle.dart';
-import '../../core/services/computer.dart';
 import '../../core/services/llm.dart';
 import '../../core/services/mcp_oauth.dart';
 import '../../core/state/app_state.dart';
@@ -1547,85 +1544,4 @@ Future<void> showBattleDialog(BuildContext context, AppState state) async {
     ),
   );
   run.dispose();
-}
-
-/// Computer-use panel driving the platform automation surface.
-Future<void> showComputerPanel(BuildContext context, AppState state) async {
-  final driver = createComputerDriver();
-  final available = await driver.available();
-  if (!context.mounted) return;
-  await showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      backgroundColor: AgColors.surface,
-      title: const Text('Computer use'),
-      content: SizedBox(
-        width: 520,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${driver.platformName} · '
-              '${available ? 'available' : 'needs screenshot and input tools'}',
-              style: TextStyle(
-                fontSize: 12,
-                color: available ? AgColors.green : AgColors.amber,
-              ),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Computer use lets the agent see and drive the desktop. Actions '
-              'always require approval, and only run when this panel reports '
-              'the driver as available.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AgColors.textFaint,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                FilledButton(
-                  onPressed: available
-                      ? () async {
-                          final dir = state.hub.artifactsDir;
-                          if (dir.isEmpty) return;
-                          final stamp = DateTime.now()
-                              .toUtc()
-                              .toIso8601String()
-                              .replaceAll(RegExp(r'[:.]'), '-')
-                              .substring(0, 19);
-                          await Directory(dir).create(recursive: true);
-                          final shot = '$dir/$stamp-screen.png';
-                          await driver.screenshot(shot);
-                          await state.registerWorkspaceArtifact(shot);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Saved screenshot to $dir'),
-                              ),
-                            );
-                          }
-                        }
-                      : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AgColors.accent,
-                  ),
-                  child: const Text('Capture screen'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-      ],
-    ),
-  );
 }

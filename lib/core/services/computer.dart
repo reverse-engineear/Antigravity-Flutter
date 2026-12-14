@@ -5,6 +5,7 @@ import 'dart:io';
 abstract class ComputerDriver {
   String get platformName;
   Future<bool> available();
+  Future<({int width, int height})> screenSize();
   Future<String> screenshot(String path);
   Future<void> move(int x, int y);
   Future<void> click(int x, int y, {String button = 'left'});
@@ -19,6 +20,56 @@ Future<bool> _has(String binary) async {
   }
   final result = await Process.run('which', [binary]);
   return result.exitCode == 0;
+}
+
+/// Parsers for the platform geometry commands. They are pure so the mapping
+/// between screen pixels and the on-screen preview can be tested without X11.
+class ScreenGeometry {
+  /// `xdotool getdisplaygeometry` prints "1920 1080".
+  static ({int width, int height})? parseDisplayGeometry(String output) {
+    final match = RegExp(r'(\d+)\s+(\d+)').firstMatch(output.trim());
+    if (match == null) return null;
+    final width = int.tryParse(match.group(1)!);
+    final height = int.tryParse(match.group(2)!);
+    if (width == null || height == null || width <= 0 || height <= 0) {
+      return null;
+    }
+    return (width: width, height: height);
+  }
+
+  /// AppleScript returns "0, 0, 1920, 1080" for the desktop bounds.
+  static ({int width, int height})? parseDesktopBounds(String output) {
+    final numbers = RegExp(r'-?\d+')
+        .allMatches(output)
+        .map((m) => int.tryParse(m.group(0)!) ?? 0)
+        .toList();
+    if (numbers.length < 4) return null;
+    final width = numbers[2] - numbers[0];
+    final height = numbers[3] - numbers[1];
+    if (width <= 0 || height <= 0) return null;
+    return (width: width, height: height);
+  }
+
+  /// PowerShell prints "$width $height", matching the same shape as xdotool.
+  static ({int width, int height})? parseWindowsBounds(String output) =>
+      parseDisplayGeometry(output);
+
+  /// Maps a point inside a preview of [preview] size back to screen pixels.
+  static ({int x, int y}) toScreen(
+    ({double x, double y}) local,
+    ({double width, double height}) preview,
+    ({int width, int height}) screen,
+  ) {
+    if (preview.width <= 0 || preview.height <= 0) {
+      return (x: 0, y: 0);
+    }
+    final x = (local.x / preview.width * screen.width).round();
+    final y = (local.y / preview.height * screen.height).round();
+    return (
+      x: x.clamp(0, screen.width - 1),
+      y: y.clamp(0, screen.height - 1),
+    );
+  }
 }
 
 class ComputerUnavailable implements Exception {
@@ -52,6 +103,16 @@ class LinuxComputerDriver implements ComputerDriver {
   Future<bool> available() async =>
       (await _has('xdotool')) &&
       (await _has('scrot') || await _has('import'));
+
+  @override
+  Future<({int width, int height})> screenSize() async {
+    final result = await Process.run('xdotool', ['getdisplaygeometry']);
+    if (result.exitCode != 0) {
+      throw ComputerUnavailable('xdotool getdisplaygeometry failed.');
+    }
+    return ScreenGeometry.parseDisplayGeometry('${result.stdout}') ??
+        (width: 1920, height: 1080);
+  }
 
   @override
   Future<String> screenshot(String path) async {
@@ -97,6 +158,19 @@ class MacComputerDriver implements ComputerDriver {
 
   @override
   Future<bool> available() async => true;
+
+  @override
+  Future<({int width, int height})> screenSize() async {
+    final result = await Process.run(
+      'osascript',
+      [
+        '-e',
+        'tell application "Finder" to get bounds of window of desktop',
+      ],
+    );
+    return ScreenGeometry.parseDesktopBounds('${result.stdout}') ??
+        (width: 1440, height: 900);
+  }
 
   @override
   Future<String> screenshot(String path) async {
@@ -158,6 +232,28 @@ class MacComputerDriver implements ComputerDriver {
 class WindowsComputerDriver implements ComputerDriver {
   @override
   String get platformName => 'Windows';
+
+  Future<String> _powershellOutput(String script) async {
+    final result = await Process.run(
+      'powershell',
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+    );
+    if (result.exitCode != 0) {
+      throw ComputerUnavailable('PowerShell failed: ${result.stderr}');
+    }
+    return '${result.stdout}';
+  }
+
+  @override
+  Future<({int width, int height})> screenSize() async {
+    final output = await _powershellOutput(
+      'Add-Type -AssemblyName System.Windows.Forms;'
+      '\$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds;'
+      '"\$(\$b.Width) \$(\$b.Height)"',
+    );
+    return ScreenGeometry.parseWindowsBounds(output) ??
+        (width: 1920, height: 1080);
+  }
 
   Future<void> _powershell(String script) async {
     final result = await Process.run(
@@ -239,6 +335,9 @@ class UnsupportedComputerDriver implements ComputerDriver {
 
   @override
   Future<bool> available() async => false;
+
+  @override
+  Future<({int width, int height})> screenSize() async => (width: 0, height: 0);
 
   @override
   Future<String> screenshot(String path) async =>

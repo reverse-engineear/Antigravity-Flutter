@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:antigravity_flutter/core/state/automation_hub.dart';
 import 'package:antigravity_flutter/core/services/browser.dart';
+import 'package:antigravity_flutter/core/services/computer.dart';
 import 'package:antigravity_flutter/core/services/flags.dart';
 import 'package:antigravity_flutter/core/services/hooks.dart';
 import 'package:antigravity_flutter/core/services/inbox.dart';
@@ -579,4 +580,51 @@ void main() {}
         throwsA(isA<BrowserException>()),
       );
     });
+
+  test('screen geometry parses each platform and maps preview clicks', () {
+    expect(ScreenGeometry.parseDisplayGeometry('1920 1080'), (
+      width: 1920,
+      height: 1080
+    ));
+    expect(ScreenGeometry.parseDisplayGeometry('  3840\t2160\n'), (
+      width: 3840,
+      height: 2160
+    ));
+    expect(ScreenGeometry.parseDisplayGeometry('not a size'), isNull);
+    expect(ScreenGeometry.parseDisplayGeometry('0 0'), isNull);
+
+    expect(ScreenGeometry.parseDesktopBounds('0, 0, 1440, 900'), (
+      width: 1440,
+      height: 900
+    ));
+    expect(ScreenGeometry.parseDesktopBounds('-100, -50, 1820, 1030'), (
+      width: 1920,
+      height: 1080
+    ));
+    expect(ScreenGeometry.parseDesktopBounds('1440, 900'), isNull);
+
+    const screen = (width: 1920, height: 1080);
+    final middle = ScreenGeometry.toScreen(
+      (x: 320, y: 180),
+      (width: 640, height: 360),
+      screen,
+    );
+    expect(middle, (x: 960, y: 540));
+
+    final bottomRight = ScreenGeometry.toScreen(
+      (x: 2000, y: 2000),
+      (width: 640, height: 360),
+      screen,
+    );
+    expect(bottomRight, (x: 1919, y: 1079));
+
+    expect(
+      ScreenGeometry.toScreen(
+        (x: 10, y: 10),
+        (width: 0, height: 0),
+        screen,
+      ),
+      (x: 0, y: 0),
+    );
+  });
 }

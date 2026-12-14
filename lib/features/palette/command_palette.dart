@@ -8,6 +8,7 @@ import '../../core/ui/common.dart';
 import '../agents/agent_manager.dart';
 import '../automation/automation_panels.dart';
 import '../browser/browser_panel.dart';
+import '../computer/computer_panel.dart';
 import '../search/search_panel.dart';
 import '../models/model_picker.dart';
 import '../settings/settings_dialog.dart';
@@ -169,7 +170,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
     ),
     _PaletteAction(
       label: 'Computer use',
-      hint: 'Capture the screen and drive the desktop',
+      hint: 'Live desktop view, click-to-click and keyboard input',
       icon: Icons.desktop_windows_outlined,
       run: () async {
         Navigator.of(context).pop();

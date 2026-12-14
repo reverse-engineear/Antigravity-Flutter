@@ -6,6 +6,7 @@ import '../../core/services/flags.dart';
 import '../../core/services/updates.dart';
 import '../../core/theme.dart';
 import '../automation/automation_panels.dart';
+import '../computer/computer_panel.dart';
 import '../ssh/ssh_panel.dart';
 import '../../core/ui/common.dart';
 

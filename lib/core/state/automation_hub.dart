@@ -55,6 +55,12 @@ class AutomationHub {
 
   String workspace = '';
 
+  /// Live-view state for the computer-use overlay: where the agent last put the
+  /// pointer and the newest screenshot it took.
+  ({int x, int y})? lastCursorPoint;
+  DateTime? lastCursorAt;
+  String? lastScreenshotPath;
+
   String get artifactsDir =>
       workspace.trim().isEmpty ? '' : '$workspace/.antigravity/artifacts';
 
@@ -303,6 +309,7 @@ class AutomationHub {
     }
     try {
       await computer.move(x, y);
+      _markCursor(x, y);
       return ToolResult('Moved the pointer to $x,$y.');
     } catch (error) {
       return ToolResult('Move failed: $error', failed: true);
@@ -317,10 +324,17 @@ class AutomationHub {
     }
     try {
       await computer.click(x, y, button: args['button']?.toString() ?? 'left');
+      _markCursor(x, y);
       return ToolResult('Clicked at $x,$y.');
     } catch (error) {
       return ToolResult('Click failed: $error', failed: true);
     }
+  }
+
+  void _markCursor(int x, int y) {
+    lastCursorPoint = (x: x, y: y);
+    lastCursorAt = DateTime.now();
+    onChanged?.call();
   }
 
   Future<ToolResult> _computerType(Map<String, dynamic> args) async {

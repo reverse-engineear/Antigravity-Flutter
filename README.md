@@ -38,7 +38,7 @@ desktop, and snapshot the workspace before changing it.
 | Lifecycle hooks from `.antigravity/hooks.json` (before/after tool, blocking) | done |
 | Feature flags gating tool families and settings | done |
 | Agent-created automation tools (`remember`, `schedule`, `ask_permission`, …) | done |
-| Computer use: screenshot, move, click, type, key across Linux/macOS/Windows | done |
+| Computer use: live overlay, agent cursor, click-to-click, type/key, screenshots | done |
 | Remote development over `ssh` with hosts from `~/.ssh/config` | done |
 | Browser panel tools: tab list/switch/close, download events, file upload | done |
 | Rules: global + `AGENTS.md` / `.antigravity/rules.md` injected each turn | done |
@@ -255,8 +255,15 @@ assuming it exists: Linux uses `xdotool` + `scrot`/ImageMagick, macOS uses
 `user32.dll`/`System.Windows.Forms`. The agent gets `computer_status`,
 `computer_screenshot`, `computer_move`, `computer_click`, `computer_type` and
 `computer_key`; every input action is approval-gated and Plan mode refuses them.
-The Settings panel and the Computer use dialog report availability and can take
-a screenshot into the artifacts folder.
+
+The Computer use panel (rail, palette, or Settings) is a live view: it refreshes
+the desktop every 2.5 s, converts a click in the preview into screen pixels with
+`ScreenGeometry`, draws a ring where the agent last moved or clicked (the agent
+cursor), and offers type and key fields. `screenSize()` asks the platform for
+the real resolution (`xdotool getdisplaygeometry`, Finder bounds, or
+`System.Windows.Forms.Screen`), so clicks land correctly on HiDPI or scaled
+desktops. A camera button copies the current frame into `.antigravity/artifacts`
+and lists it as an artifact.
 
 ### Remote hosts
 
@@ -339,7 +346,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **108 tests pass**, and `dart analyze lib` reports
+Result at the time of writing: **109 tests pass**, and `dart analyze lib` reports
 0 errors and 0 warnings.
 
 The widget layer was type-checked against the Flutter framework sources with the
