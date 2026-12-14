@@ -82,6 +82,9 @@ class SubagentRunner {
   final bool Function()? isCancelled;
   final void Function(SubagentRun run)? onUpdate;
 
+  /// Reports provider token counts so the parent can price child runs too.
+  final void Function(int input, int output, int cached)? onUsage;
+
   /// Test/host hook: lets a caller supply a preconfigured client (custom
   /// endpoint, injected HTTP client) instead of building one per run.
   final LlmClient Function(ModelInfo model)? clientFactory;
@@ -98,6 +101,7 @@ class SubagentRunner {
     this.maxSteps = 12,
     this.isCancelled,
     this.onUpdate,
+    this.onUsage,
     this.clientFactory,
   });
 
@@ -162,6 +166,8 @@ class SubagentRunner {
             case LlmToolCall(:final id, :final name, :final args):
               calls.add(ToolCallRecord(id: id, name: name, args: args));
               onUpdate?.call(run);
+            case LlmUsage(:final input, :final output, :final cached):
+              onUsage?.call(input, output, cached);
             case LlmDone():
               break;
             case LlmFailure(:final message):

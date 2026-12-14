@@ -98,6 +98,7 @@ class BattleService {
             candidate.error = message;
             candidate.done = true;
           case LlmToolCall():
+          case LlmUsage():
             break;
         }
         final now = DateTime.now();

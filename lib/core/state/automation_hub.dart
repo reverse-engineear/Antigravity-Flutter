@@ -31,12 +31,18 @@ class AutomationHub {
   final AgentLibrary agents = AgentLibrary();
   final SkillLibrary skills = SkillLibrary();
   final TokenUsage usage = TokenUsage();
+
+  /// Per-model totals so the Usage tab can price each model separately.
+  final Map<String, TokenUsage> usageByModel = {};
   final DesktopNotifier notifier = DesktopNotifier();
   final ComputerDriver computer = createComputerDriver();
   FeatureFlags flags = FeatureFlags();
 
   final WebGateway web;
   final http.Client httpClient;
+
+  /// Called after a mutation that should be persisted and mirrored in the UI.
+  void Function()? onChanged;
 
   /// Set by the UI. Without a responder, a permission request is denied rather
   /// than silently granted.
@@ -69,12 +75,53 @@ class AutomationHub {
     agents.load(await storage.readJson('agents.json'));
     flags = FeatureFlags.fromJson(await storage.readJson('flags.json'));
     usage.reset();
-    final storedUsage = TokenUsage.fromJson(await storage.readJson('usage.json'));
-    usage
-      ..input = storedUsage.input
-      ..output = storedUsage.output
-      ..cached = storedUsage.cached
-      ..calls = storedUsage.calls;
+    usageByModel.clear();
+    final storedUsage = await storage.readJson('usage.json');
+    _applyUsage(usage, storedUsage);
+    final models = storedUsage?['models'];
+    if (models is Map) {
+      for (final entry in models.entries) {
+        final perModel = TokenUsage();
+        _applyUsage(
+          perModel,
+          entry.value is Map
+              ? (entry.value as Map).cast<String, dynamic>()
+              : null,
+        );
+        usageByModel[entry.key.toString()] = perModel;
+      }
+    }
+  }
+
+  void _applyUsage(TokenUsage target, Map<String, dynamic>? json) {
+    final stored = TokenUsage.fromJson(json);
+    target
+      ..input = stored.input
+      ..output = stored.output
+      ..cached = stored.cached
+      ..calls = stored.calls;
+  }
+
+  /// Records provider-reported tokens for one model and persists through the
+  /// hub's change hook.
+  void recordUsage(
+    String modelId, {
+    int input = 0,
+    int output = 0,
+    int cached = 0,
+  }) {
+    if (input == 0 && output == 0 && cached == 0) return;
+    usage.add(input: input, output: output, cached: cached);
+    usageByModel
+        .putIfAbsent(modelId, () => TokenUsage())
+        .add(input: input, output: output, cached: cached);
+    onChanged?.call();
+  }
+
+  void resetUsage() {
+    usage.reset();
+    usageByModel.clear();
+    onChanged?.call();
   }
 
   Future<void> save(Storage storage) async {
@@ -85,7 +132,13 @@ class AutomationHub {
       storage.writeJson('inbox.json', inbox.toJson()),
       storage.writeJson('agents.json', agents.toJson()),
       storage.writeJson('flags.json', flags.toJson()),
-      storage.writeJson('usage.json', usage.toJson()),
+      storage.writeJson('usage.json', {
+        ...usage.toJson(),
+        'models': {
+          for (final entry in usageByModel.entries)
+            entry.key: entry.value.toJson(),
+        },
+      }),
     ]);
   }
 

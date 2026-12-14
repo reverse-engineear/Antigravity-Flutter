@@ -33,6 +33,18 @@ class LlmDone extends LlmEvent {
   const LlmDone([this.finishReason]);
 }
 
+/// Token counts reported by the provider at the end of a stream.
+class LlmUsage extends LlmEvent {
+  final int input;
+  final int output;
+  final int cached;
+  const LlmUsage({
+    this.input = 0,
+    this.output = 0,
+    this.cached = 0,
+  });
+}
+
 class LlmFailure extends LlmEvent {
   final String message;
   const LlmFailure(this.message);
@@ -208,6 +220,7 @@ class GeminiClient implements LlmClient {
 
     final toolCalls = <String>[];
     String? finishReason;
+    LlmUsage? reportedUsage;
 
     await for (final line in response.stream
         .transform(utf8.decoder)
@@ -221,6 +234,15 @@ class GeminiClient implements LlmClient {
         chunk = jsonDecode(payload) as Map<String, dynamic>;
       } catch (_) {
         continue;
+      }
+      final usageMetadata = chunk['usageMetadata'];
+      if (usageMetadata is Map) {
+        reportedUsage = LlmUsage(
+          input: (usageMetadata['promptTokenCount'] as num?)?.toInt() ?? 0,
+          output: (usageMetadata['candidatesTokenCount'] as num?)?.toInt() ?? 0,
+          cached:
+              (usageMetadata['cachedContentTokenCount'] as num?)?.toInt() ?? 0,
+        );
       }
       final candidates = chunk['candidates'] as List?;
       if (candidates == null || candidates.isEmpty) continue;
@@ -253,6 +275,7 @@ class GeminiClient implements LlmClient {
       }
     }
 
+    if (reportedUsage != null) yield reportedUsage;
     yield LlmDone(finishReason ?? (toolCalls.isNotEmpty ? 'tool_calls' : null));
   }
 
@@ -381,6 +404,7 @@ class OpenAiClient implements LlmClient {
       'model': model.modelId,
       'messages': messages,
       'stream': true,
+      'stream_options': {'include_usage': true},
       if (tools.isNotEmpty) 'tools': tools.map((t) => t.toOpenAi()).toList(),
     };
 
@@ -414,6 +438,7 @@ class OpenAiClient implements LlmClient {
     // index -> partial call
     final partialCalls = <int, Map<String, dynamic>>{};
     String? finishReason;
+    LlmUsage? reportedUsage;
 
     await for (final line in response.stream
         .transform(utf8.decoder)
@@ -428,6 +453,17 @@ class OpenAiClient implements LlmClient {
         chunk = jsonDecode(payload) as Map<String, dynamic>;
       } catch (_) {
         continue;
+      }
+      final usage = chunk['usage'];
+      if (usage is Map) {
+        final details = usage['prompt_tokens_details'];
+        reportedUsage = LlmUsage(
+          input: (usage['prompt_tokens'] as num?)?.toInt() ?? 0,
+          output: (usage['completion_tokens'] as num?)?.toInt() ?? 0,
+          cached: details is Map
+              ? (details['cached_tokens'] as num?)?.toInt() ?? 0
+              : 0,
+        );
       }
       final choices = chunk['choices'] as List?;
       if (choices == null || choices.isEmpty) continue;
@@ -483,6 +519,7 @@ class OpenAiClient implements LlmClient {
       );
     }
 
+    if (reportedUsage != null) yield reportedUsage;
     yield LlmDone(finishReason);
   }
 

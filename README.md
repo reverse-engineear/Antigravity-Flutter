@@ -175,7 +175,11 @@ JSON through `Storage`:
   `.antigravity/agents`, `.antigravity/skills`, `~/.antigravity/…`, with
   front-matter parsing, enable/disable, and `define_subagent` /
   `manage_subagents` tools.
-- **Usage** — per-model token accounting and cost labels.
+- **Usage** — provider-reported token counts are recorded per model by the
+  parent loop, subagents and model battle, priced from a small built-in catalog
+  and shown in the Automation center's Usage tab. Reset clears both the total and
+  the per-model map. Every hub mutation schedules a debounced `hub.save`, so
+  grants, schedules, memory, inbox, flags and usage all survive a restart.
 
 The hub is not the widget layer: the same automation tools run in tests without
 Flutter. A flag map (`web_search`, `image_generation`, `notebook`, `workflow`,
@@ -327,7 +331,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **97 tests pass**, and `dart analyze lib` reports
+Result at the time of writing: **100 tests pass**, and `dart analyze lib` reports
 0 errors and 0 warnings.
 
 The widget layer was type-checked against the Flutter framework sources with the

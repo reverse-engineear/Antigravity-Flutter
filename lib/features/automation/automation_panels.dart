@@ -154,7 +154,7 @@ class _AutomationCenter extends StatefulWidget {
 
 class _AutomationCenterState extends State<_AutomationCenter>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 6, vsync: this);
+  late final TabController _tabs = TabController(length: 7, vsync: this);
 
   AppState get state => widget.state;
 
@@ -205,6 +205,7 @@ class _AutomationCenterState extends State<_AutomationCenter>
                 Tab(text: 'Memory (${state.hub.memory.entries.length})'),
                 Tab(text: 'Skills (${state.hub.skills.skills.length})'),
                 Tab(text: 'Agents (${state.hub.agents.definitions.length})'),
+                const Tab(text: 'Usage'),
               ],
             ),
             const Divider(height: 1, color: AgColors.border),
@@ -218,6 +219,7 @@ class _AutomationCenterState extends State<_AutomationCenter>
                   _MemoryTab(state: state, refresh: _refresh),
                   _SkillsTab(state: state, refresh: _refresh),
                   _AgentsTab(state: state, refresh: _refresh),
+                  _UsageTab(state: state, refresh: _refresh),
                 ],
               ),
             ),
@@ -584,6 +586,140 @@ class _PermissionsTab extends StatelessWidget {
                 ),
         ),
       ],
+    );
+  }
+}
+
+class _UsageTab extends StatelessWidget {
+  final AppState state;
+  final VoidCallback refresh;
+  const _UsageTab({required this.state, required this.refresh});
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = state.hub;
+    final total = hub.usage;
+    final models = hub.usageByModel.entries.toList()
+      ..sort((a, b) => b.value.total.compareTo(a.value.total));
+    final cost = models.fold<double>(
+      0,
+      (sum, entry) => sum + entry.value.cost(entry.key),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 0),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Tokens reported by the model provider, priced with the '
+                  'built-in catalog. Subagent and battle runs are included.',
+                  style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  hub.resetUsage();
+                  refresh();
+                },
+                style: TextButton.styleFrom(
+                  foregroundColor: AgColors.red,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text('Reset', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AgColors.surfaceHi,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AgColors.border),
+            ),
+            child: Row(
+              children: [
+                _UsageStat('Tokens', total.label),
+                _UsageStat('Calls', '${total.calls}'),
+                _UsageStat('Cost', '\$${cost.toStringAsFixed(4)}'),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: models.isEmpty
+              ? const _Empty('No usage recorded yet.')
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  itemCount: models.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, color: AgColors.border),
+                  itemBuilder: (context, index) {
+                    final entry = models[index];
+                    return ListTile(
+                      dense: true,
+                      leading: const Icon(
+                        Icons.receipt_long_outlined,
+                        size: 16,
+                        color: AgColors.accent,
+                      ),
+                      title: Text(
+                        entry.key.contains('/')
+                            ? entry.key.split('/').last
+                            : entry.key,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                      subtitle: Text(
+                        '${entry.value.label} · ${entry.value.calls} calls',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AgColors.textFaint,
+                        ),
+                      ),
+                      trailing: Text(
+                        entry.value.costLabel(entry.key),
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontFamily: 'monospace',
+                          color: AgColors.textDim,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _UsageStat extends StatelessWidget {
+  final String label;
+  final String value;
+  const _UsageStat(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 10.5, color: AgColors.textFaint),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
     );
   }
 }

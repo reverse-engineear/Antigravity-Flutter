@@ -117,6 +117,9 @@ class AppState extends ChangeNotifier {
   final Debouncer _persistDebounce = Debouncer(
     const Duration(milliseconds: 400),
   );
+  final Debouncer _hubPersistDebounce = Debouncer(
+    const Duration(milliseconds: 500),
+  );
   RunHandle? _run;
   int _lastNotify = 0;
   Timer? _scheduleTimer;
@@ -170,9 +173,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Called by automation panels after they mutate a hub store.
+  /// Called by automation panels (and by the hub itself) after a mutation, so
+  /// grants, schedules, memory, inbox, flags and usage reach disk.
   void automationChanged() {
     _persist();
+    _hubPersistDebounce.run(() {
+      unawaited(hub.save(settingsStore.storage));
+    });
     notifyListeners();
   }
 
@@ -255,6 +262,7 @@ class AppState extends ChangeNotifier {
     unawaited(reloadRules());
     unawaited(refreshGit());
     await hub.load(settingsStore.storage);
+    hub.onChanged = automationChanged;
     hub
       ..openAiKey = settings.openaiApiKey
       ..geminiKey = settings.geminiApiKey
@@ -1485,6 +1493,12 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           maxSteps: kind == SubagentKind.browser ? 14 : 10,
           toolSpecs: _toolSpecsFor(kind, depth + 1),
           isCancelled: () => _run?.cancelled ?? false,
+          onUsage: (input, output, cached) => hub.recordUsage(
+            selectedModel.modelId,
+            input: input,
+            output: output,
+            cached: cached,
+          ),
           onUpdate: (run) {
             if (!subagentRuns.contains(run)) {
               subagentRuns.add(run);
@@ -1668,6 +1682,13 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             case LlmToolCall(:final id, :final name, :final args):
               calls.add(ToolCallRecord(id: id, name: name, args: args));
               _notifyThrottled();
+            case LlmUsage(:final input, :final output, :final cached):
+              hub.recordUsage(
+                selectedModel.modelId,
+                input: input,
+                output: output,
+                cached: cached,
+              );
             case LlmDone():
               break;
             case LlmFailure(:final message):
@@ -1938,6 +1959,7 @@ Guidelines:
   void dispose() {
     _disposed = true;
     _persistDebounce.dispose();
+    _hubPersistDebounce.dispose();
     _scheduleTimer?.cancel();
     unawaited(mcp.dispose());
     unawaited(closeBrowser());

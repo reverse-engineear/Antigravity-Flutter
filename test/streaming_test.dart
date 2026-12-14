@@ -354,4 +354,87 @@ void main() {
       expect(events.single, isA<LlmFailure>());
     });
   });
+
+  group('usage reporting', () {
+    test('gemini emits one LlmUsage from the final chunk', () async {
+      final server = await MockServer.start([
+        sse(
+          'data: {"candidates":[{"content":{"parts":[{"text":"hi"}]}}]}\n\n'
+          'data: {"candidates":[{"content":{"parts":[{"text":"!"}]}}],'
+          '"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":7,'
+          '"cachedContentTokenCount":3}}\n\n',
+        ),
+      ]);
+      final client =
+          GeminiClient(apiKey: 'k', endpoint: Uri.parse(server.baseUrl));
+      final events = await client
+          .stream(
+            model: model,
+            history: history(),
+            systemPrompt: '',
+            tools: const [],
+          )
+          .toList();
+      final usage = events.whereType<LlmUsage>().single;
+      expect(usage.input, 12);
+      expect(usage.output, 7);
+      expect(usage.cached, 3);
+      expect(events.last, isA<LlmDone>());
+      await server.close();
+    });
+
+    test('openai emits usage and asks for stream_options', () async {
+      final server = await MockServer.start([
+        sse(
+          'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n'
+          'data: {"choices":[],"usage":{"prompt_tokens":20,'
+          '"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":8}}}\n\n'
+          'data: [DONE]\n\n',
+        ),
+      ]);
+      final client = OpenAiClient(apiKey: 'k', baseUrl: server.baseUrl);
+      final events = await client
+          .stream(
+            model: openAiModel,
+            history: history(),
+            systemPrompt: '',
+            tools: const [],
+          )
+          .toList();
+      final usage = events.whereType<LlmUsage>().single;
+      expect(usage.input, 20);
+      expect(usage.output, 5);
+      expect(usage.cached, 8);
+      final sent = jsonDecode(server.bodies.single) as Map<String, dynamic>;
+      expect(sent['stream_options'], {'include_usage': true});
+      await server.close();
+    });
+
+    test('hub records per-model usage and resets it', () {
+      final hub = AutomationHub();
+      var changes = 0;
+      hub.onChanged = () => changes++;
+      final before = hub.usage.total;
+
+      hub.recordUsage('gemini-3-pro', input: 1000, output: 500, cached: 200);
+      hub.recordUsage('gemini-3-pro', input: 500, output: 100);
+      hub.recordUsage('gpt-5', input: 200, output: 50);
+
+      expect(changes, 3);
+      expect(hub.usage.input, before + 1700);
+      final gemini = hub.usageByModel['gemini-3-pro']!;
+      expect(gemini.calls, 2);
+      expect(gemini.input, 1500);
+      expect(gemini.cost('gemini-3-pro'), greaterThan(0));
+
+      hub.recordUsage('gemini-3-pro', input: 0, output: 0, cached: 0);
+      expect(hub.usage.calls, 3);
+      expect(changes, 3);
+
+      hub.resetUsage();
+      expect(hub.usage.total, 0);
+      expect(hub.usageByModel, isEmpty);
+      expect(changes, 4);
+    });
+  });
 }
