@@ -332,6 +332,10 @@ class _Sidebar extends StatelessWidget {
                       conversation: conversation,
                       selected: conversation.id == state.current?.id,
                       onTap: () => state.selectConversation(conversation.id),
+                      onRename: (title) =>
+                          state.renameConversation(conversation.id, title),
+                      onDuplicate: () =>
+                          state.duplicateConversation(conversation.id),
                       onDelete: () => state.deleteConversation(conversation.id),
                     ),
                 ],
@@ -390,14 +394,54 @@ class _ConversationRow extends StatelessWidget {
   final Conversation conversation;
   final bool selected;
   final VoidCallback onTap;
+  final ValueChanged<String> onRename;
+  final VoidCallback onDuplicate;
   final VoidCallback onDelete;
 
   const _ConversationRow({
     required this.conversation,
     required this.selected,
     required this.onTap,
+    required this.onRename,
+    required this.onDuplicate,
     required this.onDelete,
   });
+
+  Future<void> _rename(BuildContext context) async {
+    final controller = TextEditingController(text: conversation.title);
+    final title = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AgColors.surface,
+        title: const Text('Rename conversation'),
+        content: SizedBox(
+          width: 380,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            style: const TextStyle(fontSize: 13),
+            decoration: const InputDecoration(
+              labelText: 'Title',
+              border: OutlineInputBorder(),
+            ),
+            onSubmitted: (value) => Navigator.pop(context, value),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            style: FilledButton.styleFrom(backgroundColor: AgColors.accent),
+            child: const Text('Rename'),
+          ),
+        ],
+      ),
+    );
+    if (title != null) onRename(title);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -431,23 +475,46 @@ class _ConversationRow extends StatelessWidget {
                   ),
                 ),
               ),
-              Builder(
-                builder: (context) {
-                  return IconButton(
-                    onPressed: onDelete,
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 22,
-                      height: 22,
-                    ),
-                    icon: const Icon(
-                      Icons.close,
-                      size: 13,
-                      color: AgColors.textFaint,
-                    ),
-                  );
+              PopupMenuButton<String>(
+                tooltip: 'Conversation actions',
+                padding: EdgeInsets.zero,
+                iconSize: 14,
+                icon: const Icon(
+                  Icons.more_horiz,
+                  size: 14,
+                  color: AgColors.textFaint,
+                ),
+                color: AgColors.surfaceHi,
+                onSelected: (action) {
+                  switch (action) {
+                    case 'rename':
+                      _rename(context);
+                    case 'duplicate':
+                      onDuplicate();
+                    case 'delete':
+                      onDelete();
+                  }
                 },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    value: 'rename',
+                    height: 34,
+                    child: Text('Rename', style: TextStyle(fontSize: 12)),
+                  ),
+                  PopupMenuItem(
+                    value: 'duplicate',
+                    height: 34,
+                    child: Text('Duplicate', style: TextStyle(fontSize: 12)),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    height: 34,
+                    child: Text(
+                      'Delete',
+                      style: TextStyle(fontSize: 12, color: AgColors.red),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

@@ -10,11 +10,13 @@ import '../../core/ui/common.dart';
 class _EditorTab {
   final String path;
   final TextEditingController controller;
+  final FocusNode focusNode;
   String saved;
   bool preview;
 
   _EditorTab(this.path, String content)
       : controller = TextEditingController(text: content),
+        focusNode = FocusNode(),
         saved = content,
         preview = false;
 
@@ -28,7 +30,23 @@ class _EditorTab {
 
   bool get dirty => controller.text != saved;
 
-  void dispose() => controller.dispose();
+  void dispose() {
+    controller.dispose();
+    focusNode.dispose();
+  }
+
+  /// Offset of the first character of 1-based [line].
+  int offsetOfLine(int line) {
+    if (line <= 1) return 0;
+    final text = controller.text;
+    var seen = 1;
+    for (var i = 0; i < text.length; i++) {
+      if (text.codeUnitAt(i) != 0x0A) continue;
+      seen++;
+      if (seen == line) return i + 1;
+    }
+    return text.length;
+  }
 }
 
 /// A lightweight workspace editor: file tree, tabs, save, and a Markdown
@@ -62,7 +80,8 @@ class _EditorPaneState extends State<EditorPane> {
     _reloadTree();
     final request = widget.state.editorRequestPath;
     if (request != null && request.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _open(request));
+      final line = widget.state.editorRequestLine;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _open(request, line: line));
     }
   }
 
@@ -83,7 +102,8 @@ class _EditorPaneState extends State<EditorPane> {
     _handledSerial = serial;
     final path = widget.state.editorRequestPath;
     if (path != null && path.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _open(path));
+      final line = widget.state.editorRequestLine;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _open(path, line: line));
     }
   }
 
@@ -115,10 +135,11 @@ class _EditorPaneState extends State<EditorPane> {
     }
   }
 
-  Future<void> _open(String path) async {
+  Future<void> _open(String path, {int line = 0}) async {
     final existing = _tabs.indexWhere((tab) => tab.path == path);
     if (existing >= 0) {
       setState(() => _active = existing);
+      if (line > 0) _jumpTo(_tabs[existing], line);
       return;
     }
     final result = await readWorkspaceText(_workspace, path);
@@ -134,6 +155,14 @@ class _EditorPaneState extends State<EditorPane> {
       _active = _tabs.length - 1;
     });
     _revealInTree(path);
+    if (line > 0) _jumpTo(tab, line);
+  }
+
+  /// Moves the caret to [line] and focuses the field so it scrolls into view.
+  void _jumpTo(_EditorTab tab, int line) {
+    final offset = tab.offsetOfLine(line).clamp(0, tab.controller.text.length);
+    tab.controller.selection = TextSelection.collapsed(offset: offset);
+    tab.focusNode.requestFocus();
   }
 
   void _revealInTree(String path) {
@@ -527,6 +556,7 @@ class _EditorPaneState extends State<EditorPane> {
         color: AgColors.canvas,
         child: TextField(
           controller: tab.controller,
+          focusNode: tab.focusNode,
           maxLines: null,
           expands: true,
           style: const TextStyle(

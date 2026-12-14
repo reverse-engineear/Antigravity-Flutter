@@ -537,4 +537,46 @@ void main() {}
       expect(clicks.first['params']['x'], 12.5);
       expect(clicks.first['params']['y'], 34.5);
     });
+
+    test('url policy blocks non-web schemes and normalizes hosts', () async {
+      expect(BrowserUrlPolicy.allows('https://example.com/a'), isTrue);
+      expect(BrowserUrlPolicy.allows('http://localhost:3000'), isTrue);
+      expect(BrowserUrlPolicy.allows('example.com/docs'), isTrue);
+      expect(BrowserUrlPolicy.allows('about:blank'), isTrue);
+      expect(BrowserUrlPolicy.allows('file:///etc/passwd'), isFalse);
+      expect(BrowserUrlPolicy.allows('chrome://settings'), isFalse);
+      expect(BrowserUrlPolicy.allows('javascript:alert(1)'), isFalse);
+      expect(BrowserUrlPolicy.allows('data:text/html,hi'), isFalse);
+      expect(BrowserUrlPolicy.allows('   '), isFalse);
+      expect(BrowserUrlPolicy.rejectReason('ftp://x'), contains('http'));
+
+      expect(BrowserUrlPolicy.normalize('example.com'), 'https://example.com');
+      expect(BrowserUrlPolicy.normalize('  '), 'about:blank');
+      expect(
+        BrowserUrlPolicy.normalize('https://example.com/a?b=1'),
+        'https://example.com/a?b=1',
+      );
+
+      final cdp = FakeCdp();
+      cdp.respond = (message) {
+        if (message['method'] == 'Target.createTarget') {
+          cdp.reply(message, {'targetId': 'tab-1'});
+        } else if (message['method'] == 'Target.attachToTarget') {
+          cdp.reply(message, {'sessionId': 'session-1'});
+        } else {
+          cdp.reply(message);
+        }
+      };
+      final session = BrowserSession(cdp, const BrowserConfig());
+      await session.attach();
+      await expectLater(
+        session.navigate('file:///etc/passwd'),
+        throwsA(isA<BrowserException>()),
+      );
+      expect(cdp.commands('Page.navigate'), isEmpty);
+      await expectLater(
+        session.newTab('chrome://version'),
+        throwsA(isA<BrowserException>()),
+      );
+    });
 }

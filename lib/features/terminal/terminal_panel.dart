@@ -70,6 +70,29 @@ class _TerminalPanelState extends State<TerminalPanel> {
     _input.selection = TextSelection.collapsed(offset: _input.text.length);
   }
 
+  Widget _tabStrip() {
+    final tabs = widget.state.terminalTabs;
+    if (tabs.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 28,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        children: [
+          for (var index = 0; index < tabs.length; index++)
+            _TerminalTabChip(
+              label: tabs[index].title,
+              active: index == widget.state.activeTerminal,
+              onTap: () => widget.state.selectTerminal(index),
+              onClose: tabs.length > 1
+                  ? () => widget.state.closeTerminalTab(index)
+                  : null,
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -99,6 +122,11 @@ class _TerminalPanelState extends State<TerminalPanel> {
                   ),
                   const Spacer(),
                   IconSquareButton(
+                    icon: Icons.add,
+                    tooltip: 'New terminal',
+                    onPressed: widget.state.newTerminal,
+                  ),
+                  IconSquareButton(
                     icon: Icons.delete_sweep_outlined,
                     tooltip: 'Clear terminal',
                     onPressed: widget.state.clearTerminal,
@@ -112,6 +140,7 @@ class _TerminalPanelState extends State<TerminalPanel> {
               ),
             ),
           ),
+          _tabStrip(),
           const Divider(height: 1, thickness: 1, color: AgColors.border),
           Expanded(
             child: Container(
@@ -195,6 +224,61 @@ class _TerminalPanelState extends State<TerminalPanel> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TerminalTabChip extends StatelessWidget {
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+  final VoidCallback? onClose;
+
+  const _TerminalTabChip({
+    required this.label,
+    required this.active,
+    required this.onTap,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        margin: const EdgeInsets.only(right: 4),
+        padding: const EdgeInsets.only(left: 9, right: 3),
+        decoration: BoxDecoration(
+          color: active ? AgColors.surfaceHi : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                color: active ? AgColors.text : AgColors.textFaint,
+              ),
+            ),
+            if (onClose != null)
+              IconButton(
+                onPressed: onClose,
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 18, height: 18),
+                icon: const Icon(
+                  Icons.close,
+                  size: 11,
+                  color: AgColors.textFaint,
+                ),
+              )
+            else
+              const SizedBox(width: 6),
+          ],
+        ),
       ),
     );
   }

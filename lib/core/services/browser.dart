@@ -207,6 +207,58 @@ class BrowserNetworkEntry {
       '${resourceType.isEmpty ? '' : ' ($resourceType)'}';
 }
 
+/// URL rules for the browser subagent: only real web pages are allowed, so a
+/// navigation cannot reach local files, DevTools pages or script URLs.
+class BrowserUrlPolicy {
+  static const Set<String> blockedSchemes = {
+    'file',
+    'chrome',
+    'chrome-extension',
+    'devtools',
+    'view-source',
+    'javascript',
+    'data',
+    'blob',
+    'filesystem',
+  };
+
+  /// Returns a normalized absolute URL, accepting bare hosts by prefixing
+  /// `https://` and `about:blank`.
+  static String normalize(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty || trimmed == 'about:blank') return 'about:blank';
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && uri.hasScheme) return uri.toString();
+    return 'https://$trimmed';
+  }
+
+  /// `null` when [raw] is allowed, otherwise the reason it was rejected.
+  static String? rejectReason(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return 'The URL is empty.';
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return '"$trimmed" is not a valid URL.';
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme.isEmpty) {
+      final probe = Uri.tryParse('https://$trimmed');
+      return probe == null || probe.host.isEmpty
+          ? '"$trimmed" is not a valid URL.'
+          : null;
+    }
+    if (scheme == 'about' && uri.path == 'blank') return null;
+    if (blockedSchemes.contains(scheme)) {
+      return 'The "$scheme:" scheme is blocked for browser agents.';
+    }
+    if (scheme != 'http' && scheme != 'https') {
+      return 'Only http(s) URLs are allowed (got "$scheme:").';
+    }
+    if (uri.host.isEmpty) return '"$trimmed" has no host.';
+    return null;
+  }
+
+  static bool allows(String raw) => rejectReason(raw) == null;
+}
+
 /// One page target as reported by `Target.getTargets`.
 class BrowserTab {
   final String id;
@@ -445,16 +497,21 @@ class BrowserSession {
   /// Opens a new tab, makes it the active one and optionally navigates.
   Future<BrowserTab> newTab(String url) async {
     final trimmed = url.trim();
+    if (trimmed.isNotEmpty) {
+      final reason = BrowserUrlPolicy.rejectReason(trimmed);
+      if (reason != null) throw BrowserException(reason);
+    }
+    final normalized = trimmed.isEmpty ? 'about:blank' : BrowserUrlPolicy.normalize(trimmed);
     final target = await _sendBrowser('Target.createTarget', {
-      'url': trimmed.isEmpty ? 'about:blank' : trimmed,
+      'url': normalized,
     });
     final id = target['targetId'] as String?;
     if (id == null) {
       throw const BrowserException('Browser did not create a tab.');
     }
     await _attachTab(id);
-    if (trimmed.isNotEmpty) await navigate(trimmed);
-    return BrowserTab(id: id, url: trimmed, title: '');
+    if (trimmed.isNotEmpty) await navigate(normalized);
+    return BrowserTab(id: id, url: normalized, title: '');
   }
 
   /// Closes a tab. If it was the active one, another tab (or a fresh blank one)
@@ -818,10 +875,12 @@ class BrowserSession {
   }
 
   Future<void> navigate(String url) async {
-    final uri = Uri.tryParse(url.trim());
-    if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
-      throw const BrowserException(
-          'browser_open needs an absolute http(s) URL.');
+    final reason = BrowserUrlPolicy.rejectReason(url);
+    if (reason != null) throw BrowserException(reason);
+    final uri = Uri.parse(BrowserUrlPolicy.normalize(url));
+    if (uri.toString() == 'about:blank') {
+      await _send('Page.navigate', {'url': 'about:blank'});
+      return;
     }
     _load = Completer<void>();
     final load = _load!;

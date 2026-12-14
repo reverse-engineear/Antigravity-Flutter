@@ -123,7 +123,7 @@ class _SearchPanelState extends State<SearchPanel> {
 
   void _open(SearchHit hit) {
     Navigator.of(context).pop();
-    widget.state.openInEditor(hit.path);
+    widget.state.openInEditor(hit.path, line: hit.line);
   }
 
   @override

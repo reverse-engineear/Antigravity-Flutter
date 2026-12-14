@@ -21,6 +21,19 @@ import '../services/tools.dart';
 import '../services/workspace.dart';
 import 'automation_hub.dart';
 
+/// One shell in the terminal panel, with its own log and PTY session.
+class TerminalTab {
+  final String id;
+  String title;
+  final List<String> log = [];
+  TerminalSession? session;
+  StreamSubscription<String>? subscription;
+
+  TerminalTab({required this.id, required this.title});
+
+  bool get running => session?.running ?? false;
+}
+
 class PendingApproval {
   final String toolId;
   final Completer<bool> completer;
@@ -96,13 +109,21 @@ class AppState extends ChangeNotifier {
   /// open when the agent or an artifact asks for one.
   bool editorOpen = false;
   String? editorRequestPath;
+  int editorRequestLine = 0;
   int editorRequestSerial = 0;
 
-  /// Terminal panel state: one persistent shell per session.
+  /// Terminal panel state: one persistent shell per tab.
   bool terminalOpen = false;
-  final List<String> terminalLog = [];
-  TerminalSession? _terminalSession;
-  StreamSubscription<String>? _terminalSubscription;
+  final List<TerminalTab> terminalTabs = [];
+  int activeTerminal = 0;
+  int _terminalSerial = 0;
+
+  TerminalTab? get terminalTab =>
+      terminalTabs.isEmpty || activeTerminal >= terminalTabs.length
+          ? null
+          : terminalTabs[activeTerminal];
+
+  List<String> get terminalLog => terminalTab?.log ?? const [];
 
   /// Rules injectable into every turn (global setting + workspace files).
   ProjectRules rules = const ProjectRules();
@@ -389,6 +410,44 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Renames a conversation; blank titles are ignored.
+  void renameConversation(String id, String title) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    for (final conversation in conversations) {
+      if (conversation.id != id) continue;
+      conversation.title = trimmed;
+      conversation.updatedAt = DateTime.now();
+      _persist();
+      notifyListeners();
+      return;
+    }
+  }
+
+  /// Deep-copies a conversation through JSON so message lists are independent.
+  void duplicateConversation(String id) {
+    Conversation? source;
+    for (final conversation in conversations) {
+      if (conversation.id == id) {
+        source = conversation;
+        break;
+      }
+    }
+    if (source == null) return;
+    final now = DateTime.now();
+    final json = source.toJson()
+      ..['id'] = uniqueId()
+      ..['title'] = '${source.title} (copy)'
+      ..['createdAt'] = now.toIso8601String()
+      ..['updatedAt'] = now.toIso8601String();
+    final copy = Conversation.fromJson(json);
+    conversations.insert(conversations.indexOf(source) + 1, copy);
+    current = copy;
+    selectedModel = _findModel(copy.modelLabel) ?? selectedModel;
+    _persist();
+    notifyListeners();
+  }
+
   void deleteConversation(String id) {
     if (streaming) return;
     conversations.removeWhere((c) => c.id == id);
@@ -624,44 +683,90 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _ensureTerminal() async {
-    if (_terminalSession?.running ?? false) return;
+    if (terminalTabs.isEmpty) {
+      terminalTabs.add(TerminalTab(id: 'term_${++_terminalSerial}', title: _shellTitle()));
+      activeTerminal = 0;
+    }
+    final tab = terminalTab;
+    if (tab == null || tab.running) return;
     try {
       final session = await TerminalSession.start(cwd: settings.workspacePath);
-      _terminalSession = session;
-      terminalLog.add(
-        '\$ ${Platform.isWindows ? 'cmd' : (Platform.environment['SHELL'] ?? 'sh')} '
-        '· ${settings.workspacePath.isEmpty ? Directory.current.path : settings.workspacePath}',
+      tab.session = session;
+      tab.log.add(
+        '\$ ${tab.title} · '
+        '${settings.workspacePath.isEmpty ? Directory.current.path : settings.workspacePath}',
       );
-      _terminalSubscription = session.lines.listen((line) {
-        terminalLog.add(line);
-        if (terminalLog.length > 2000) {
-          terminalLog.removeRange(0, terminalLog.length - 2000);
+      tab.subscription = session.lines.listen((line) {
+        tab.log.add(line);
+        if (tab.log.length > 2000) {
+          tab.log.removeRange(0, tab.log.length - 2000);
         }
         _notifyThrottled();
       });
       notifyListeners();
     } catch (error) {
-      terminalLog.add('Could not start shell: $error');
+      tab.log.add('Could not start shell: $error');
       notifyListeners();
     }
   }
 
+  String _shellTitle() {
+    final shell = Platform.isWindows
+        ? 'cmd'
+        : (Platform.environment['SHELL'] ?? 'sh').split('/').last;
+    return terminalTabs.isEmpty ? shell : '$shell ${terminalTabs.length + 1}';
+  }
+
   Future<void> runTerminal(String command) async {
-    if (_terminalSession?.running != true) await _ensureTerminal();
-    await _terminalSession?.run(command);
+    if (terminalTab?.running != true) await _ensureTerminal();
+    await terminalTab?.session?.run(command);
   }
 
   void clearTerminal() {
-    terminalLog.clear();
+    terminalTab?.log.clear();
+    notifyListeners();
+  }
+
+  /// Opens another shell and makes it active.
+  Future<void> newTerminal() async {
+    terminalOpen = true;
+    final tab = TerminalTab(
+      id: 'term_${++_terminalSerial}',
+      title: _shellTitle(),
+    );
+    terminalTabs.add(tab);
+    activeTerminal = terminalTabs.length - 1;
+    notifyListeners();
+    await _ensureTerminal();
+  }
+
+  void selectTerminal(int index) {
+    if (index < 0 || index >= terminalTabs.length) return;
+    activeTerminal = index;
+    notifyListeners();
+    unawaited(_ensureTerminal());
+  }
+
+  Future<void> closeTerminalTab(int index) async {
+    if (index < 0 || index >= terminalTabs.length) return;
+    final tab = terminalTabs.removeAt(index);
+    await tab.subscription?.cancel();
+    await tab.session?.close();
+    if (activeTerminal >= terminalTabs.length) {
+      activeTerminal = terminalTabs.length - 1;
+    }
+    if (activeTerminal < 0) activeTerminal = 0;
+    if (terminalTabs.isEmpty) terminalOpen = false;
     notifyListeners();
   }
 
   Future<void> closeTerminal() async {
-    await _terminalSubscription?.cancel();
-    _terminalSubscription = null;
-    final session = _terminalSession;
-    _terminalSession = null;
-    await session?.close();
+    for (final tab in terminalTabs) {
+      await tab.subscription?.cancel();
+      await tab.session?.close();
+    }
+    terminalTabs.clear();
+    activeTerminal = 0;
     terminalOpen = false;
     notifyListeners();
   }
@@ -865,9 +970,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     notifyListeners();
   }
 
-  void openInEditor(String path) {
+  void openInEditor(String path, {int line = 0}) {
     editorOpen = true;
     editorRequestPath = path;
+    editorRequestLine = line;
     editorRequestSerial++;
     notifyListeners();
   }
