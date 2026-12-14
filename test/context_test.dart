@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:antigravity_flutter/services/attachments.dart';
-import 'package:antigravity_flutter/services/commands.dart';
-import 'package:antigravity_flutter/models.dart';
-import 'package:antigravity_flutter/services/rules.dart';
+import 'package:antigravity_flutter/core/services/attachments.dart';
+import 'package:antigravity_flutter/core/services/commands.dart';
+import 'package:antigravity_flutter/core/models/models.dart';
+import 'package:antigravity_flutter/core/services/rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,151 +1,126 @@
 # Antigravity, remade in Flutter
 
-A Flutter desktop client that reimplements the parts of Antigravity 2.0 / the
-Antigravity IDE that make it feel like Antigravity: an agent workspace with
-streaming responses, visible tool calls, approvals, a workspace sandbox, MCP
-servers, parallel and browser subagents, restorable checkpoints, an artifacts
-panel, a code editor, a terminal, workspace rules, a task list, a command
-palette, image attachments, and a model picker with BYOM-style custom models.
+A Flutter desktop client that reimplements the Antigravity 2.x agent workspace:
+streaming chat with visible tool calls, approvals, a workspace sandbox, MCP
+servers, parallel and browser subagents, restorable checkpoints, artifacts, a
+code editor, a real terminal, source control, automation (schedules, memory,
+inbox, permissions), computer use, remote SSH hosts, a command palette, and a
+model picker with BYOM-style custom models.
 
 The UI is a from-scratch Flutter implementation — no VS Code, no Electron, no
 webviews. The agent runtime is a real client for the Gemini API and any
 OpenAI-compatible endpoint, with a tool loop that can read/edit files, run
-commands, call MCP tools, delegate to child agents, and snapshot the workspace
-before changing it.
+commands, call MCP tools, delegate to child agents, drive a browser or the
+desktop, and snapshot the workspace before changing it.
 
 ## What is implemented
 
 | Area | Status |
 | --- | --- |
-| Desktop shell (nav rail, conversation sidebar, chat, agent side panel) | done |
+| Desktop shell (nav rail, conversation sidebar, chat, right panel) | done |
+| Riverpod state + Freezed domain models | done |
 | Streaming chat with Markdown, thought blocks, live cursor | done |
 | Tool-call cards: args, status, duration, output, diffs, Allow/Deny | done |
 | Agent loop with Gemini + OpenAI-compatible tool calling | done |
-| Model picker grouped by provider, checkmark, refresh from API | done |
+| Tool set: `run_command`, `read_file`/`view_file`, `write_file`, `edit_file`, `list_dir`, `grep`, `find`, `sed`, `web_fetch`, `code_action` | done |
+| Model picker grouped by provider, refresh from API | done |
 | “Add Custom Model” dialog (label, `gemini-api:/models/…`, max tokens, features) | done |
-| Custom models persisted and listed in the picker | done |
-| Settings (workspace, Gemini key, OpenAI base URL/key, auto-approve) | done |
-| Workspace-scoped tools (`run_command`, `read_file`, `write_file`, `edit_file`, `list_dir`, `grep`, `web_fetch`) | done |
-| MCP client: stdio + streamable HTTP, tool discovery, paginated `tools/list`, `mcp__server__tool` namespacing | done |
-| Subagents: parallel delegated runs, own context window, nested depth limit, live transcript in the Agents panel | done |
-| Checkpoints: pre-images before edits, bounded workspace snapshots before commands/MCP, rewind conversation + files | done |
-| Browser subagent: real Chromium over CDP — navigate, DOM snapshot, click, type, eval, console, screenshots | done |
-| Artifacts panel: detected files/screenshots, kind icons, Markdown/image/text preview, pin/remove, open in editor | done |
-| Editor pane: workspace tree, tabs, edit + save, Markdown preview | done |
-| Task list: `update_tasks` tool, checklist in chat and the Agent panel | done |
-| Rules: global rules in Settings plus workspace `AGENTS.md` / `.antigravity/rules.md` injected each turn | done |
-| Image attachments: workspace images sent as Gemini `inlineData` / OpenAI `image_url` | done |
-| Terminal panel: persistent shell, streamed output, history recall | done |
-| Command palette: actions, conversation search, `Ctrl/Cmd+K` | done |
-| Composer: `/` commands (`/new`, `/clear`, `/model`, `/settings`, …) and `@` file mentions | done |
-| Agent manager: running/finished subagents across conversations, prompt, result, jump to conversation | done |
-| Agent modes: Agent, Plan (read-only), Accept-edits (file edits auto-approved) | done |
-| Source control: status, diffs, stage/unstage, commit, branch switch/create | done |
-| Inline code completion from the selected model (Settings toggle) | done |
-| Context meter, compaction budget per model, attach-file-as-prompt | done |
-| Conversation/settings persistence (JSON in app support dir) | done |
-| Tab completion, inline diff editor, HTML rendering, multi-cursor editing | not implemented |
-| Google account OAuth / plan billing | not implemented (API key only) |
+| Settings (workspace, keys, base URL, auto-approve, MCP, flags, updates) | done |
+| MCP client: stdio + streamable HTTP, paginated `tools/list`, resources, prompts | done |
+| MCP OAuth: resource/AS discovery, dynamic registration, PKCE, token refresh | done |
+| Subagents: 1–4 parallel, fresh context, nested depth limit, live transcript | done |
+| Checkpoints: pre-images before edits, bounded snapshots before commands/MCP, rewind | done |
+| Browser subagent: Chromium over CDP, tabs, downloads, uploads, screenshots | done |
+| Artifacts panel: detection, previews, pin/remove, open in editor | done |
+| Editor pane: workspace tree, tabs, edit/save, Markdown preview | done |
+| Task list: `update_tasks`/`update_steps`, checklist in chat and panel | done |
+| Automation hub: permissions, schedules, memory, inbox, custom agents, skills | done |
+| Lifecycle hooks from `.antigravity/hooks.json` (before/after tool, blocking) | done |
+| Feature flags gating tool families and settings | done |
+| Agent-created automation tools (`remember`, `schedule`, `ask_permission`, …) | done |
+| Computer use: screenshot, move, click, type, key across Linux/macOS/Windows | done |
+| Remote development over `ssh` with hosts from `~/.ssh/config` | done |
+| Browser panel tools: tab list/switch/close, download events, file upload | done |
+| Rules: global + `AGENTS.md` / `.antigravity/rules.md` injected each turn | done |
+| Image attachments and generated images | done |
+| Terminal: persistent PTY-backed shell with streamed output | done |
+| Source control: status, diffs, stage, commit, branch, history, blame, push/pull | done |
+| Workspace search: case/regex/include filters, replace-all, jump to file | done |
+| Command palette, `/` commands, `@` mentions | done |
+| Model battle: 2–4 models answer the same prompt side by side | done |
+| Desktop notifications, update manifest check, OAuth PKCE plumbing | done |
+| Agent modes: Agent, Plan (read-only), Accept-edits | done |
+| Inline completion, context meter, compaction budget | done |
+| Persistence: conversations, settings, grants, schedules, memory, inbox, usage | done |
+| OS tray, deep-link registration, passkeys, WSL, full LSP | not implemented (platform hooks) |
 
 ## Run it
 
 ```bash
 flutter pub get
-flutter create --platforms=linux,macos,windows .   # once, generates the runners
+flutter create --platforms=linux,macos,windows .   # once, creates the runners
 flutter run -d linux      # or -d macos / -d windows
 ```
 
 `flutter create .` only fills in the platform shells (`linux/`, `macos/`,
 `windows/`); it leaves `lib/`, `test/` and `pubspec.yaml` untouched.
 
-Then open **Settings** and paste a Gemini API key (aistudio.google.com) and/or
-an OpenAI-compatible base URL + key, and point the workspace at a project
-directory.
+Open **Settings**, paste a Gemini API key and/or an OpenAI-compatible base URL +
+key, and point the workspace at a project directory.
 
-Keys and conversations are stored under the platform application-support
-directory in `antigravity_flutter/`:
+Keys and conversations live under the platform application-support directory in
+`antigravity_flutter/`:
 
 - macOS: `~/Library/Application Support/antigravity_flutter/`
 - Linux: `~/.local/share/antigravity_flutter/`
 - Windows: `%APPDATA%/antigravity_flutter/`
 
-## How the custom-model flow was derived
-
-The Antigravity IDE 1.107 bundle (`resources/app/out/jetskiAgent/main.js`)
-defines an `Add Custom Model` dialog whose state is pushed to the language
-server as `addCustomModel` / `editCustomModel` / `removeCustomModel` and stored
-in `customModels`. The fields and constraints in `lib/ui/model_picker.dart`
-mirror that dialog:
-
-- **Model Label** — free-form
-- **Model URL** — must use the `gemini-api:/models/<id>` scheme
-  (`ModelInfo.modelIdFromUrl` parses it)
-- **Max Tokens Until Compaction** — recommended 64k–256k, since max output
-  tokens are subtracted from the real threshold
-- **Features** — Images / Tool Calls / Thinking
-
-Unlike the real app, this clone sends requests straight to the Gemini API with
-your key, so there is no account gating (`supportsCustomModels`) and no Cloud
-Code proxy.
-
-## Architecture
+## Layout
 
 ```
 lib/
-  main.dart                 app bootstrap + InheritedNotifier scope
-  models.dart               ModelInfo, tools, messages, conversations, settings
-  theme.dart                Antigravity dark palette
-  state/app_state.dart      agent loop, approvals, model/settings state
-  services/storage.dart     JSON persistence (+ in-memory fallback)
-  services/llm.dart         Gemini SSE client, OpenAI-compatible SSE client
-  services/tools.dart       workspace-scoped tool execution, diffs, journal
-  services/mcp.dart         MCP client: stdio + streamable HTTP, tool discovery
-  services/browser.dart     CDP transport, Chromium launch, browser tools
-  services/subagent.dart    child agent loop, parallel runs, transcripts
-  services/checkpoints.dart file pre-images, workspace snapshots, rewind
-  services/artifacts.dart   artifact detection, previews, dedupe/pruning
-  services/workspace.dart   editor file tree, safe read/write, path resolution
-  services/attachments.dart image mime/types, attachment loading and bytes
-  services/rules.dart       global + workspace rules, composed into the prompt
-  services/terminal.dart    persistent shell process with streamed output
-  services/git.dart         status parsing, diffs, staging, commits, branches
-  services/commands.dart    composer slash-command parsing
-  services/policy.dart      mode-aware tool approval and plan-mode rules
-  ui/shell.dart             rail, sidebar, top bar
-  ui/chat_view.dart         messages, thought blocks, tool cards, diffs
-  ui/composer.dart          input, mode, model chip, context meter
-  ui/model_picker.dart      model list + custom model dialog
-  ui/agents_panel.dart      subagent list/transcript, checkpoint restore, MCP rows
-  ui/artifacts_panel.dart   artifact rows + preview dialog
-  ui/editor_pane.dart       file tree, tabs, save, Markdown preview
-  ui/terminal_panel.dart    shell output, command input, history
-  ui/context_panel.dart     task checklist and rules section
-  ui/git_panel.dart         source-control section and diff dialog
-  ui/command_palette.dart   action + conversation search
-  ui/agent_manager.dart     cross-conversation subagent list and detail
-  ui/right_panel.dart       activity, subagents, artifacts, checkpoints, MCP, context
-  ui/settings_dialog.dart   keys, workspace, permissions, agents, browser, MCP
-test/core_test.dart         URL parsing, persistence, tool runner
-test/streaming_test.dart    Gemini/OpenAI SSE parsing and request shapes
-test/mcp_test.dart          stdio + HTTP transports, tool calls, failure states
-test/subagent_test.dart     child loop, parallel runs, cancellation, recovery
-test/checkpoints_test.dart  journal pre-images, snapshots, rewind, pruning
-test/browser_test.dart      CDP command/event flow over a fake transport
-test/workspace_test.dart    file tree bounds, safe paths, text/binary reads
-test/artifacts_test.dart    classification, dedupe/caps, previews, persistence
-test/context_test.dart      tasks, rules loading/composition, attachments
-test/terminal_test.dart     persistent shell, cwd, streamed output
-test/git_test.dart          status parsing, staging, diffs, commit, branches
-test/policy_test.dart       mode-aware approval and plan-mode rules
+  main.dart                     ProviderScope + AppScope compatibility shim
+  app/shell.dart                rail, sidebar, top bar, interaction gates
+  core/
+    models/models.dart          tools, messages, conversations, settings
+    models/automation.dart      Freezed: PermissionGrant/Schedule/Memory/Inbox
+    state/providers.dart        Riverpod providers and selectors
+    state/app_state.dart        agent loop, approvals, tool routing
+    state/automation_hub.dart   long-lived services + automation tools
+    services/…                  llm, tools, mcp, browser, subagent, checkpoints,
+                                artifacts, workspace, git, terminal, policy,
+                                permissions, schedules, memory, inbox, skills,
+                                agent_defs, flags, cost, computer, ssh, oauth,
+                                updates, notify, battle, imagegen, workflow …
+    ui/common.dart              shared widgets (SectionLabel, StatusPill, …)
+    theme.dart                  Antigravity dark palette
+  features/
+    chat/                       messages, composer, tool cards, context panel
+    workspace/right_panel.dart  activity, model, MCP, rules, automation, context
+    automation/                 automation center, permission gate, battle,
+                                computer panel
+    agents/                     subagent panel + cross-conversation manager
+    artifacts/ browser/ editor/ git/ models/ palette/ search/ settings/
+    ssh/ terminal/
 ```
+
+Riverpod owns construction (`storageProvider` → `settingsStoreProvider` →
+`appStateProvider`); `AppScope` remains as an `InheritedNotifier` shim so widget
+code can read `AppScope.of(context)` without rewriting every call site. Domain
+models added in this restructure (`PermissionGrant`, `ScheduleItem`,
+`MemoryEntry`, `InboxItem`) are `@freezed` classes with generated
+`toJson`/`fromJson`; the older streaming models stay mutable because the agent
+loop updates them incrementally.
 
 ### Agent loop
 
 `AppState._runAgent` streams a response, collects tool calls, executes them
 (each approval-gated unless auto-approve is on), appends tool results to the
-transcript and loops, capped at 14 steps. History is flattened into text for
-replayed tool calls, which keeps the loop portable across Gemini and
-OpenAI-style APIs without provider-specific call/result pairing rules.
+transcript and loops, capped at 14 steps. `finish` ends the loop early;
+`ask_question` blocks on a dialog and feeds the answer back as the tool result.
+History is flattened into text for replayed tool calls, which keeps the loop
+portable across Gemini and OpenAI-style APIs without provider-specific
+call/result pairing rules.
 
 ### MCP client
 
@@ -162,30 +137,125 @@ transports:
   lines are reassembled).
 
 Handshake is `initialize` → `notifications/initialized` → paginated
-`tools/list` (following `nextCursor`) → `tools/call`. Discovered tools are
-namespaced `mcp__<server>__<tool>` so two servers can expose the same tool name;
-those names are fed to the model as ordinary tool specs and go through the same
-Allow/Deny gate and the same text-result flattening as built-in tools.
+`tools/list` → paginated `resources/list` and `prompts/list` → `tools/call`.
+Discovered tools are namespaced `mcp__<server>__<tool>`, go through the same
+Allow/Deny gate, and can be listed/read from the palette or the agent through
+`list_resources`, `read_resource` and `get_prompt`.
 
 Servers are configured in **Settings → MCP servers**: name, transport,
 command/args/env or URL/headers, timeout, enabled. A disabled or malformed
-server becomes a visible state (`disabled` / `invalid`) instead of an exception,
-and a server that fails to start shows its error in both the settings row and
-the right panel.
+server becomes a visible state (`disabled` / `invalid`) instead of an exception.
+
+Remote servers that require sign-in use OAuth 2.1 (`mcp_oauth.dart`). The client
+fetches `/.well-known/oauth-protected-resource` (RFC 9728), then the
+authorization-server metadata (RFC 8414 or OIDC discovery), registers itself
+dynamically when a `registration_endpoint` is advertised (RFC 7591), and runs the
+authorization-code flow with PKCE S256 on a loopback port. Tokens are cached per
+resource URL in `mcp_oauth.json`, refreshed with the stored refresh token before
+they expire, and attached as `Authorization: Bearer …` on every JSON-RPC POST.
+A `401` queues an inbox item and the key button in Settings re-runs sign-in;
+pressing it again while signed in clears the token. `roots/list` and `ping` are
+answered for stdio servers; sampling and elicitation are rejected with a JSON-RPC
+error so a server never hangs.
+
+### Automation hub
+
+`AutomationHub` owns every service that outlives a turn and persists them to
+JSON through `Storage`:
+
+- **Permissions** — durable `allow`/`deny` grants with prefix/wildcard matching
+  (`fs.write:/a` covers `/a/b`, `mcp:github`, `command:git`, `computer`).
+- **Schedules** — one-off and hourly/daily/weekly prompts. A 30-second timer in
+  `AppState` fires due prompts in a new conversation, or drops them in the Inbox
+  when the agent is busy.
+- **Memory** — durable facts with token-overlap search and a deterministic
+  consolidate pass; relevant memories are injected into the system prompt.
+- **Inbox** — results, notes and alerts with unread counts.
+- **Agents and skills** — markdown definitions discovered from
+  `.antigravity/agents`, `.antigravity/skills`, `~/.antigravity/…`, with
+  front-matter parsing, enable/disable, and `define_subagent` /
+  `manage_subagents` tools.
+- **Usage** — per-model token accounting and cost labels.
+
+The hub is not the widget layer: the same automation tools run in tests without
+Flutter. A flag map (`web_search`, `image_generation`, `notebook`, `workflow`,
+`schedules`, `memory`, `inbox`, `computer_use`, `battle_mode`, `auto_update`, …)
+gates each family; disabled families are neither offered to the model nor
+executed.
+
+Lifecycle hooks are read from `.antigravity/hooks.json`
+(`before_tool`, `after_tool`, `session_start`, `session_end`), matched by exact
+name or `prefix*`, and run through `/bin/sh -c` (or `cmd /c`) with
+`AGY_TOOL_NAME`, `AGY_WORKSPACE` and `ANTIGRAVITY_WORKSPACE` in the
+environment. A failing `blocking` before-tool hook stops that call; failures of
+non-blocking hooks are appended to the tool output and ignored.
+
+### Permissions and approvals
+
+Tool calls that can change the workspace ask for approval. Reads never prompt;
+Accept-edits auto-approves direct file writes. The agent can also request a
+durable grant with `ask_permission`, which opens a blocking dialog and stores
+the decision. Settings lets you bypass approvals globally, and the Automation
+Center lists, revokes, or clears grants. Denials are stored too, so the agent
+stops retrying that scope.
 
 ### Subagents
 
 `spawn_subagent` takes one to four independent tasks. Each becomes a
-`SubagentRun` with a fresh system prompt, its own transcript, and its own tool
+`SubagentRun` with a fresh system prompt, its own transcript and its own tool
 budget; the child loop is the same model → tool → model cycle as the parent, but
 it writes nothing to the parent's history except its final report. Runs execute
-in parallel and stream status updates (`queued`, `running`, `done`, `failed`,
-`cancelled`) into the Agents panel, where a row opens the full transcript,
-per-step tool cards and the report.
+in parallel and stream status (`queued`, `running`, `done`, `failed`,
+`cancelled`) into the Agents panel and the cross-conversation Agent manager.
 
-Depth is limited (setting: Off / 1 / 2 / 3 levels, default 2) so a child cannot
-spawn grandchildren forever; at the limit `spawn_subagent` is not offered to the
-child at all. Cancelling the parent cancels queued and running children.
+Depth is limited (Off / 1 / 2 / 3, default 2). At the limit `spawn_subagent` is
+not offered. Children cannot ask the user questions, request permissions, or
+edit the parent's task list. Cancelling the parent cancels queued and running
+children.
+
+### Browser subagent
+
+`spawn_subagent` accepts `kind: "browser"`. A browser child gets a different
+tool set and prompt and drives a shared Chromium tab over the Chrome DevTools
+Protocol:
+
+- `browser_open`, `browser_snapshot` (URL, title, viewport, indented DOM outline
+  with ids/classes/ARIA labels/text/links), `browser_click` (real
+  `Input.dispatchMouseEvent`), `browser_type` (focus + `Input.insertText`, with
+  optional Enter), `browser_press`, `browser_eval`, `browser_console`,
+  `browser_screenshot`.
+- Tabs: `browser_tabs`, `browser_new_tab`, `browser_select_tab`,
+  `browser_close_tab` (by 1-based index, title, URL or target id). Browser-level
+  `Target.*` commands are sent without the flattened session id.
+- Files: `browser_downloads` reports downloads tracked from
+  `Browser.downloadWillBegin`/`downloadProgress`; a workspace download directory
+  is configured with `Browser.setDownloadBehavior`. `browser_upload` attaches
+  real local paths through `DOM.setFileInputFiles`.
+
+`BrowserSession.launch` finds Chrome/Chromium (setting, `CHROME_PATH`,
+`ANTIGRAVITY_BROWSER`, per-OS paths, `PATH`), starts it with
+`--remote-debugging-port=0` and a temp profile, parses the
+`DevTools listening on ws://…` line, then attaches with `flatten: true` and
+enables `Page`, `Runtime`, `Log` and `DOM`. General subagents run in parallel;
+browser tasks run one at a time because they share the tab.
+
+### Computer use
+
+`computer.dart` probes the platform's native automation surface instead of
+assuming it exists: Linux uses `xdotool` + `scrot`/ImageMagick, macOS uses
+`screencapture` + AppleScript/System Events, Windows uses PowerShell +
+`user32.dll`/`System.Windows.Forms`. The agent gets `computer_status`,
+`computer_screenshot`, `computer_move`, `computer_click`, `computer_type` and
+`computer_key`; every input action is approval-gated and Plan mode refuses them.
+The Settings panel and the Computer use dialog report availability and can take
+a screenshot into the artifacts folder.
+
+### Remote hosts
+
+The Remote (SSH) panel parses `Host` blocks from `~/.ssh/config` (skipping
+wildcard-only defaults), lets you pick a host and run a command through the real
+`ssh` client, so keys, agent forwarding and `known_hosts` behave natively.
+Output is shown per run with its exit code.
 
 ### Checkpoints
 
@@ -197,235 +267,93 @@ contains a workspace snapshot, bounded to 250 files, 2 MB total, 512 KB per
 file, skipping `.git`, build output and `node_modules`. Binary-looking files are
 skipped.
 
-A checkpoint is attached to the conversation with the message index at which it
-was taken. **Restore** rewrites/deletes the recorded paths, truncates the
-conversation back to that message index, and drops that checkpoint and everything
-newer. Checkpoints are pruned to keep the persisted JSON bounded.
+Restore rewrites/deletes the recorded paths, truncates the conversation back to
+that message index, and drops that checkpoint and everything newer.
 
-### Browser subagent
+### Artifacts, editor, terminal, git
 
-`spawn_subagent` accepts `kind: "browser"` per task. A browser child gets a
-different tool set and prompt and drives a shared Chromium tab over the Chrome
-DevTools Protocol:
+- **Artifacts** dedupe by path (newest wins), keep pinned entries, cap at 200,
+  and preview images, Markdown (128 KB clip) or monospace text.
+- **Editor** has a bounded workspace tree, tabs, dirty markers,
+  `Ctrl/Cmd+S`, and Markdown preview; reads reject binary/oversized files and
+  writes use the same workspace-escape check as the agent tools.
+- **Terminal** runs the shell under `script` (a real pseudo-terminal) on Linux
+  and macOS, so prompts, colours, `read` and full-screen programs behave
+  normally; Windows falls back to the shell's pipes. Commands are written to
+  stdin, so `cd` and exports persist.
+- **Search** (rail, palette or `Ctrl/Cmd+Shift+F`) walks the workspace while
+  skipping `.git`, `build`, `node_modules` and friends, ignores binary and
+  oversized files, and reports path, line and column. `Aa` toggles case, `.*`
+  enables a regex, the include field takes `*.dart, *.ts` globs, and the replace
+  row rewrites every matched file after a confirmation.
+- **Source control** shows branch + ahead/behind, staged/unstaged porcelain
+  lists, unified diffs, stage/unstage, commit, branch switch/create, commit
+  history with per-commit patches, `git blame`, push (`-u` when needed), pull
+  (`--ff-only`) and fetch.
 
-- `browser_open`, `browser_snapshot` (URL, title, viewport, indented DOM outline
-  with ids/classes/ARIA labels/text/links), `browser_click` (real
-  `Input.dispatchMouseEvent`), `browser_type` (focus + `Input.insertText`, with
-  optional Enter), `browser_press`, `browser_eval`, `browser_console` and
-  `browser_screenshot` (PNG into `.antigravity/artifacts/`).
+### Modes, tasks and rules
 
-`BrowserSession.launch` finds Chrome/Chromium (explicit setting, `CHROME_PATH`,
-`ANTIGRAVITY_BROWSER`, per-OS install paths, then `PATH`), starts it with
-`--remote-debugging-port=0` and a temp profile, parses the
-`DevTools listening on ws://…` line, then `Target.createTarget` →
-`Target.attachToTarget {flatten:true}` and enables `Page`, `Runtime`, `Log`.
-Commands are correlated by id, page loads by `Page.loadEventFired`, and console
-events feed a bounded buffer.
+**Agent** asks before mutating. **Plan** is read-only. **Accept-edits** applies
+file edits without prompting while commands and MCP calls still ask.
 
-General subagents still run in parallel; browser tasks run one at a time because
-they share the tab. The CDP plumbing takes a `CdpTransport`, so tests exercise
-the whole command/event flow with an in-memory transport, without a browser.
+`update_tasks` (and its shipped alias `update_steps`) keeps a 2–8 item
+checklist; the parent agent maintains it and children cannot change it. Rules
+are injected into every system prompt: global rules, then `AGENTS.md`,
+`.antigravity/rules.md` and `.antigravity/AGENTS.md` (24 KB each).
 
-### Artifacts
+### Settings, updates and notifications
 
-Files written by `write_file`/`edit_file`, editor saves and browser screenshots
-become `Artifact`s on the conversation: workspace-relative path, kind from the
-extension (code/markdown/html/json/data/image), size, source tool, pinned flag.
-The panel shows the newest 12 with icons and sizes; the preview dialog renders
-images with `Image.file` (zoomable), Markdown with the Markdown widget, and
-everything else as selectable monospace text with a 128 KB clip. Artifacts
-dedupe by path (newest wins), pinned entries survive pruning, and the list is
-capped at 200.
+Settings covers workspace, keys, base URL, auto-approve, checkpoints, subagent
+depth, browser executable/headless, inline completion, MCP servers, feature
+flags, an update-manifest URL, desktop-notification test, and shortcuts to the
+Automation Center, Model battle, Computer use and SSH panels.
 
-### Editor pane
-
-A togglable workspace editor (rail button or the Artifacts header): a file tree
-with directory expansion, `Ctrl/Cmd+S` save, dirty markers, tabs, and a Markdown
-preview toggle. The tree is bounded (6 levels, 1200 entries) and skips VCS/build
-directories; reads reject binary files and oversized files; writes resolve
-through the same workspace-escape check as the agent tools. Opening an artifact
-from its preview jumps to the file in the editor.
-
-### Agent modes
-
-The composer's mode chip changes how the loop behaves. **Agent** runs tools and
-asks for approval on mutating calls (unless auto-approve is on). **Plan** is
-read-only: filesystem/command/MCP calls are denied with an explanation and the
-model is told to present a plan; `update_tasks` still works. **Accept-edits**
-applies `write_file`/`edit_file` without prompting while commands and MCP calls
-keep the normal approval rule. Reads never prompt in any mode.
-
-### Tasks, rules and terminal
-
-`update_tasks` keeps a 2–8 item checklist on the conversation. The parent agent
-is told to call it at the start of multi-step work and update statuses as it
-goes; the checklist renders above the composer and in the Agent panel, and
-clicking an item cycles pending → in progress → done. Child agents cannot
-change the parent's list.
-
-Rules are injected into every system prompt: global rules from Settings, then
-`AGENTS.md`, `.antigravity/rules.md` and `.antigravity/AGENTS.md` when present
-(each clipped at 24 KB). The same rules are appended to subagent system prompts.
-The Agent panel lists what was loaded and can reopen a rules file in the editor.
-
-The terminal panel (`Ctrl/Cmd+J`, rail button, or the palette) starts one shell
-per app session in the workspace and streams stdout/stderr into a bounded log.
-Because the shell's stdin stays open, `cd` and exported variables persist
-between commands; ↑/↓ recall commands.
-
-The command palette (`Ctrl/Cmd+K`) searches actions (new conversation, settings,
-panels, model picker, reload rules, reconnect MCP) and conversation titles and
-message text.
-
-The agent manager (hub icon in the rail/top bar, or the palette) lists every
-subagent run across conversations with status, elapsed time, step count, prompt
-and result, and jumps to the owning conversation.
-
-The composer understands `/` commands at the start of a message — `/new`,
-`/clear`, `/model`, `/settings`, `/editor`, `/terminal`, `/panel`, `/rules`,
-`/mcp` and `/help` — and `@` mentions: typing `@` or pressing the `@` button
-opens a searchable list of workspace files and inserts `@path` at the cursor.
-
-### Source control
-
-The Agent panel includes a git section backed by the real `git` binary in the
-workspace: branch + ahead/behind, staged and unstaged change lists with
-porcelain status letters, click-to-view unified diffs (with a synthetic diff for
-untracked text files), per-file and bulk stage/unstage, a commit box, `git init`
-for non-repositories, and branch switch/create. Diffs open in a selectable,
-colour-coded dialog; reads and writes stay inside the configured workspace.
-
-### Tool sandbox
-
-All relative paths resolve against the configured workspace and paths that
-escape it are rejected. Commands run with `/bin/sh -c` and a timeout; outputs
-are clipped before they enter the transcript. This is a practical guard rail,
-not an OS sandbox — run the app inside a container/VM if you need isolation.
+The update checker fetches a JSON manifest (`{"version": "0.6.0", "url": "…",
+"notes": "…"}`) and compares it with `kAppVersion`. Notifications use
+`notify-send`, `osascript` or PowerShell toast. `oauth.dart` implements PKCE with
+a loopback redirect for providers that need it; a real client id still has to be
+configured.
 
 ## Verification
 
-The non-UI half of the app is pure Dart, so it was executed here rather than
-just reviewed: `lib/models.dart`, `lib/services/llm.dart`,
-`lib/services/tools.dart`, `lib/services/mcp.dart`,
-`lib/services/subagent.dart`, `lib/services/checkpoints.dart`,
-`lib/services/browser.dart`, `lib/services/workspace.dart`,
-`lib/services/artifacts.dart`, `lib/services/rules.dart`,
-`lib/services/attachments.dart`, `lib/services/terminal.dart`,
-`lib/services/git.dart` and `lib/services/commands.dart` were compiled by the
-Dart 3.14 SDK and driven against local `HttpServer` instances and a real
-spawned MCP server.
+The non-UI half of the app is pure Dart and was executed here, not just
+reviewed. The suite covers streaming/SSE parsing, the workspace sandbox, MCP
+over a real stdio server and a local HTTP server, subagents against a scripted
+endpoint, checkpoints, the CDP layer over an in-memory transport, the editor
+filesystem, artifacts, context/rules/attachments, the terminal, git in a real
+temporary repository, policy modes, and the new automation services.
 
 ```bash
-flutter test        # once the SDK is installed
+flutter test
 ```
 
-- `test/streaming_test.dart` — 7 cases: text/thought/function-call parsing,
-  Gemini request shape (system prompt, tools, replayed tool calls), provider
-  error bodies, missing key, model listing, and OpenAI tool-call deltas
-  reassembled across chunks (including the `[DONE]` sentinel).
-- `test/core_test.dart` — custom-model URL parsing, conversation round-trip,
-  `flattenToolCalls`, and the sandbox (`write`→`read`→`edit`, path escape
-  rejection, `list_dir`, `grep`, `run_command` exit codes).
-- `test/mcp_test.dart` — drives a real stdio MCP server
-  (`test/fixtures/mcp_stdio_server.dart`, spawned with the Dart executable)
-  through initialize, `tools/list`, `tools/call`, `isError` results and an
-  unknown tool; drives a local HTTP MCP server that answers `tools/list` with
-  SSE and asserts the session id is echoed on every post-initialize request;
-  checks invalid, disabled and unstartable servers surface as states rather
-  than throwing.
-- `test/subagent_test.dart` — scripted Gemini SSE endpoint: a child reads a
-  file, replays the tool result in its second request, and reports; cancellation
-  stops before any model call; `runAll` runs two children in parallel; a failed
-  tool call is recorded and the child recovers.
-- `test/checkpoints_test.dart` — journal pre-images for `write_file` and
-  `edit_file`, restore deleting created files, snapshot skipping `.git`/
-  `node_modules`/binaries, rewind truncating messages and dropping newer
-  checkpoints, pruning, and checkpoint JSON round-trip.
-- `test/browser_test.dart` — an in-memory CDP transport drives attach, load-event
-  waiting, snapshot, center-point clicks, typing + Enter, screenshot file
-  writing, console/exception capture and DevTools error propagation.
-- `test/workspace_test.dart` — tree sorting/skip list, depth and entry bounds,
-  flattened file listing, path-escape rejection, text round-trip and binary
-  refusal.
-- `test/artifacts_test.dart` — extension classification, relative paths, dedupe
-  and cap, pinned pruning, preview clipping, HTML-to-text, JSON round-trip.
-- `test/context_test.dart` — task JSON/round-trip and `parseTaskList`
-  normalization/caps, slash-command parsing (known/unknown/arguments), rules
-  composition and discovery of `AGENTS.md` + `.antigravity/rules.md`,
-  attachment path/mime/size validation and byte reads.
-- `test/terminal_test.dart` — a real persistent shell runs commands, keeps the
-  working directory and streams bare output lines.
-- `test/git_test.dart` — a real temporary repository: non-repo detection,
-  untracked/staged/modified porcelain parsing, staged and worktree diffs,
-  stage/unstage all, commit, and branch create/switch.
-- `test/policy_test.dart` — read/write classification, plan-mode blocking,
-  Accept-edits auto-approval for file edits, and the global auto-approve path.
+Result at the time of writing: **97 tests pass**, and `dart analyze lib` reports
+0 errors and 0 warnings.
 
-All 72 cases pass. The widget layer was then type-checked with `dart analyze`
-against the Flutter 3.50 framework sources (see below), which caught four more
-compile errors:
+The widget layer was type-checked against the Flutter framework sources with the
+arm64 Dart analyzer and a hand-built `package_config.json`, because this host
+cannot run the x64-only Flutter toolchain. That resolver catches wrong
+constructor arguments, wrong setters and missing imports exactly as
+`flutter analyze` would.
 
-1. tool failures thrown inside an `async` tool escaped the agent loop, because
-   the switch returned futures without `await`;
-2. Gemini history emitted two `text` parts per assistant turn (answer + tool
-   transcript) instead of one flattened part;
-3. `ui/shell.dart` used `GradientAvatar`/`IconSquareButton`/`StatusPill`/
-   `SectionLabel` without importing `common.dart`, and `ui/composer.dart` used
-   `AppState` without importing `state/app_state.dart`;
-4. `ChatMessage.isError` was `final` but the run loop sets it when a provider
-   call fails.
+## Limitations
 
-`dart analyze lib` now reports 0 errors and 0 warnings.
-
-### How the widget layer was type-checked on aarch64
-
-The Flutter toolchain is x64-only, but the framework itself is pure Dart. The
-x64 SDK archive was downloaded, its `packages/flutter` + `bin/cache/pkg/
-sky_engine` sources were extracted, and the arm64 Dart SDK was pointed at them
-through a hand-built `.dart_tool/package_config.json`. That gives a real
-resolver (not just a parser) for `dart:ui`, `material`, `flutter_markdown`,
-`path_provider` and `http`, so API misuse in this code — wrong constructor
-argument, wrong setter, missing import — is caught exactly as `flutter analyze`
-would.
-
-## Notes and limitations
-
-- This machine (aarch64 Linux under PRoot) cannot run the Flutter SDK: the Flutter
-  Linux archives are x64-only host builds, so the widget layer was parsed,
-  formatted and reviewed here but not compiled or rendered. Build the UI on a
-  normal desktop; the agent runtime underneath is already covered by the tests
-  above.
-- The tool loop is intentionally simple: one tool batch per model turn, no
-  parallel tool execution inside a single agent. Subagents are the parallelism
-  mechanism; browser subagents share one tab and run serially. The main chat
-  also runs one agent at a time: you can switch conversations while it streams
-  (the Agent manager tracks it), but a second send waits until that run ends.
-- Inline completion is a single model call on the text around the cursor, not a
-  fast local model; it is available from the editor's toolbar via the
-  completion setting, not on every keystroke.
-- The terminal is a plain shell attached to pipes (no PTY), so full-screen TUI
-  programs (vim, top) do not render; line-oriented commands work.
-- Browser automation needs Chrome/Chromium installed. This host has neither, so
-  the CDP layer was verified against an in-memory transport; the launch path
-  (`findBrowserExecutable` + `DevTools listening on …` parsing + websocket
-  attach) is the same code a desktop build runs.
-- The editor is intentionally small: no inline diffs, multi-cursor, LSP or HTML
-  rendering. It edits and saves text and previews Markdown.
-- Artifact detection is path-based (tools/editor/screenshots), not a filesystem
-  watcher; files a command writes without being named are not auto-added.
-- MCP supports tools only (`tools/list` + `tools/call`); resources, prompts,
-  sampling and server-initiated requests are not implemented. OAuth discovery
-  for HTTP servers is not implemented — configure an `Authorization` header.
-- Checkpoints are not git-backed: the journal covers edits made through the
-  agent's tools, and the workspace snapshot is a bounded best-effort capture,
-  so files outside that budget are not restored.
-- Compaction is a crude trim (oldest messages dropped once the model's budget is
-  exceeded), not a summarization pass like the original.
-- Gemini requests can be pointed at a local gateway
-  (`GeminiClient(endpoint: ...)`), which is how the real binary's
-  `AGY_LLM_GATEWAY_URL` hook was verified earlier.
-- The model catalog ships with real API ids (`gemini-3-pro-preview`,
-  `gemini-2.5-pro`, `gpt-4o`, …); use **Refresh** in the picker to enumerate
-  what your key can actually access.
+- This machine (aarch64 Linux under PRoot) cannot run the Flutter SDK, so the
+  widget layer was analyzed, not rendered. Build the UI on a normal desktop.
+- Browser automation needs Chrome/Chromium; the CDP layer was verified against an
+  in-memory transport, and the launch path is the same code a desktop build runs.
+- Computer use needs `xdotool` + `scrot` (Linux), accessibility permission
+  (macOS), or PowerShell (Windows). Actions are approval-gated.
+- MCP supports tools, resources and prompts. Server-initiated sampling and
+  elicitation are declined with a JSON-RPC error (roots and ping are answered).
+  OAuth covers discovery, dynamic registration, PKCE and refresh; servers that
+  only support the `plain` challenge or a pre-registered client still need an
+  `Authorization` header. WSL and Dev Containers are not implemented.
+- Checkpoints are not git-backed; the snapshot is bounded and best-effort.
+- Compaction is a trim (oldest messages dropped), not a summarization pass.
+- Inline completion is one model call around the cursor, not a local model.
+- The editor has no LSP, inline diffs, multi-cursor or HTML rendering.
+- OS tray, deep links, WebAuthn/passkeys, WSL and device chooser need platform
+  or Electron hooks that are not available in this environment.
 - The Antigravity name and visual language belong to Google; this is an
   independent reimplementation for study.

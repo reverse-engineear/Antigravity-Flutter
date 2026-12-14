@@ -6,23 +6,30 @@ description: >-
   editor, a terminal, workspace rules, task lists, git source control, a command
   palette, and the model picker with custom (BYOM) models.
 publish_to: "none"
-version: 0.4.0+1
+version: 0.5.0+1
 
 environment:
-  sdk: ">=3.5.0 <4.0.0"
+  sdk: ">=3.8.0 <4.0.0"
   flutter: ">=3.27.0"
 
 dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.2
+  crypto: ^3.0.6
   path_provider: ^2.1.4
   flutter_markdown: ^0.7.4
+  flutter_riverpod: ^2.6.1
+  freezed_annotation: ^3.1.0
+  json_annotation: ^4.12.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
+  flutter_lints: ^5.0.0
+  build_runner: ^2.15.0
+  freezed: ^3.2.5
+  json_serializable: ^6.15.2
 
 flutter:
   uses-material-design: true

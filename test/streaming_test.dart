@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antigravity_flutter/services/llm.dart';
-import 'package:antigravity_flutter/models.dart';
+import 'package:antigravity_flutter/core/services/llm.dart';
+import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A tiny scripted HTTP server: each request pops the next response body and

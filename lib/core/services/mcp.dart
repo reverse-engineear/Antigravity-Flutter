@@ -1,0 +1,1017 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import '../models/models.dart';
+import './tools.dart';
+
+/// Raised for protocol, transport and server-side MCP failures.
+class McpException implements Exception {
+  final String message;
+  McpException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+class McpToolInfo {
+  final String server;
+  final String name;
+  final String description;
+  final Map<String, dynamic> inputSchema;
+  final String namespaced;
+
+  McpToolInfo({
+    required this.server,
+    required this.name,
+    required this.description,
+    required this.inputSchema,
+    required this.namespaced,
+  });
+}
+
+abstract class McpConnection {
+  Future<Map<String, dynamic>> request(
+    String method, [
+    Map<String, dynamic>? params,
+  ]);
+
+  Future<void> notify(String method, [Map<String, dynamic>? params]);
+
+  List<String> get log;
+
+  Future<void> close();
+}
+
+// ---------------------------------------------------------------------------
+// stdio transport
+// ---------------------------------------------------------------------------
+
+class StdioMcpConnection implements McpConnection {
+  final Process _process;
+  final Duration timeout;
+  final Map<int, Completer<Map<String, dynamic>>> _pending = {};
+  final List<String> _log = [];
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
+  int _nextId = 1;
+  bool _closed = false;
+
+  /// Workspace advertised for `roots/list`.
+  String rootsPath = '';
+
+  /// Called for server notifications such as `notifications/tools/list_changed`.
+  void Function(String method, Map<String, dynamic>? params)? onNotification;
+
+  StdioMcpConnection._(this._process, this.timeout) {
+    _subscriptions.add(
+      _process.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(_onLine, onError: (Object e) => _failAll('$e')),
+    );
+    _subscriptions.add(
+      _process.stderr
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(_onStderr, onError: (Object e) => _onStderr('$e')),
+    );
+    _process.exitCode.then((code) {
+      _failAll('MCP server exited with code $code');
+    });
+  }
+
+  static Future<StdioMcpConnection> start(
+    McpServerConfig config,
+    Duration timeout,
+  ) async {
+    if (config.command.trim().isEmpty) {
+      throw McpException('MCP server "${config.name}" has no command.');
+    }
+    late final Process process;
+    try {
+      process = await Process.start(
+        config.command,
+        config.args,
+        environment: config.env,
+        includeParentEnvironment: true,
+        runInShell: false,
+      );
+    } on ProcessException catch (e) {
+      throw McpException(
+        'Could not start "${config.command}": ${e.message}',
+      );
+    }
+    final connection = StdioMcpConnection._(process, timeout);
+    return connection;
+  }
+
+  void _onStderr(String line) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) return;
+    _log.add(trimmed);
+    if (_log.length > 80) _log.removeAt(0);
+  }
+
+  void _onLine(String line) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) return;
+    Map<String, dynamic> message;
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is! Map) return;
+      message = decoded.cast<String, dynamic>();
+    } catch (_) {
+      return;
+    }
+    final id = message['id'];
+    if (id is num || id is String) {
+      final key = id is num ? id.toInt() : null;
+      if (key != null && _pending.containsKey(key)) {
+        final completer = _pending.remove(key)!;
+        if (!completer.isCompleted) completer.complete(message);
+        return;
+      }
+      // A server-initiated request. Answer `ping` and `roots/list`, and reply
+      // with a JSON-RPC error for capabilities this client does not implement
+      // (sampling, elicitation) so the server never hangs.
+      final method = message['method']?.toString();
+      if (method != null) {
+        unawaited(_answerServerRequest(id, method));
+      }
+      return;
+    }
+    final method = message['method']?.toString();
+    if (method != null) {
+      _log.add('[notify] $method');
+      if (_log.length > 80) _log.removeAt(0);
+      final params = message['params'];
+      onNotification?.call(
+        method,
+        params is Map ? params.cast<String, dynamic>() : null,
+      );
+    }
+  }
+
+  Future<void> _answerServerRequest(
+    Object id,
+    String method,
+  ) async {
+    try {
+      final result = switch (method) {
+        'ping' => <String, dynamic>{},
+        'roots/list' => {
+            'roots': [
+              if (rootsPath.trim().isNotEmpty)
+                {
+                  'uri': Uri.file(rootsPath).toString(),
+                  'name': rootsPath.split(Platform.pathSeparator).last,
+                },
+            ],
+          },
+        _ => throw McpException('Method not supported: $method'),
+      };
+      _write({'jsonrpc': '2.0', 'id': id, 'result': result});
+    } catch (_) {
+      _write({
+        'jsonrpc': '2.0',
+        'id': id,
+        'error': {
+          'code': -32601,
+          'message': 'Method not supported by antigravity-flutter',
+        },
+      });
+    }
+  }
+
+  void _write(Map<String, dynamic> message) {
+    if (_closed) return;
+    try {
+      _process.stdin.writeln(jsonEncode(message));
+    } catch (_) {}
+  }
+
+  void _failAll(String reason) {
+    if (_closed) return;
+    _closed = true;
+    final pending = _pending.values.toList();
+    _pending.clear();
+    for (final completer in pending) {
+      if (!completer.isCompleted) {
+        completer.completeError(McpException(reason));
+      }
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>> request(
+    String method, [
+    Map<String, dynamic>? params,
+  ]) async {
+    if (_closed) throw McpException('MCP server is not running.');
+    final id = _nextId++;
+    final completer = Completer<Map<String, dynamic>>();
+    _pending[id] = completer;
+    _write({
+      'jsonrpc': '2.0',
+      'id': id,
+      'method': method,
+      if (params != null) 'params': params,
+    });
+    try {
+      final response = await completer.future.timeout(timeout);
+      if (response['error'] != null) {
+        final error = response['error'];
+        final message =
+            error is Map ? (error['message'] ?? error).toString() : '$error';
+        throw McpException('$method failed: $message');
+      }
+      final result = response['result'];
+      return result is Map
+          ? result.cast<String, dynamic>()
+          : <String, dynamic>{};
+    } on TimeoutException {
+      _pending.remove(id);
+      throw McpException(
+        'MCP request "$method" timed out after ${timeout.inSeconds}s.',
+      );
+    }
+  }
+
+  @override
+  Future<void> notify(
+    String method, [
+    Map<String, dynamic>? params,
+  ]) async {
+    _write({
+      'jsonrpc': '2.0',
+      'method': method,
+      if (params != null) 'params': params,
+    });
+  }
+
+  @override
+  List<String> get log => List.unmodifiable(_log);
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    try {
+      await _process.stdin.close();
+    } catch (_) {}
+    _process.kill();
+    final pending = _pending.values.toList();
+    _pending.clear();
+    for (final completer in pending) {
+      if (!completer.isCompleted) {
+        completer.completeError(McpException('MCP connection closed.'));
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Streamable HTTP transport
+// ---------------------------------------------------------------------------
+
+class HttpMcpConnection implements McpConnection {
+  final Uri url;
+  final Map<String, String> headers;
+  final Duration timeout;
+  final http.Client _client;
+  final List<String> _log = [];
+  int _nextId = 1;
+  String? _sessionId;
+  bool _closed = false;
+
+  /// Supplies OAuth headers for the configured resource, or an empty map.
+  final Future<Map<String, String>> Function()? authHeaders;
+
+  /// Invoked when the server answers 401 so the caller can start sign-in.
+  void Function()? onUnauthorized;
+
+  HttpMcpConnection({
+    required this.url,
+    required this.headers,
+    required this.timeout,
+    http.Client? client,
+    this.authHeaders,
+  }) : _client = client ?? http.Client();
+
+  Future<Map<String, String>> _requestHeaders() async {
+    Map<String, String> auth = const {};
+    if (authHeaders != null) {
+      try {
+        auth = await authHeaders!.call();
+      } catch (_) {
+        auth = const {};
+      }
+    }
+    return {
+      'content-type': 'application/json',
+      'accept': 'application/json, text/event-stream',
+      ...headers,
+      ...auth,
+      if (_sessionId != null) 'mcp-session-id': _sessionId!,
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> request(
+    String method, [
+    Map<String, dynamic>? params,
+  ]) async {
+    if (_closed) throw McpException('MCP connection is closed.');
+    final id = _nextId++;
+    final body = {
+      'jsonrpc': '2.0',
+      'id': id,
+      'method': method,
+      if (params != null) 'params': params,
+    };
+    try {
+      final response = await _client
+          .post(url, headers: await _requestHeaders(), body: jsonEncode(body))
+          .timeout(timeout);
+      _captureSession(response);
+      if (response.statusCode == 202 || response.statusCode == 204) {
+        return <String, dynamic>{};
+      }
+      if (response.statusCode == 401) {
+        onUnauthorized?.call();
+        throw McpException(
+          '$method failed with HTTP 401: sign-in required for ${url.host}.',
+        );
+      }
+      if (response.statusCode >= 400) {
+        throw McpException(
+          '$method failed with HTTP ${response.statusCode}: '
+          '${_short(response.body)}',
+        );
+      }
+      final message = _decodeResponse(response);
+      if (message['error'] != null) {
+        final error = message['error'];
+        final text =
+            error is Map ? (error['message'] ?? error).toString() : '$error';
+        throw McpException('$method failed: $text');
+      }
+      final result = message['result'];
+      return result is Map
+          ? result.cast<String, dynamic>()
+          : <String, dynamic>{};
+    } on TimeoutException {
+      throw McpException(
+        'MCP request "$method" timed out after ${timeout.inSeconds}s.',
+      );
+    } on http.ClientException catch (e) {
+      throw McpException('$method failed: ${e.message}');
+    }
+  }
+
+  void _captureSession(http.Response response) {
+    final session = response.headers['mcp-session-id'];
+    if (session != null && session.isNotEmpty) _sessionId = session;
+  }
+
+  Map<String, dynamic> _decodeResponse(http.Response response) {
+    final contentType = response.headers['content-type'] ?? '';
+    final text = response.body;
+    if (contentType.contains('text/event-stream')) {
+      final events = <Map<String, dynamic>>[];
+      for (final line in const LineSplitter().convert(text)) {
+        final trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        final payload = trimmed.substring(5).trim();
+        if (payload.isEmpty) continue;
+        try {
+          final decoded = jsonDecode(payload);
+          if (decoded is Map) {
+            events.add(decoded.cast<String, dynamic>());
+          }
+        } catch (_) {}
+      }
+      for (final event in events) {
+        if (event['result'] != null || event['error'] != null) return event;
+      }
+      throw McpException('MCP server returned an empty event stream.');
+    }
+    try {
+      final decoded = jsonDecode(text);
+      if (decoded is Map) return decoded.cast<String, dynamic>();
+      if (decoded is List) {
+        for (final entry in decoded) {
+          if (entry is Map &&
+              (entry['result'] != null || entry['error'] != null)) {
+            return entry.cast<String, dynamic>();
+          }
+        }
+      }
+    } catch (_) {}
+    throw McpException('MCP server returned an unreadable response: '
+        '${_short(text)}');
+  }
+
+  static String _short(String text) =>
+      text.length > 400 ? '${text.substring(0, 400)}…' : text;
+
+  @override
+  Future<void> notify(
+    String method, [
+    Map<String, dynamic>? params,
+  ]) async {
+    try {
+      final response = await _client
+          .post(
+            url,
+            headers: await _requestHeaders(),
+            body: jsonEncode({
+              'jsonrpc': '2.0',
+              'method': method,
+              if (params != null) 'params': params,
+            }),
+          )
+          .timeout(timeout);
+      _captureSession(response);
+    } catch (_) {
+      // Notifications are fire-and-forget; a server may legitimately drop the
+      // connection right after replying to initialize.
+    }
+  }
+
+  @override
+  List<String> get log => List.unmodifiable(_log);
+
+  @override
+  Future<void> close() async {
+    _closed = true;
+    _client.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Manager
+// ---------------------------------------------------------------------------
+
+class McpResourceInfo {
+  final String server;
+  final String uri;
+  final String name;
+  final String description;
+  final String mimeType;
+
+  const McpResourceInfo({
+    required this.server,
+    required this.uri,
+    this.name = '',
+    this.description = '',
+    this.mimeType = '',
+  });
+}
+
+class McpPromptInfo {
+  final String server;
+  final String name;
+  final String description;
+
+  const McpPromptInfo({
+    required this.server,
+    required this.name,
+    this.description = '',
+  });
+}
+
+class McpServerState {
+  final McpServerConfig config;
+  McpConnection? connection;
+  String status = 'disabled'; // disabled | invalid | connecting | ready | error
+  String? error;
+  List<McpToolInfo> tools = [];
+  List<McpResourceInfo> resources = [];
+  List<McpPromptInfo> prompts = [];
+
+  McpServerState(this.config);
+
+  bool get ready => status == 'ready';
+  List<String> get log => connection?.log ?? const [];
+}
+
+class McpManager {
+  static const clientName = 'antigravity-flutter';
+  static const clientVersion = '0.2.0';
+  static const protocolVersion = '2025-06-18';
+
+  final Map<String, McpServerState> _states = {};
+  final Map<String, McpToolInfo> _toolsByName = {};
+  String _signature = '';
+
+  /// Workspace advertised to servers through `roots/list`.
+  String workspace = '';
+
+  /// Supplies OAuth headers for a remote server URL.
+  Future<Map<String, String>> Function(Uri url)? authorization;
+
+  /// Called with the server name when a remote server answers 401.
+  void Function(String name)? onUnauthorized;
+
+  bool _syncing = false;
+  Future<void>? _syncFuture;
+
+  /// Called after a connect attempt finishes so the UI can refresh.
+  void Function()? onChanged;
+
+  List<McpServerState> get servers => _states.values.toList(growable: false);
+
+  List<McpToolInfo> get tools => _toolsByName.values.toList(growable: false);
+
+  List<ToolSpec> get toolSpecs => [
+        for (final tool in _toolsByName.values)
+          ToolSpec(
+            tool.namespaced,
+            '${tool.description.isEmpty ? tool.name : tool.description} '
+            '(MCP server: ${tool.server})',
+            _normalizeSchema(tool.inputSchema),
+          ),
+      ];
+
+  int get readyCount => servers.where((s) => s.ready).length;
+
+  Map<String, dynamic> _normalizeSchema(Map<String, dynamic> schema) {
+    final copy = Map<String, dynamic>.from(schema);
+    copy.remove(r'$schema');
+    copy.remove(r'$id');
+    copy.remove('additionalProperties');
+    if (copy['type'] == null) copy['type'] = 'object';
+    if (copy['type'] == 'object' && copy['properties'] == null) {
+      copy['properties'] = <String, dynamic>{};
+    }
+    return copy;
+  }
+
+  /// Reconciles the live connections with the configured server list. Cheap
+  /// when nothing changed; otherwise closes stale connections and reconnects.
+  Future<void> sync(List<McpServerConfig> configs) {
+    final active = configs.where((c) => c.enabled && c.isValid).toList();
+    final signature = active.map((c) => c.signature).join('\u0003');
+    if (signature == _signature && _states.length == configs.length) {
+      return _syncFuture ?? Future.value();
+    }
+    _signature = signature;
+    _syncFuture = _sync(configs, active);
+    return _syncFuture!;
+  }
+
+  Future<void> _sync(
+    List<McpServerConfig> configs,
+    List<McpServerConfig> active,
+  ) async {
+    if (_syncing) return;
+    _syncing = true;
+    try {
+      await _disposeConnections();
+      _states.clear();
+      _toolsByName.clear();
+      for (final config in configs) {
+        final state = McpServerState(config);
+        if (!config.enabled) {
+          state.status = 'disabled';
+        } else if (!config.isValid) {
+          state.status = 'invalid';
+          state.error =
+              config.isHttp ? 'Missing server URL.' : 'Missing command.';
+        } else {
+          state.status = 'connecting';
+        }
+        _states[config.name] = state;
+      }
+      onChanged?.call();
+      await Future.wait(
+        active.map((config) => _connect(_states[config.name]!)),
+      );
+    } finally {
+      _syncing = false;
+      onChanged?.call();
+    }
+  }
+
+  Future<void> _connect(McpServerState state) async {
+    final config = state.config;
+    final timeout = Duration(
+      milliseconds: config.timeoutMs.clamp(1000, 300000),
+    );
+    McpConnection? connection;
+    try {
+      if (config.isHttp) {
+        final url = Uri.parse(config.url.trim());
+        final http = HttpMcpConnection(
+          url: url,
+          headers: config.headers,
+          timeout: timeout,
+          authHeaders: authorization == null
+              ? null
+              : () => authorization!(url),
+        );
+        http.onUnauthorized = () => onUnauthorized?.call(config.name);
+        connection = http;
+      } else {
+        connection = await StdioMcpConnection.start(config, timeout);
+      }
+      state.connection = connection;
+      if (connection is StdioMcpConnection) {
+        connection.rootsPath = workspace;
+        connection.onNotification = (_, __) {
+          state.error = null;
+          onChanged?.call();
+        };
+      }
+      final init = await connection.request('initialize', {
+        'protocolVersion': protocolVersion,
+        'capabilities': {
+          'roots': {'listChanged': false},
+          'sampling': <String, dynamic>{},
+        },
+        'clientInfo': {'name': clientName, 'version': clientVersion},
+      });
+      final negotiated = init['protocolVersion'] as String?;
+      if (negotiated != null && negotiated.isEmpty) {
+        throw McpException('Server returned an empty protocol version.');
+      }
+      await connection.notify('notifications/initialized');
+
+      final tools = <McpToolInfo>[];
+      String? cursor;
+      var pages = 0;
+      do {
+        final page = await connection.request(
+          'tools/list',
+          cursor == null ? null : {'cursor': cursor},
+        );
+        for (final raw in (page['tools'] as List? ?? const [])) {
+          if (raw is! Map) continue;
+          final map = raw.cast<String, dynamic>();
+          final name = map['name']?.toString() ?? '';
+          if (name.isEmpty) continue;
+          final schema =
+              (map['inputSchema'] as Map?)?.cast<String, dynamic>() ??
+                  const <String, dynamic>{};
+          final info = McpToolInfo(
+            server: config.name,
+            name: name,
+            description: map['description']?.toString() ?? '',
+            inputSchema: schema,
+            namespaced: _namespace(config.name, name, tools),
+          );
+          tools.add(info);
+        }
+        cursor = page['nextCursor'] as String?;
+        pages++;
+      } while (cursor != null && cursor.isNotEmpty && pages < 40);
+
+      final resources = <McpResourceInfo>[];
+      try {
+        String? resourceCursor;
+        var resourcePages = 0;
+        do {
+          final page = await connection.request(
+            'resources/list',
+            resourceCursor == null ? null : {'cursor': resourceCursor},
+          );
+          for (final raw in (page['resources'] as List? ?? const [])) {
+            if (raw is! Map) continue;
+            final map = raw.cast<String, dynamic>();
+            final uri = map['uri']?.toString() ?? '';
+            if (uri.isEmpty) continue;
+            resources.add(
+              McpResourceInfo(
+                server: config.name,
+                uri: uri,
+                name: map['name']?.toString() ?? uri,
+                description: map['description']?.toString() ?? '',
+                mimeType: map['mimeType']?.toString() ?? '',
+              ),
+            );
+          }
+          resourceCursor = page['nextCursor'] as String?;
+          resourcePages++;
+        } while (resourceCursor != null &&
+            resourceCursor.isNotEmpty &&
+            resourcePages < 20);
+      } catch (_) {
+        // Servers without the resources capability answer with an error.
+      }
+
+      final prompts = <McpPromptInfo>[];
+      try {
+        String? promptCursor;
+        var promptPages = 0;
+        do {
+          final page = await connection.request(
+            'prompts/list',
+            promptCursor == null ? null : {'cursor': promptCursor},
+          );
+          for (final raw in (page['prompts'] as List? ?? const [])) {
+            if (raw is! Map) continue;
+            final map = raw.cast<String, dynamic>();
+            final name = map['name']?.toString() ?? '';
+            if (name.isEmpty) continue;
+            prompts.add(
+              McpPromptInfo(
+                server: config.name,
+                name: name,
+                description: map['description']?.toString() ?? '',
+              ),
+            );
+          }
+          promptCursor = page['nextCursor'] as String?;
+          promptPages++;
+        } while (promptCursor != null &&
+            promptCursor.isNotEmpty &&
+            promptPages < 20);
+      } catch (_) {
+        // Servers without the prompts capability answer with an error.
+      }
+
+      state
+        ..tools = tools
+        ..resources = resources
+        ..prompts = prompts
+        ..status = 'ready'
+        ..error = null;
+      for (final tool in tools) {
+        _toolsByName[tool.namespaced] = tool;
+      }
+    } catch (e) {
+      state
+        ..status = 'error'
+        ..error = e.toString();
+      state.connection = null;
+      try {
+        await connection?.close();
+      } catch (_) {}
+    }
+  }
+
+  /// Provider tool names are limited in practice (OpenAI: 64 chars). Keep the
+  /// `mcp__server__tool` shape and disambiguate collisions deterministically.
+  String _namespace(String server, String tool, List<McpToolInfo> existing) {
+    final srv = _sanitize(server);
+    final name = _sanitize(tool);
+    var base = 'mcp__${srv}__$name';
+    if (base.length > 60) {
+      final hash = base.hashCode.toRadixString(36);
+      base = '${base.substring(0, 52)}_$hash';
+    }
+    final taken = <String>{
+      ...existing.map((t) => t.namespaced),
+      ..._toolsByName.keys,
+    };
+    var candidate = base;
+    var suffix = 2;
+    while (taken.contains(candidate)) {
+      final tail = '_$suffix';
+      candidate = base.length + tail.length > 64
+          ? '${base.substring(0, 64 - tail.length)}$tail'
+          : '$base$tail';
+      suffix++;
+    }
+    return candidate;
+  }
+
+  static String _sanitize(String value) {
+    final cleaned = value.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+    return cleaned.isEmpty ? 'server' : cleaned;
+  }
+
+  McpToolInfo? _find(String namespaced) => _toolsByName[namespaced];
+
+  Future<ToolResult> call(
+    String namespaced,
+    Map<String, dynamic> args,
+  ) async {
+    final tool = _find(namespaced);
+    if (tool == null) {
+      return ToolResult('Unknown MCP tool "$namespaced".', failed: true);
+    }
+    final state = _states[tool.server];
+    final connection = state?.connection;
+    if (state == null || connection == null || !state.ready) {
+      return ToolResult(
+        'MCP server "${tool.server}" is not connected.',
+        failed: true,
+      );
+    }
+    try {
+      final result = await connection.request('tools/call', {
+        'name': tool.name,
+        'arguments': args,
+      });
+      final output = _renderContent(result);
+      return ToolResult(
+        output.isEmpty ? '(no output)' : output,
+        failed: result['isError'] == true,
+      );
+    } catch (e) {
+      return ToolResult(
+        'MCP tool "$namespaced" failed: $e',
+        failed: true,
+      );
+    }
+  }
+
+  String _renderContent(Map<String, dynamic> result) {
+    final buffer = StringBuffer();
+    final content = result['content'];
+    if (content is List) {
+      for (final item in content) {
+        if (item is! Map) continue;
+        final map = item.cast<String, dynamic>();
+        final type = map['type']?.toString() ?? '';
+        switch (type) {
+          case 'text':
+            buffer.writeln(map['text']?.toString() ?? '');
+          case 'image':
+            buffer.writeln(
+              '[image ${map['mimeType'] ?? 'image'}, '
+              '${_approxBytes(map['data'])}]',
+            );
+          case 'audio':
+            buffer.writeln(
+              '[audio ${map['mimeType'] ?? 'audio'}, '
+              '${_approxBytes(map['data'])}]',
+            );
+          case 'resource':
+            final resource = map['resource'];
+            if (resource is Map) {
+              final uri = resource['uri']?.toString() ?? '(resource)';
+              final text = resource['text']?.toString();
+              buffer
+                  .writeln(text == null ? '[resource $uri]' : '[$uri]\n$text');
+            } else {
+              buffer.writeln('[resource]');
+            }
+          default:
+            buffer.writeln(jsonEncode(map));
+        }
+      }
+    }
+    final structured = result['structuredContent'];
+    if (structured is Map && buffer.isEmpty) {
+      buffer.writeln(const JsonEncoder.withIndent('  ').convert(structured));
+    }
+    final raw = buffer.toString().trim();
+    return raw.length > 30000 ? '${raw.substring(0, 30000)}\n… truncated' : raw;
+  }
+
+  String _approxBytes(Object? data) {
+    if (data is String && data.isNotEmpty) {
+      // base64: 3 bytes per 4 chars
+      final bytes = (data.length * 3) ~/ 4;
+      return '~${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return 'binary';
+  }
+
+  Future<void> refresh() async {
+    final configs = servers.map((s) => s.config).toList();
+    _signature = '';
+    await sync(configs);
+  }
+
+  List<McpResourceInfo> get resources => [
+        for (final state in _states.values) ...state.resources,
+      ];
+
+  List<McpPromptInfo> get prompts => [
+        for (final state in _states.values) ...state.prompts,
+      ];
+
+  /// Reads one MCP resource by URI (or by `server/uri` when two servers expose
+  /// the same URI). Text contents are returned inline; binary parts summarize.
+  Future<ToolResult> readResource(String query) async {
+    for (final state in _states.values) {
+      for (final resource in state.resources) {
+        if (resource.uri != query &&
+            '${resource.server}/${resource.uri}' != query &&
+            resource.name != query) {
+          continue;
+        }
+        final connection = state.connection;
+        if (connection == null) {
+          return ToolResult('MCP server ${resource.server} is not connected.',
+              failed: true);
+        }
+        try {
+          final result = await connection.request('resources/read', {
+            'uri': resource.uri,
+          });
+          final buffer = StringBuffer('${resource.name} <${resource.uri}>\n\n');
+          for (final raw in (result['contents'] as List? ?? const [])) {
+            if (raw is! Map) continue;
+            final map = raw.cast<String, dynamic>();
+            final mime = map['mimeType']?.toString() ?? resource.mimeType;
+            final text = map['text']?.toString();
+            if (text != null) {
+              buffer.writeln(text);
+            } else if (map['blob'] != null) {
+              buffer.writeln(
+                '[binary ${mime.isEmpty ? 'content' : mime} '
+                '${_approxBytes(map['blob'])}]',
+              );
+            }
+          }
+          final text = buffer.toString().trim();
+          return ToolResult(
+            text.length > 30000 ? '${text.substring(0, 30000)}\n… truncated' : text,
+          );
+        } catch (error) {
+          return ToolResult('Could not read ${resource.uri}: $error',
+              failed: true);
+        }
+      }
+    }
+    return ToolResult('No MCP resource matches "$query".', failed: true);
+  }
+
+  /// Expands an MCP prompt template into text the caller can append to a turn.
+  Future<ToolResult> getPrompt(
+    String name,
+    Map<String, String> arguments,
+  ) async {
+    for (final state in _states.values) {
+      for (final prompt in state.prompts) {
+        if (prompt.name != name &&
+            '${prompt.server}/${prompt.name}' != name) {
+          continue;
+        }
+        final connection = state.connection;
+        if (connection == null) {
+          return ToolResult('MCP server ${prompt.server} is not connected.',
+              failed: true);
+        }
+        try {
+          final result = await connection.request('prompts/get', {
+            'name': prompt.name,
+            'arguments': arguments,
+          });
+          final buffer = StringBuffer();
+          for (final raw in (result['messages'] as List? ?? const [])) {
+            if (raw is! Map) continue;
+            final map = raw.cast<String, dynamic>();
+            final content = map['content'];
+            if (content is Map && content['text'] != null) {
+              buffer.writeln(content['text']);
+            }
+          }
+          return ToolResult(buffer.toString().trim());
+        } catch (error) {
+          return ToolResult('Prompt ${prompt.name} failed: $error', failed: true);
+        }
+      }
+    }
+    return ToolResult('No MCP prompt matches "$name".', failed: true);
+  }
+
+  String describeResources() {
+    final all = resources;
+    if (all.isEmpty) return 'No MCP resources exposed.';
+    return all
+        .map(
+          (r) => '- ${r.server}/${r.uri} · ${r.name}'
+              '${r.description.isEmpty ? '' : ': ${r.description}'}',
+        )
+        .join('\n');
+  }
+
+  String describePrompts() {
+    final all = prompts;
+    if (all.isEmpty) return 'No MCP prompts exposed.';
+    return all
+        .map(
+          (p) => '- ${p.server}/${p.name}'
+              '${p.description.isEmpty ? '' : ': ${p.description}'}',
+        )
+        .join('\n');
+  }
+
+  Future<void> _disposeConnections() async {
+    final connections = <McpConnection>[];
+    for (final state in _states.values) {
+      final connection = state.connection;
+      if (connection != null) connections.add(connection);
+      state.connection = null;
+    }
+    await Future.wait(connections.map((c) => c.close().catchError((_) {})));
+  }
+
+  Future<void> dispose() async {
+    _signature = '';
+    await _disposeConnections();
+    _states.clear();
+    _toolsByName.clear();
+  }
+}

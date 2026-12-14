@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:antigravity_flutter/services/workspace.dart';
+import 'package:antigravity_flutter/core/services/workspace.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

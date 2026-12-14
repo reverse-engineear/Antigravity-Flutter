@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:antigravity_flutter/services/artifacts.dart';
-import 'package:antigravity_flutter/models.dart';
+import 'package:antigravity_flutter/core/services/artifacts.dart';
+import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

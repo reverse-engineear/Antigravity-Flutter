@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:antigravity_flutter/services/git.dart';
+import 'package:antigravity_flutter/core/services/git.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<bool> hasGit() async {

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antigravity_flutter/services/browser.dart';
+import 'package:antigravity_flutter/core/services/browser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// In-memory CDP transport: records commands, lets the test answer them and

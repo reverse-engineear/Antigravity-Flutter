@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antigravity_flutter/services/mcp.dart';
-import 'package:antigravity_flutter/models.dart';
+import 'package:antigravity_flutter/core/services/mcp.dart';
+import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Scripted streamable-HTTP MCP endpoint. Verifies the session id is echoed on
@@ -192,8 +192,9 @@ void main() {
     expect(call.failed, isFalse);
     expect(call.output, 'value:alpha');
 
-    // initialize + notifications/initialized + tools/list + tools/call
-    expect(server.requests.length, 4);
+    // initialize + notifications/initialized + tools/list + resources/list +
+    // prompts/list + tools/call
+    expect(server.requests.length, 6);
     final afterInit = server.requestHeaders.skip(1);
     for (final headers in afterInit) {
       expect(headers['mcp-session-id'], 'session-42');

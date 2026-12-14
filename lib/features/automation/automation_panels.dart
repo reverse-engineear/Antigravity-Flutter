@@ -1,0 +1,1409 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../../core/models/automation.dart';
+import '../../core/services/agent_defs.dart';
+import '../../core/services/battle.dart';
+import '../../core/services/computer.dart';
+import '../../core/services/llm.dart';
+import '../../core/state/app_state.dart';
+import '../../core/theme.dart';
+import '../../core/ui/common.dart';
+
+/// Compact right-panel summary of everything the agent left behind.
+class AutomationSection extends StatelessWidget {
+  final AppState state;
+
+  const AutomationSection({super.key, required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final unread = state.hub.inbox.unread;
+    final schedules = state.hub.schedules.items.length;
+    final grants = state.hub.permissions.grants.length;
+    final memories = state.hub.memory.entries.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const SectionLabel('Automation'),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: TextButton(
+                onPressed: () => showAutomationCenter(context, state),
+                style: TextButton.styleFrom(
+                  foregroundColor: AgColors.accent,
+                  visualDensity: VisualDensity.compact,
+                  textStyle: const TextStyle(fontSize: 11.5),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              StatusPill(
+                '$unread inbox',
+                unread > 0 ? AgColors.amber : AgColors.textFaint,
+              ),
+              StatusPill(
+                '$schedules scheduled',
+                schedules > 0 ? AgColors.violet : AgColors.textFaint,
+              ),
+              StatusPill(
+                '$grants grants',
+                grants > 0 ? AgColors.green : AgColors.textFaint,
+              ),
+              StatusPill('$memories memories', AgColors.textDim),
+            ],
+          ),
+        ),
+        if (state.hub.inbox.items.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          for (final item in state.hub.inbox.items.take(3))
+            _InboxRow(state: state, item: item),
+        ],
+      ],
+    );
+  }
+}
+
+class _InboxRow extends StatelessWidget {
+  final AppState state;
+  final InboxItem item;
+
+  const _InboxRow({required this.state, required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () {
+        state.hub.inbox.markRead(item.id);
+        state.automationChanged();
+        showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            backgroundColor: AgColors.surface,
+            title: Text(item.title),
+            content: SelectableText(
+              item.body.isEmpty ? '(no details)' : item.body,
+              style: const TextStyle(fontSize: 12.5, height: 1.5),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        );
+      },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
+        child: Row(
+          children: [
+            Icon(
+              item.read ? Icons.mark_email_read_outlined : Icons.mark_email_unread,
+              size: 13,
+              color: item.read ? AgColors.textFaint : AgColors.amber,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                item.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: item.read ? AgColors.textFaint : AgColors.textDim,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Full automation center: inbox, schedules, permissions, memory, skills and
+/// custom agent definitions in one place, matching the shipped "manage_*" tools.
+Future<void> showAutomationCenter(BuildContext context, AppState state) {
+  return showDialog<void>(
+    context: context,
+    builder: (context) => _AutomationCenter(state: state),
+  );
+}
+
+class _AutomationCenter extends StatefulWidget {
+  final AppState state;
+  const _AutomationCenter({required this.state});
+
+  @override
+  State<_AutomationCenter> createState() => _AutomationCenterState();
+}
+
+class _AutomationCenterState extends State<_AutomationCenter>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 6, vsync: this);
+
+  AppState get state => widget.state;
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: AgColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: SizedBox(
+        width: 720,
+        height: 560,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 10, 0),
+              child: Row(
+                children: [
+                  const Text(
+                    'Automation',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  const Spacer(),
+                  IconSquareButton(
+                    icon: Icons.close,
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+            ),
+            TabBar(
+              controller: _tabs,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              labelColor: AgColors.text,
+              unselectedLabelColor: AgColors.textFaint,
+              indicatorColor: AgColors.accent,
+              tabs: [
+                Tab(text: 'Inbox (${state.hub.inbox.unread})'),
+                Tab(text: 'Schedules (${state.hub.schedules.items.length})'),
+                Tab(text: 'Permissions (${state.hub.permissions.grants.length})'),
+                Tab(text: 'Memory (${state.hub.memory.entries.length})'),
+                Tab(text: 'Skills (${state.hub.skills.skills.length})'),
+                Tab(text: 'Agents (${state.hub.agents.definitions.length})'),
+              ],
+            ),
+            const Divider(height: 1, color: AgColors.border),
+            Expanded(
+              child: TabBarView(
+                controller: _tabs,
+                children: [
+                  _InboxTab(state: state, refresh: _refresh),
+                  _SchedulesTab(state: state, refresh: _refresh),
+                  _PermissionsTab(state: state, refresh: _refresh),
+                  _MemoryTab(state: state, refresh: _refresh),
+                  _SkillsTab(state: state, refresh: _refresh),
+                  _AgentsTab(state: state, refresh: _refresh),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _refresh() {
+    state.automationChanged();
+    setState(() {});
+  }
+}
+
+class _InboxTab extends StatelessWidget {
+  final AppState state;
+  final VoidCallback refresh;
+  const _InboxTab({required this.state, required this.refresh});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = state.hub.inbox.items;
+    if (items.isEmpty) {
+      return const _Empty('Nothing in the inbox yet.');
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.all(12),
+      itemCount: items.length,
+      separatorBuilder: (_, __) =>
+          const Divider(height: 1, color: AgColors.border),
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return ListTile(
+          dense: true,
+          leading: Icon(
+            item.read ? Icons.drafts_outlined : Icons.mark_email_unread,
+            size: 16,
+            color: item.read ? AgColors.textFaint : AgColors.amber,
+          ),
+          title: Text(
+            item.title,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: item.read ? AgColors.textDim : AgColors.text,
+            ),
+          ),
+          subtitle: Text(
+            '${item.kind} · ${item.body.split('\n').first}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!item.read)
+                IconButton(
+                  tooltip: 'Mark read',
+                  iconSize: 16,
+                  onPressed: () {
+                    state.hub.inbox.markRead(item.id);
+                    refresh();
+                  },
+                  icon: const Icon(Icons.done, color: AgColors.green),
+                ),
+              IconButton(
+                tooltip: 'Delete',
+                iconSize: 16,
+                onPressed: () {
+                  state.hub.inbox.remove(item.id);
+                  refresh();
+                },
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SchedulesTab extends StatelessWidget {
+  final AppState state;
+  final VoidCallback refresh;
+  const _SchedulesTab({required this.state, required this.refresh});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = state.hub.schedules.items;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Scheduled prompts run in a new conversation when the agent is '
+                  'idle, or land in the inbox when it is busy.',
+                  style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: () => _createSchedule(context),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AgColors.accent,
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('New', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: items.isEmpty
+              ? const _Empty('No scheduled prompts.')
+              : ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, color: AgColors.border),
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    return ListTile(
+                      dense: true,
+                      leading: Icon(
+                        item.recurring ? Icons.repeat : Icons.schedule,
+                        size: 16,
+                        color: item.enabled ? AgColors.violet : AgColors.textFaint,
+                      ),
+                      title: Text(
+                        item.title.isEmpty ? item.prompt : item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                      subtitle: Text(
+                        '${item.whenLabel} · ${item.recurrence} · '
+                        '${item.enabled ? 'on' : 'paused'}'
+                        '${item.runs > 0 ? ' · ran ${item.runs}x' : ''}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AgColors.textFaint,
+                        ),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: item.enabled ? 'Pause' : 'Resume',
+                            iconSize: 16,
+                            onPressed: () {
+                              state.hub.schedules
+                                  .setEnabled(item.id, !item.enabled);
+                              refresh();
+                            },
+                            icon: Icon(
+                              item.enabled
+                                  ? Icons.pause_circle_outline
+                                  : Icons.play_circle_outline,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Cancel',
+                            iconSize: 16,
+                            onPressed: () {
+                              state.hub.schedules.remove(item.id);
+                              refresh();
+                            },
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _createSchedule(BuildContext context) async {
+    final prompt = TextEditingController();
+    final when = TextEditingController(text: '1h');
+    var recurrence = 'once';
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          backgroundColor: AgColors.surface,
+          title: const Text('Schedule a prompt'),
+          content: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: prompt,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Prompt',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: when,
+                  decoration: const InputDecoration(
+                    labelText: 'When (ISO time, 10m, 2h, 3d)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: recurrence,
+                  decoration: const InputDecoration(
+                    labelText: 'Repeat',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'once', child: Text('Once')),
+                    DropdownMenuItem(value: 'hourly', child: Text('Hourly')),
+                    DropdownMenuItem(value: 'daily', child: Text('Daily')),
+                    DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
+                  ],
+                  onChanged: (value) =>
+                      setLocal(() => recurrence = value ?? 'once'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: FilledButton.styleFrom(backgroundColor: AgColors.accent),
+              child: const Text('Schedule'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (created != true) return;
+    final parsed = parseWhenFromText(when.text);
+    if (parsed == null || prompt.text.trim().isEmpty) return;
+    state.hub.schedules.add(
+      prompt: prompt.text.trim(),
+      when: parsed,
+      recurrence: recurrence,
+      conversationId: state.current?.id ?? '',
+    );
+    refresh();
+  }
+}
+
+/// Thin wrapper so the panel and the hub share one parser without importing
+/// service internals into every widget.
+DateTime? parseWhenFromText(String text) {
+  final value = text.trim();
+  if (value.isEmpty) return null;
+  final iso = DateTime.tryParse(value);
+  if (iso != null) return iso.toUtc();
+  final match =
+      RegExp(r'^(\d+)\s*(s|m|h|d|w)$').firstMatch(value.toLowerCase());
+  if (match == null) return null;
+  final amount = int.parse(match.group(1)!);
+  final unit = match.group(2)!;
+  final duration = switch (unit) {
+    's' => Duration(seconds: amount),
+    'm' => Duration(minutes: amount),
+    'h' => Duration(hours: amount),
+    'd' => Duration(days: amount),
+    _ => Duration(days: amount * 7),
+  };
+  return DateTime.now().add(duration).toUtc();
+}
+
+class _PermissionsTab extends StatelessWidget {
+  final AppState state;
+  final VoidCallback refresh;
+  const _PermissionsTab({required this.state, required this.refresh});
+
+  @override
+  Widget build(BuildContext context) {
+    final grants = state.hub.permissions.grants;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Grants skip repeated prompts. Denials block the scope until '
+                  'they are revoked.',
+                  style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+                ),
+              ),
+              TextButton(
+                onPressed: grants.isEmpty
+                    ? null
+                    : () {
+                        state.hub.permissions.revokeAll();
+                        refresh();
+                      },
+                style: TextButton.styleFrom(foregroundColor: AgColors.red),
+                child: const Text('Revoke all', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: grants.isEmpty
+              ? const _Empty('No stored grants. The agent will ask normally.')
+              : ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: grants.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, color: AgColors.border),
+                  itemBuilder: (context, index) {
+                    final grant = grants.reversed.elementAt(index);
+                    return ListTile(
+                      dense: true,
+                      leading: Icon(
+                        grant.decision == 'allow'
+                            ? Icons.verified_user_outlined
+                            : Icons.block,
+                        size: 16,
+                        color: grant.decision == 'allow'
+                            ? AgColors.green
+                            : AgColors.red,
+                      ),
+                      title: Text(
+                        grant.scope,
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 12,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${grant.label} · ${grant.active ? 'active' : 'expired'}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AgColors.textFaint,
+                        ),
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Revoke',
+                        iconSize: 16,
+                        onPressed: () {
+                          state.hub.permissions.revoke(grant.id);
+                          refresh();
+                        },
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MemoryTab extends StatelessWidget {
+  final AppState state;
+  final VoidCallback refresh;
+  const _MemoryTab({required this.state, required this.refresh});
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = state.hub.memory.entries;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Durable facts are injected into the system prompt when they '
+                  'match the request.',
+                  style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: () => _addMemory(context),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AgColors.accent,
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('Add', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: entries.isEmpty
+              ? const _Empty('No memories stored.')
+              : ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: entries.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, color: AgColors.border),
+                  itemBuilder: (context, index) {
+                    final entry = entries.reversed.elementAt(index);
+                    return ListTile(
+                      dense: true,
+                      leading: const Icon(
+                        Icons.psychology_outlined,
+                        size: 16,
+                        color: AgColors.violet,
+                      ),
+                      title: Text(
+                        entry.text,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                      subtitle: Text(
+                        '${entry.scope} · used ${entry.uses}x',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AgColors.textFaint,
+                        ),
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Forget',
+                        iconSize: 16,
+                        onPressed: () {
+                          state.hub.memory.remove(entry.id);
+                          refresh();
+                        },
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _addMemory(BuildContext context) async {
+    final controller = TextEditingController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AgColors.surface,
+        title: const Text('Add memory'),
+        content: TextField(
+          controller: controller,
+          maxLines: 4,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'For example: the API uses snake_case responses.',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: AgColors.accent),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved != true || controller.text.trim().isEmpty) return;
+    state.hub.memory.add(controller.text.trim());
+    refresh();
+  }
+}
+
+class _SkillsTab extends StatelessWidget {
+  final AppState state;
+  final VoidCallback refresh;
+  const _SkillsTab({required this.state, required this.refresh});
+
+  @override
+  Widget build(BuildContext context) {
+    final skills = state.hub.skills.skills;
+    if (skills.isEmpty) {
+      return const _Empty(
+        'No skills found. Add .antigravity/skills/<name>/SKILL.md in the '
+        'workspace or your home directory.',
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.all(12),
+      itemCount: skills.length,
+      separatorBuilder: (_, __) =>
+          const Divider(height: 1, color: AgColors.border),
+      itemBuilder: (context, index) {
+        final skill = skills[index];
+        final enabled = !state.hub.skills.disabled.contains(skill.id);
+        return ListTile(
+          dense: true,
+          leading: const Icon(
+            Icons.auto_awesome_motion,
+            size: 16,
+            color: AgColors.accent,
+          ),
+          title: Text(skill.name, style: const TextStyle(fontSize: 12.5)),
+          subtitle: Text(
+            skill.summary,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: AgColors.textFaint),
+          ),
+          trailing: Switch(
+            value: enabled,
+            onChanged: (value) {
+              if (value) {
+                state.hub.skills.disabled.remove(skill.id);
+              } else {
+                state.hub.skills.disabled.add(skill.id);
+              }
+              refresh();
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AgentsTab extends StatelessWidget {
+  final AppState state;
+  final VoidCallback refresh;
+  const _AgentsTab({required this.state, required this.refresh});
+
+  @override
+  Widget build(BuildContext context) {
+    final agents = state.hub.agents.definitions;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Custom subagents are markdown files with front matter. The '
+                  'agent can also create them with define_subagent.',
+                  style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: () => _createAgent(context),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AgColors.accent,
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('New', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: agents.isEmpty
+              ? const _Empty('No custom agents defined.')
+              : ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: agents.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, color: AgColors.border),
+                  itemBuilder: (context, index) {
+                    final agent = agents[index];
+                    return ListTile(
+                      dense: true,
+                      leading: const Icon(
+                        Icons.smart_toy_outlined,
+                        size: 16,
+                        color: AgColors.green,
+                      ),
+                      title: Text(
+                        '${agent.name}  (${agent.id})',
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                      subtitle: Text(
+                        agent.description.isEmpty
+                            ? agent.instructions.split('\n').first
+                            : agent.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AgColors.textFaint,
+                        ),
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Delete',
+                        iconSize: 16,
+                        onPressed: () {
+                          state.hub.agents.remove(agent.id);
+                          refresh();
+                        },
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _createAgent(BuildContext context) async {
+    final name = TextEditingController();
+    final description = TextEditingController();
+    final instructions = TextEditingController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AgColors.surface,
+        title: const Text('New subagent'),
+        content: SizedBox(
+          width: 480,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                decoration: const InputDecoration(
+                  labelText: 'Name',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: description,
+                decoration: const InputDecoration(
+                  labelText: 'Description',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: instructions,
+                maxLines: 6,
+                decoration: const InputDecoration(
+                  labelText: 'Instructions',
+                  alignLabelWithHint: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: AgColors.accent),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    if (saved != true) return;
+    final id = name.text.trim().isEmpty
+        ? 'agent-${DateTime.now().millisecondsSinceEpoch}'
+        : name.text
+            .trim()
+            .toLowerCase()
+            .replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+    state.hub.agents.add(
+      AgentDefinition(
+        id: id,
+        name: name.text.trim().isEmpty ? id : name.text.trim(),
+        description: description.text.trim(),
+        instructions: instructions.text.trim(),
+      ),
+    );
+    refresh();
+  }
+}
+
+class _Empty extends StatelessWidget {
+  final String message;
+  const _Empty(this.message);
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, color: AgColors.textFaint),
+        ),
+      ),
+    );
+  }
+}
+
+/// Blocks the shell while the agent waits for a durable permission decision.
+class PermissionGate extends StatefulWidget {
+  final AppState state;
+  final Widget child;
+  const PermissionGate({super.key, required this.state, required this.child});
+
+  @override
+  State<PermissionGate> createState() => _PermissionGateState();
+}
+
+class _PermissionGateState extends State<PermissionGate> {
+  String? _shownFor;
+
+  @override
+  Widget build(BuildContext context) {
+    final request = widget.state.pendingPermission;
+    if (request != null && _shownFor != request.scope) {
+      _shownFor = request.scope;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final current = widget.state.pendingPermission;
+        if (current == null) return;
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => _PermissionDialog(
+            scope: current.scope,
+            reason: current.reason,
+            onDecision: (allowed) => widget.state.resolvePermission(allowed),
+          ),
+        ).whenComplete(() => _shownFor = null);
+      });
+    }
+    return widget.child;
+  }
+}
+
+class _PermissionDialog extends StatelessWidget {
+  final String scope;
+  final String reason;
+  final void Function(bool) onDecision;
+
+  const _PermissionDialog({
+    required this.scope,
+    required this.reason,
+    required this.onDecision,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: const Text('Permission request'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'The agent asks for a durable grant.',
+            style: TextStyle(fontSize: 12.5, color: AgColors.textDim),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: AgColors.canvas,
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: AgColors.border),
+            ),
+            child: SelectableText(
+              scope,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ),
+          if (reason.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              reason,
+              style: const TextStyle(fontSize: 12, height: 1.5),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            onDecision(false);
+            Navigator.pop(context);
+          },
+          style: TextButton.styleFrom(foregroundColor: AgColors.textDim),
+          child: const Text('Deny'),
+        ),
+        FilledButton(
+          onPressed: () {
+            onDecision(true);
+            Navigator.pop(context);
+          },
+          style: FilledButton.styleFrom(backgroundColor: AgColors.accent),
+          child: const Text('Allow'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Blocks the shell while the agent's `ask_question` call waits for an answer.
+class QuestionGate extends StatefulWidget {
+  final AppState state;
+  final Widget child;
+  const QuestionGate({super.key, required this.state, required this.child});
+
+  @override
+  State<QuestionGate> createState() => _QuestionGateState();
+}
+
+class _QuestionGateState extends State<QuestionGate> {
+  PendingQuestion? _shownFor;
+
+  @override
+  Widget build(BuildContext context) {
+    final request = widget.state.pendingQuestion;
+    if (request != null && !identical(_shownFor, request)) {
+      _shownFor = request;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final current = widget.state.pendingQuestion;
+        if (current == null) return;
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => _QuestionDialog(
+            request: current,
+            onAnswer: widget.state.answerQuestion,
+          ),
+        ).whenComplete(() => _shownFor = null);
+      });
+    }
+    return widget.child;
+  }
+}
+
+class _QuestionDialog extends StatefulWidget {
+  final PendingQuestion request;
+  final void Function(String) onAnswer;
+
+  const _QuestionDialog({required this.request, required this.onAnswer});
+
+  @override
+  State<_QuestionDialog> createState() => _QuestionDialogState();
+}
+
+class _QuestionDialogState extends State<_QuestionDialog> {
+  final TextEditingController _answer = TextEditingController();
+
+  @override
+  void dispose() {
+    _answer.dispose();
+    super.dispose();
+  }
+
+  void _submit(String value) {
+    widget.onAnswer(value);
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: const Text('The agent has a question'),
+      content: SizedBox(
+        width: 480,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectableText(
+              widget.request.question,
+              style: const TextStyle(fontSize: 13, height: 1.5),
+            ),
+            if (widget.request.options.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final option in widget.request.options)
+                    OutlinedButton(
+                      onPressed: () => _submit(option),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AgColors.text,
+                        side: const BorderSide(color: AgColors.borderHi),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: Text(
+                        option,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 14),
+            TextField(
+              controller: _answer,
+              autofocus: true,
+              maxLines: 3,
+              minLines: 1,
+              style: const TextStyle(fontSize: 12.5),
+              decoration: const InputDecoration(
+                labelText: 'Your answer',
+                border: OutlineInputBorder(),
+              ),
+              onSubmitted: _submit,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => _submit(''),
+          style: TextButton.styleFrom(foregroundColor: AgColors.textDim),
+          child: const Text('Dismiss'),
+        ),
+        FilledButton(
+          onPressed: () => _submit(_answer.text),
+          style: FilledButton.styleFrom(backgroundColor: AgColors.accent),
+          child: const Text('Send'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Arena view: 2-4 models answer the same prompt side by side.
+Future<void> showBattleDialog(BuildContext context, AppState state) async {
+  final prompt = TextEditingController(text: state.lastUserPrompt);
+  final chosen = <String>{state.selectedModel.label};
+  var run = ValueNotifier<BattleRun?>(null);
+  final models = state.models;
+
+  await showDialog<void>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setLocal) => AlertDialog(
+        backgroundColor: AgColors.surface,
+        title: const Text('Model battle'),
+        content: SizedBox(
+          width: 860,
+          height: 520,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: prompt,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Prompt',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final model in models.take(16))
+                    FilterChip(
+                      label: Text(
+                        model.label,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      selected: chosen.contains(model.label),
+                      onSelected: (value) => setLocal(() {
+                        if (value) {
+                          if (chosen.length < 4) chosen.add(model.label);
+                        } else {
+                          chosen.remove(model.label);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  FilledButton(
+                    onPressed: chosen.length < 2
+                        ? null
+                        : () async {
+                            final picked = state.models
+                                .where((m) => chosen.contains(m.label))
+                                .toList();
+                            final service = BattleService(LlmService(state.settings));
+                            final battle = await service.run(
+                              prompt: prompt.text.trim(),
+                              models: picked,
+                              systemPrompt:
+                                  'Answer concisely. This is a blind comparison.',
+                              onUpdate: (value) => run.value = value,
+                            );
+                            run.value = battle;
+                          },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AgColors.accent,
+                    ),
+                    child: const Text('Run battle'),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'Pick 2-4 models. The winner can be copied into the chat.',
+                    style: TextStyle(fontSize: 11, color: AgColors.textFaint),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: ValueListenableBuilder<BattleRun?>(
+                  valueListenable: run,
+                  builder: (context, battle, _) {
+                    if (battle == null) {
+                      return const _Empty('No battle yet.');
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final candidate in battle.candidates)
+                          Expanded(
+                            child: Container(
+                              margin: const EdgeInsets.only(right: 8),
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AgColors.canvas,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: AgColors.border),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          candidate.model.label,
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        '${candidate.tokenLabel} · '
+                                        '${candidate.elapsed.inSeconds}s',
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          color: AgColors.textFaint,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Expanded(
+                                    child: SingleChildScrollView(
+                                      child: SelectableText(
+                                        candidate.error ?? candidate.text,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          height: 1.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    ),
+  );
+  run.dispose();
+}
+
+/// Computer-use panel driving the platform automation surface.
+Future<void> showComputerPanel(BuildContext context, AppState state) async {
+  final driver = createComputerDriver();
+  final available = await driver.available();
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: const Text('Computer use'),
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${driver.platformName} · '
+              '${available ? 'available' : 'needs screenshot and input tools'}',
+              style: TextStyle(
+                fontSize: 12,
+                color: available ? AgColors.green : AgColors.amber,
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Computer use lets the agent see and drive the desktop. Actions '
+              'always require approval, and only run when this panel reports '
+              'the driver as available.',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AgColors.textFaint,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                FilledButton(
+                  onPressed: available
+                      ? () async {
+                          final dir = state.hub.artifactsDir;
+                          if (dir.isEmpty) return;
+                          final stamp = DateTime.now()
+                              .toUtc()
+                              .toIso8601String()
+                              .replaceAll(RegExp(r'[:.]'), '-')
+                              .substring(0, 19);
+                          await Directory(dir).create(recursive: true);
+                          final shot = '$dir/$stamp-screen.png';
+                          await driver.screenshot(shot);
+                          await state.registerWorkspaceArtifact(shot);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Saved screenshot to $dir'),
+                              ),
+                            );
+                          }
+                        }
+                      : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AgColors.accent,
+                  ),
+                  child: const Text('Capture screen'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
