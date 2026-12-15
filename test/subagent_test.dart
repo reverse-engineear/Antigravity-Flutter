@@ -238,6 +238,47 @@ void main() {
     expect(call.output, contains('File not found'));
   });
 
+  test('parallel writers are warned when they touch the same file', () async {
+    final dir = await Directory.systemTemp.createTemp('subagent_conflict');
+    final server = await ScriptedServer.start([
+      toolCall('write_file', {'path': 'shared.txt', 'content': 'writer a\n'}),
+      text('wrote a'),
+      toolCall('write_file', {'path': 'shared.txt', 'content': 'writer b\n'}),
+      text('wrote b'),
+    ]);
+    addTearDown(() async {
+      await server.close();
+      await dir.delete(recursive: true);
+    });
+
+    final registry = <String, String>{};
+    SubagentRunner runnerFor() => SubagentRunner(
+          settings: AppSettings(geminiApiKey: 'k'),
+          model: model,
+          workspace: dir.path,
+          toolSpecs: kToolSpecs,
+          writeRegistry: registry,
+          execute: (name, args) => ToolRunner(dir.path).run(name, args),
+          clientFactory: (m) => GeminiClient(
+            apiKey: 'k',
+            endpoint: Uri.parse(server.baseUrl),
+          ),
+        );
+
+    final first = await runnerFor().run(
+      const SubagentTask(title: 'Writer A', prompt: 'write shared.txt'),
+    );
+    final second = await runnerFor().run(
+      const SubagentTask(title: 'Writer B', prompt: 'write shared.txt'),
+    );
+
+    expect(first.output, contains('wrote a'));
+    expect(second.output, contains('wrote b'));
+    final call = second.transcript.expand((m) => m.toolCalls).first;
+    expect(call.output, contains('[conflict]'));
+    expect(call.output, contains('Writer A'));
+  });
+
   test('a provider failure keeps its message in the transcript', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {

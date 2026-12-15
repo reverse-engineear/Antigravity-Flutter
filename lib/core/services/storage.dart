@@ -7,20 +7,41 @@ import 'package:path_provider/path_provider.dart';
 import '../models/models.dart';
 
 /// JSON-file persistence with an in-memory fallback (web, tests).
+///
+/// Files hold API keys and conversation history, so on POSIX the directory is
+/// created 0700 and every file is chmod'ed 0600 after writing. Without this the
+/// default umask would leave keys readable by other local users.
 class Storage {
+  final Directory? _override;
   Directory? _dir;
   bool _memory = false;
+
+  Storage({Directory? directory}) : _override = directory;
 
   Future<void> _ensure() async {
     if (_dir != null || _memory) return;
     try {
-      final support = await getApplicationSupportDirectory();
-      _dir = Directory('${support.path}/antigravity_flutter');
+      if (_override != null) {
+        _dir = _override;
+      } else {
+        final support = await getApplicationSupportDirectory();
+        _dir = Directory('${support.path}/antigravity_flutter');
+      }
       if (!await _dir!.exists()) {
         await _dir!.create(recursive: true);
       }
+      await _restrict(_dir!.path, '700');
     } catch (_) {
       _memory = true;
+    }
+  }
+
+  static Future<void> _restrict(String path, String mode) async {
+    if (Platform.isWindows) return;
+    try {
+      await Process.run('chmod', [mode, path]);
+    } catch (_) {
+      // A filesystem without chmod (FAT, some network mounts) still works.
     }
   }
 
@@ -44,6 +65,7 @@ class Storage {
     final file = await _file(name);
     if (file == null) return;
     await file.writeAsString(const JsonEncoder.withIndent('  ').convert(data));
+    await _restrict(file.path, '600');
   }
 }
 

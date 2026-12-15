@@ -17,6 +17,7 @@ import '../services/workspace_fs.dart';
 import '../services/mcp.dart';
 import '../services/mcp_oauth.dart';
 import '../services/policy.dart';
+import '../services/pipeline.dart';
 import '../services/rules.dart';
 import '../services/storage.dart';
 import '../services/subagent.dart';
@@ -72,6 +73,11 @@ T? _firstOrNull<T>(Iterable<T> items) {
 }
 
 class AppState extends ChangeNotifier {
+  /// Upper bound on model turns per user request. The shipped IDE keeps
+  /// working until the task completes; 14 turns cut long builds short, so the
+  /// loop allows a full plan → code → build → repair cycle.
+  static const int maxAgentSteps = 40;
+
   final SettingsStore settingsStore;
   final ConversationStore conversationStore;
 
@@ -110,6 +116,11 @@ class AppState extends ChangeNotifier {
 
   /// Delegated child runs for the current session, newest last.
   final List<SubagentRun> subagentRuns = [];
+
+  /// The last development-pipeline run, exposed to the UI and the report panel.
+  PipelineReport? lastPipelineReport;
+  bool pipelineRunning = false;
+  String pipelineStage = '';
 
   /// The shared Chromium tab driven by browser subagents, started lazily.
   BrowserSession? _browser;
@@ -1688,6 +1699,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
               hub.toolEnabled(spec.name),
         ),
         ...mcp.toolSpecs,
+        if (depth == 0) kDevPipelineSpec,
         if (depth < settings.maxSubagentDepth) kSpawnSubagentSpec,
       ];
 
@@ -1714,6 +1726,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
   static bool _mayWriteAnywhere(ToolCallRecord call) =>
       call.name == 'run_command' ||
       call.name == 'spawn_subagent' ||
+      call.name == 'run_dev_pipeline' ||
       call.name.startsWith('mcp__');
 
   Future<ToolResult> _askQuestion(Map<String, dynamic> args) async {
@@ -1772,6 +1785,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       );
     } else if (name == 'spawn_subagent') {
       result = await _spawnSubagents(args, depth);
+    } else if (name == 'run_dev_pipeline') {
+      result = await _runDevPipeline(args);
     } else if (name.startsWith('browser_')) {
       result = await _browserTool(name, args);
     } else if (name.startsWith('mcp__')) {
@@ -1852,6 +1867,78 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     }
   }
 
+  Future<ToolResult> _runDevPipeline(Map<String, dynamic> args) async {
+    final title = args['title']?.toString().trim() ?? '';
+    final brief = args['brief']?.toString().trim() ?? '';
+    if (brief.isEmpty) {
+      return ToolResult(
+        'run_dev_pipeline needs a brief describing the project.',
+        failed: true,
+      );
+    }
+    final request = DevRequest(
+      title: title.isEmpty ? 'Project' : title,
+      brief: brief,
+      platform: args['platform']?.toString() ?? 'auto',
+      smokeCommand: args['smoke_command']?.toString() ?? '',
+      smokeExpect: args['smoke_expect']?.toString() ?? '',
+    );
+    pipelineRunning = true;
+    runStatus = 'Pipeline: requirement analysis';
+    notifyListeners();
+    final pipeline = DevPipeline(
+      fs: fs,
+      complete: _pipelineComplete,
+      onEvent: (event) {
+        pipelineStage = event.message;
+        runStatus = 'Pipeline: ${event.message}';
+        _notifyThrottled();
+      },
+    );
+    try {
+      final report = await pipeline.run(
+        request,
+        isCancelled: () => _run?.cancelled ?? false,
+      );
+      lastPipelineReport = report;
+      final summary = report.toMarkdown();
+      return ToolResult(
+        summary,
+        failed: !report.verified,
+        exitCode: report.verified ? 0 : 1,
+      );
+    } finally {
+      pipelineRunning = false;
+      pipelineStage = '';
+      notifyListeners();
+    }
+  }
+
+  /// One plain completion for the pipeline's planning and repair prompts. The
+  /// pipeline never sees tool calls, so it cannot recursively start itself.
+  Future<String> _pipelineComplete(String system, String user) async {
+    final client = LlmService(settings).clientFor(selectedModel);
+    final buffer = StringBuffer();
+    await for (final event in client.stream(
+      model: selectedModel,
+      history: [
+        ChatMessage(id: uniqueId(), role: ChatRole.user, text: user),
+      ],
+      systemPrompt: system,
+      tools: const [],
+    )) {
+      switch (event) {
+        case LlmText(:final text):
+          buffer.write(text);
+        case LlmFailure(:final message):
+          throw StateError(message);
+        default:
+          break;
+      }
+    }
+    return buffer.toString();
+  }
+
   Future<ToolResult> _spawnSubagents(
     Map<String, dynamic> args,
     int depth,
@@ -1887,6 +1974,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       return ToolResult('No subagent tasks provided.', failed: true);
     }
 
+    // Shared across the parallel general subagents so two children editing the
+    // same file produce a visible warning instead of a silent lost update.
+    final writeRegistry = <String, String>{};
+
     SubagentRunner runnerFor(SubagentKind kind) => SubagentRunner(
           settings: settings,
           model: selectedModel,
@@ -1897,6 +1988,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           maxSteps: kind == SubagentKind.browser ? 14 : 10,
           toolSpecs: _toolSpecsFor(kind, depth + 1),
           isCancelled: () => _run?.cancelled ?? false,
+          writeRegistry: writeRegistry,
           onUsage: (input, output, cached) => hub.recordUsage(
             selectedModel.modelId,
             input: input,
@@ -2045,7 +2137,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       final hookRunner = HookRunner(_workspacePath());
       final hookDefs = await hookRunner.load();
       await _runSessionHooks('session_start');
-      for (var step = 0; step < 14; step++) {
+      for (var step = 0; step < maxAgentSteps; step++) {
         if (run.cancelled) break;
 
         await _compactIfNeeded(conversation, client);

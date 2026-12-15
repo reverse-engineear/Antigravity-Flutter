@@ -82,6 +82,12 @@ class SubagentRunner {
   final bool Function()? isCancelled;
   final void Function(SubagentRun run)? onUpdate;
 
+  /// Optional shared map of `path -> agent title` used to detect two children
+  /// writing the same file at the same time. It is advisory: the write still
+  /// happens, but the child is told about the collision so the parent's report
+  /// surfaces it instead of the change being silently lost.
+  final Map<String, String>? writeRegistry;
+
   /// Reports provider token counts so the parent can price child runs too.
   final void Function(int input, int output, int cached)? onUsage;
 
@@ -102,6 +108,7 @@ class SubagentRunner {
     this.isCancelled,
     this.onUpdate,
     this.onUsage,
+    this.writeRegistry,
     this.clientFactory,
   });
 
@@ -204,7 +211,15 @@ class SubagentRunner {
           call.status = ToolStatus.running;
           onUpdate?.call(run);
           final stopwatch = Stopwatch()..start();
-          final result = await execute(call.name, call.args);
+          var result = await execute(call.name, call.args);
+          final conflict = _recordWrite(call, run);
+          if (conflict != null) {
+            result = ToolResult(
+              '${result.output}\n\n$conflict',
+              exitCode: result.exitCode,
+              diff: result.diff,
+            );
+          }
           stopwatch.stop();
           call
             ..duration = stopwatch.elapsed
@@ -258,8 +273,26 @@ class SubagentRunner {
     return Future.wait(tasks.map(run));
   }
 
-  String systemPrompt(SubagentRun run) {
-    final root = workspace.isEmpty ? '(not configured)' : workspace;
+  static const Set<String> _writeTools = {'write_file', 'edit_file', 'sed'};
+
+  /// Registers the path a child is about to write and returns a warning when
+  /// another child already owns it in this wave.
+  String? _recordWrite(ToolCallRecord call, SubagentRun run) {
+    final registry = writeRegistry;
+    if (registry == null || !_writeTools.contains(call.name)) return null;
+    final path = (call.args['path'] ?? call.args['file'] ?? '').toString().trim();
+    if (path.isEmpty) return null;
+    final owner = registry[path];
+    if (owner == null) {
+      registry[path] = run.title;
+      return null;
+    }
+    if (owner == run.title) return null;
+    return '[conflict] $path is also being written by "$owner". Do not '
+        'overwrite their work; report the collision to the parent agent.';
+  }
+
+  String systemPrompt(SubagentRun run) {    final root = workspace.isEmpty ? '(not configured)' : workspace;
     final rulesText = rules.trim().isEmpty
         ? ''
         : '\nProject and user rules (follow these; they override defaults):\n'

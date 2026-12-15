@@ -258,10 +258,54 @@ const ToolSpec kSpawnSubagentSpec = ToolSpec(
   },
 );
 
+/// The autonomous project pipeline: requirement → plan → parallel code
+/// generation → install → build → test → repair → verify → deliver. It runs
+/// real commands and writes a stage-by-stage report into the workspace.
+const ToolSpec kDevPipelineSpec = ToolSpec(
+  'run_dev_pipeline',
+  'Build a complete, working project from a requirement in this workspace. '
+      'Runs the full loop by itself: requirement analysis, architecture, task '
+      'decomposition, parallel code generation by delegated workers, dependency '
+      'installation, a real build, real tests, automatic repair of compiler and '
+      'test errors, final verification and a written report. Use this for "build '
+      'me an app" requests instead of writing files one at a time; it reports '
+      'every stage and stops if it cannot make progress.',
+  {
+    'type': 'object',
+    'properties': {
+      'title': {
+        'type': 'string',
+        'description': 'Short project name.',
+      },
+      'brief': {
+        'type': 'string',
+        'description':
+            'What the project must do, including the stack and any acceptance '
+                'criteria.',
+      },
+      'platform': {
+        'type': 'string',
+        'enum': ['auto', 'flutter', 'node', 'python', 'android'],
+        'description': 'Target platform, or auto to let the planner decide.',
+      },
+      'smoke_command': {
+        'type': 'string',
+        'description':
+            'Optional command that proves the app runs, e.g. a CLI invocation '
+                'or a scripted check. Long-running servers are skipped.',
+      },
+      'smoke_expect': {
+        'type': 'string',
+        'description': 'Substring the smoke command output must contain.',
+      },
+    },
+    'required': ['title', 'brief'],
+  },
+);
+
 /// Tools handed to a browser subagent. They drive a real headless Chromium over
 /// the Chrome DevTools Protocol, so they see what a user would see.
-const List<ToolSpec> kBrowserToolSpecs = [
-  ToolSpec(
+const List<ToolSpec> kBrowserToolSpecs = [  ToolSpec(
     'browser_open',
     'Navigate the browser tab to a URL and wait for the page to load.',
     {

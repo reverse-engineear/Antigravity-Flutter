@@ -151,6 +151,22 @@ void main() {
       final nested = await fs.run('pwd', cwd: 'lib');
       expect(nested.output.trim(), '${dir.path}/lib');
     });
+
+    test('a timed-out command is killed instead of left running', () async {
+      final stopwatch = Stopwatch()..start();
+      final result = await fs.run(
+        'sleep 5; echo late > late.txt',
+        timeout: const Duration(milliseconds: 400),
+      );
+      stopwatch.stop();
+      expect(result.exitCode, -1);
+      expect(result.output, contains('timed out'));
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 4)));
+      // The shell and its child must both die; otherwise a build keeps writing
+      // after the agent has already been told it failed.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(File('${dir.path}/late.txt').existsSync(), isFalse);
+    });
   });
 
   group('remote workspace over a local shell', () {

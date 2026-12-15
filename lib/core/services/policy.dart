@@ -7,6 +7,7 @@ const Set<String> _mutatingTools = {
   'edit_file',
   'run_command',
   'spawn_subagent',
+  'run_dev_pipeline',
 };
 
 /// Whether a tool can change the workspace or consume external side effects.

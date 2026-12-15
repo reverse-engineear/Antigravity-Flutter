@@ -302,6 +302,10 @@ class LocalWorkspaceFs implements WorkspaceFs {
         limit: limit,
       );
 
+  /// Runs a command in the workspace. The process gets its own session so a
+  /// timeout kills the whole tree (npm → node, gradle → jvm), not just the
+  /// shell; otherwise a timed-out build keeps writing files after the agent has
+  /// already been told it failed.
   @override
   Future<FsCommandResult> run(
     String command, {
@@ -311,27 +315,61 @@ class LocalWorkspaceFs implements WorkspaceFs {
     final directory = cwd == null || cwd.trim().isEmpty
         ? _rootPath()
         : _absolute(cwd) ?? _rootPath();
+    final buffer = StringBuffer();
     try {
-      final executable = Platform.isWindows ? 'cmd.exe' : '/bin/sh';
-      final arguments = Platform.isWindows ? ['/c', command] : ['-c', command];
-      final result = await Process.run(
+      final posix = !Platform.isWindows;
+      final useSetsid = posix && _setsidAvailable;
+      final executable = posix ? (useSetsid ? 'setsid' : '/bin/sh') : 'cmd.exe';
+      final arguments = posix
+          ? (useSetsid ? ['/bin/sh', '-c', command] : ['-c', command])
+          : ['/c', command];
+      final process = await Process.start(
         executable,
         arguments,
         workingDirectory: directory,
-      ).timeout(timeout);
-      final buffer = StringBuffer();
-      if ((result.stdout as String).isNotEmpty) buffer.write(result.stdout);
-      if ((result.stderr as String).isNotEmpty) buffer.write(result.stderr);
-      return FsCommandResult(buffer.toString(), result.exitCode);
-    } on TimeoutException {
-      return FsCommandResult(
-        'Command timed out after ${timeout.inSeconds}s.',
-        -1,
       );
+      final outFuture =
+          process.stdout.transform(utf8.decoder).forEach(buffer.write);
+      final errFuture =
+          process.stderr.transform(utf8.decoder).forEach(buffer.write);
+
+      var timedOut = false;
+      int exitCode;
+      try {
+        exitCode = await process.exitCode.timeout(timeout);
+      } on TimeoutException {
+        timedOut = true;
+        try {
+          if (useSetsid) {
+            Process.killPid(-process.pid, ProcessSignal.sigkill);
+          } else {
+            process.kill(ProcessSignal.sigkill);
+          }
+        } catch (_) {
+          process.kill(ProcessSignal.sigkill);
+        }
+        try {
+          exitCode = await process.exitCode.timeout(const Duration(seconds: 5));
+        } catch (_) {
+          exitCode = -1;
+        }
+      }
+      await Future.wait([outFuture, errFuture])
+          .timeout(const Duration(seconds: 5), onTimeout: () => const []);
+      if (timedOut) {
+        buffer.write('\nCommand timed out after ${timeout.inSeconds}s.');
+        return FsCommandResult(buffer.toString(), -1);
+      }
+      return FsCommandResult(buffer.toString(), exitCode);
     } catch (error) {
       return FsCommandResult('$error', -1);
     }
   }
+
+  static final bool _setsidAvailable = Platform.isWindows
+      ? false
+      : File('/usr/bin/setsid').existsSync() ||
+          File('/bin/setsid').existsSync();
 
   @override
   Future<String> grep(
