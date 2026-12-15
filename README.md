@@ -33,6 +33,7 @@ desktop, and snapshot the workspace before changing it.
 | Browser subagent: Chromium over CDP, tabs, downloads, uploads, screenshots | done |
 | Artifacts panel: detection, previews, pin/remove, open in editor | done |
 | Editor pane: workspace tree, tabs, edit/save, Markdown preview | done |
+| Language servers: LSP client, diagnostics, completion, hover, definition, references, symbols, formatting, format-on-save | done |
 | Task list: `update_tasks`/`update_steps`, checklist in chat and panel | done |
 | Automation hub: permissions, schedules, memory, inbox, custom agents, skills | done |
 | Lifecycle hooks from `.antigravity/hooks.json` (before/after tool, blocking) | done |
@@ -52,7 +53,7 @@ desktop, and snapshot the workspace before changing it.
 | Agent modes: Agent, Plan (read-only), Accept-edits | done |
 | Inline completion, context meter, summarizing compaction | done |
 | Persistence: conversations, settings, grants, schedules, memory, inbox, usage | done |
-| OS tray, deep-link registration, passkeys, WSL, full LSP | not implemented (platform hooks) |
+| OS tray, deep-link registration, passkeys, WSL / Dev Containers | not implemented (platform hooks) |
 
 ## Run it
 
@@ -346,7 +347,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **111 tests pass**, and `dart analyze lib` reports
+Result at the time of writing: **122 tests pass**, and `dart analyze lib` reports
 0 errors and 0 warnings.
 
 The widget layer was type-checked against the Flutter framework sources with the
@@ -373,7 +374,12 @@ constructor arguments, wrong setters and missing imports exactly as
   keeps the task message and the last six turns verbatim, and falls back to
   dropping messages when the provider cannot summarize.
 - Inline completion is one model call around the cursor, not a local model.
-- The editor has no LSP, inline diffs, multi-cursor or HTML rendering.
+- Language servers are real LSP clients (stdio with `Content-Length`
+  framing), configured through `.antigravity/lsp.json` with built-in Dart,
+  TypeScript, Python, Rust, Go and C/C++ defaults. A server that is not installed
+  simply leaves that language without intelligence. Rename/refactor and code
+  actions are not wired yet; inline diffs, multi-cursor and HTML rendering are
+  also absent.
 - OS tray, deep links, WebAuthn/passkeys, WSL and device chooser need platform
   or Electron hooks that are not available in this environment.
 - The Antigravity name and visual language belong to Google; this is an

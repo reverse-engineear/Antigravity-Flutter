@@ -1,24 +1,131 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 
+import '../../core/services/lsp.dart';
 import '../../core/services/workspace.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
 
+/// Text controller that underlines language-server diagnostics. Ranges are
+/// LSP positions, so they are converted to offsets against the current text and
+/// clipped against each other to keep the span tree valid.
+class _DiagnosticsController extends TextEditingController {
+  _DiagnosticsController({super.text});
+
+  List<LspDiagnostic> diagnostics = const [];
+
+  void setDiagnostics(List<LspDiagnostic> next) {
+    if (_same(next, diagnostics)) return;
+    diagnostics = next;
+    notifyListeners();
+  }
+
+  static bool _same(List<LspDiagnostic> a, List<LspDiagnostic> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].message != b[i].message ||
+          a[i].severity != b[i].severity ||
+          a[i].range.start.line != b[i].range.start.line ||
+          a[i].range.start.character != b[i].range.start.character ||
+          a[i].range.end.line != b[i].range.end.line ||
+          a[i].range.end.character != b[i].range.end.character) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Color _color(LspSeverity severity) => switch (severity) {
+        LspSeverity.error => AgColors.red,
+        LspSeverity.warning => AgColors.amber,
+        LspSeverity.information => AgColors.accent,
+        LspSeverity.hint => AgColors.textFaint,
+      };
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    if (diagnostics.isEmpty) {
+      return super.buildTextSpan(
+        context: context,
+        style: style,
+        withComposing: withComposing,
+      );
+    }
+    final ranges = <({int start, int end, Color color})>[];
+    for (final diagnostic in diagnostics) {
+      var start = offsetOfPosition(text, diagnostic.range.start);
+      var end = offsetOfPosition(text, diagnostic.range.end);
+      if (end <= start) end = (start + 1).clamp(0, text.length);
+      if (start >= text.length) continue;
+      ranges.add((start: start, end: end, color: _color(diagnostic.severity)));
+    }
+    if (ranges.isEmpty) {
+      return super.buildTextSpan(
+        context: context,
+        style: style,
+        withComposing: withComposing,
+      );
+    }
+    ranges.sort((a, b) => a.start.compareTo(b.start));
+
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+    for (final range in ranges) {
+      final start = range.start.clamp(cursor, text.length);
+      final end = range.end.clamp(start, text.length);
+      if (start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, start), style: style));
+      }
+      if (end > start) {
+        spans.add(
+          TextSpan(
+            text: text.substring(start, end),
+            style: (style ?? const TextStyle()).copyWith(
+              decoration: TextDecoration.underline,
+              decorationStyle: TextDecorationStyle.wavy,
+              decorationColor: range.color,
+            ),
+          ),
+        );
+        cursor = end;
+      } else {
+        cursor = start;
+      }
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor), style: style));
+    }
+    return TextSpan(style: style, children: spans);
+  }
+}
+
 class _EditorTab {
   final String path;
-  final TextEditingController controller;
+  final _DiagnosticsController controller;
   final FocusNode focusNode;
   String saved;
   bool preview;
 
   _EditorTab(this.path, String content)
-      : controller = TextEditingController(text: content),
+      : controller = _DiagnosticsController(text: content),
         focusNode = FocusNode(),
         saved = content,
         preview = false;
+
+  /// The language server's name for this file, when one claimed it.
+  String server = '';
+
+  /// Whether the initial didOpen has been sent.
+  bool synced = false;
 
   bool completing = false;
 
@@ -88,7 +195,9 @@ class _EditorPaneState extends State<EditorPane> {
   @override
   void dispose() {
     widget.state.removeListener(_onState);
+    _lspTimer?.cancel();
     for (final tab in _tabs) {
+      unawaited(widget.state.lspClose(tab.path));
       tab.dispose();
     }
     super.dispose();
@@ -96,6 +205,12 @@ class _EditorPaneState extends State<EditorPane> {
 
   void _onState() {
     if (!mounted) return;
+    for (final tab in _tabs) {
+      tab.controller.setDiagnostics(widget.state.lspDiagnostics(tab.path));
+      if (tab.server.isEmpty) {
+        tab.server = widget.state.lsp.configFor(tab.path)?.name ?? '';
+      }
+    }
     setState(() {});
     final serial = widget.state.editorRequestSerial;
     if (serial == _handledSerial) return;
@@ -156,6 +271,7 @@ class _EditorPaneState extends State<EditorPane> {
     });
     _revealInTree(path);
     if (line > 0) _jumpTo(tab, line);
+    _startLsp(tab);
   }
 
   /// Moves the caret to [line] and focuses the field so it scrolls into view.
@@ -174,13 +290,39 @@ class _EditorPaneState extends State<EditorPane> {
     }
   }
 
+  Timer? _lspTimer;
+
   void _onTextChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    if (_tabs.isEmpty) return;
+    final tab = _tabs[_active];
+    _lspTimer?.cancel();
+    _lspTimer = Timer(const Duration(milliseconds: 350), () {
+      if (!tab.synced) return;
+      unawaited(widget.state.lspChange(tab.path, tab.controller.text));
+    });
+  }
+
+  /// Starts the language server for [tab] (lazily, on first open) and sends the
+  /// initial didOpen once it is running.
+  Future<void> _startLsp(_EditorTab tab) async {
+    await widget.state.lspOpen(tab.path, tab.controller.text);
+    if (!mounted) return;
+    tab.synced = true;
+    final server = widget.state.lsp.runningServers;
+    if (server.isNotEmpty && mounted) {
+      setState(() {
+        tab.server = widget.state.lsp.configFor(tab.path)?.name ?? '';
+      });
+    }
   }
 
   void _close(int index) {
+    final closing = _tabs[index];
+    unawaited(widget.state.lspClose(closing.path));
     setState(() {
-      _tabs[index].dispose();
+      closing.dispose();
       _tabs.removeAt(index);
       if (_active >= _tabs.length) _active = _tabs.length - 1;
       if (_active < 0) _active = 0;
@@ -190,6 +332,19 @@ class _EditorPaneState extends State<EditorPane> {
   Future<void> _save() async {
     if (_tabs.isEmpty) return;
     final tab = _tabs[_active];
+    if (widget.state.settings.formatOnSave) {
+      final formatted =
+          await widget.state.lspFormat(tab.path, tab.controller.text);
+      if (!mounted) return;
+      if (formatted != null && formatted != tab.controller.text) {
+        final caret =
+            tab.controller.selection.baseOffset.clamp(0, formatted.length);
+        tab.controller.value = TextEditingValue(
+          text: formatted,
+          selection: TextSelection.collapsed(offset: caret),
+        );
+      }
+    }
     final error =
         await widget.state.saveWorkspaceFile(tab.path, tab.controller.text);
     if (!mounted) return;
@@ -199,7 +354,187 @@ class _EditorPaneState extends State<EditorPane> {
     }
     setState(() => tab.saved = tab.controller.text);
     _snack('Saved ${tab.path}');
+    unawaited(widget.state.lspSave(tab.path, tab.controller.text));
     _reloadTree();
+  }
+
+  /// Asks the language server for completions at the caret and inserts the
+  /// chosen item. Falls back to a hint when no server handles the file.
+  Future<void> _lspComplete() async {
+    if (_tabs.isEmpty) return;
+    final tab = _tabs[_active];
+    final selection = tab.controller.selection;
+    if (!selection.isValid) return;
+    final text = tab.controller.text;
+    final result = await widget.state.lspCompletions(
+      tab.path,
+      selection.start,
+      text,
+    );
+    if (!mounted) return;
+    if (result.error.isNotEmpty) {
+      _snack(result.error);
+      return;
+    }
+    if (result.isEmpty) {
+      _snack(
+        result.server.isEmpty
+            ? 'No language server handles ${tab.title}.'
+            : '${result.server} returned no completions here.',
+      );
+      return;
+    }
+    final chosen = await showDialog<LspCompletion>(
+      context: context,
+      builder: (context) => _CompletionDialog(
+        items: result.items,
+        server: result.server,
+        path: tab.path,
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    final start = selection.start;
+    final end = selection.end;
+    final insertion = chosen.text;
+    tab.controller.value = TextEditingValue(
+      text: text.replaceRange(start, end, insertion),
+      selection: TextSelection.collapsed(offset: start + insertion.length),
+    );
+    tab.focusNode.requestFocus();
+  }
+
+  /// Applies the language server's formatting to the whole document.
+  Future<void> _formatDocument() async {
+    if (_tabs.isEmpty) return;
+    final tab = _tabs[_active];
+    final before = tab.controller.text;
+    final formatted = await widget.state.lspFormat(tab.path, before);
+    if (!mounted) return;
+    if (formatted == null) {
+      _snack('No formatter is available for ${tab.title}.');
+      return;
+    }
+    if (formatted == before) {
+      _snack('Already formatted.');
+      return;
+    }
+    final caret = tab.controller.selection.baseOffset.clamp(0, formatted.length);
+    tab.controller.value = TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: caret),
+    );
+    _snack('Formatted ${tab.title}');
+  }
+
+  /// Jumps to the definition of the symbol under the caret.
+  Future<void> _goToDefinition() async {
+    if (_tabs.isEmpty) return;
+    final tab = _tabs[_active];
+    final selection = tab.controller.selection;
+    if (!selection.isValid) return;
+    final text = tab.controller.text;
+    final locations = await widget.state.lspDefinition(
+      tab.path,
+      selection.start,
+      text,
+    );
+    if (!mounted) return;
+    if (locations.isEmpty) {
+      _snack('No definition found.');
+      return;
+    }
+    final location = locations.first;
+    final target = uriToPath(_workspace, location.uri);
+    if (target == null) {
+      _snack('The definition is outside the workspace: ${location.uri}');
+      return;
+    }
+    await _open(target, line: location.range.start.line + 1);
+    if (!mounted) return;
+    _snack('Definition: $target:${location.range.start.line + 1}');
+  }
+
+  /// Shows the current file's diagnostics; picking one moves the caret there.
+  Future<void> _showDiagnostics() async {
+    if (_tabs.isEmpty) return;
+    final tab = _tabs[_active];
+    final diagnostics = widget.state.lspDiagnostics(tab.path);
+    final picked = await showDialog<LspDiagnostic>(
+      context: context,
+      builder: (context) => _DiagnosticsDialog(
+        diagnostics: diagnostics,
+        path: tab.path,
+        server: tab.server,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    _jumpTo(tab, picked.line);
+    final offset = tab.offsetOfLine(picked.line) + picked.column - 1;
+    tab.controller.selection = TextSelection.collapsed(
+      offset: offset.clamp(0, tab.controller.text.length),
+    );
+  }
+
+  /// Lists every reference to the symbol under the caret; picking one opens it.
+  Future<void> _findReferences() async {
+    if (_tabs.isEmpty) return;
+    final tab = _tabs[_active];
+    final selection = tab.controller.selection;
+    if (!selection.isValid) return;
+    final locations = await widget.state.lspReferences(
+      tab.path,
+      selection.start,
+      tab.controller.text,
+    );
+    if (!mounted) return;
+    if (locations.isEmpty) {
+      _snack('No references found.');
+      return;
+    }
+    final picked = await showDialog<LspLocation>(
+      context: context,
+      builder: (context) => _LocationsDialog(
+        title: 'References (${locations.length})',
+        locations: locations,
+        workspace: _workspace,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    await _openLocation(picked);
+  }
+
+  /// Lists the file's symbols; picking one jumps to it.
+  Future<void> _showSymbols() async {
+    if (_tabs.isEmpty) return;
+    final tab = _tabs[_active];
+    final symbols = await widget.state.lspSymbols(
+      tab.path,
+      tab.controller.text,
+    );
+    if (!mounted) return;
+    if (symbols.isEmpty) {
+      _snack(
+        tab.server.isEmpty
+            ? 'No language server handles ${tab.title}.'
+            : '${tab.server} returned no symbols.',
+      );
+      return;
+    }
+    final picked = await showDialog<LspSymbol>(
+      context: context,
+      builder: (context) => _SymbolsDialog(symbols: symbols, path: tab.path),
+    );
+    if (picked == null || !mounted) return;
+    await _openLocation(picked.location);
+  }
+
+  Future<void> _openLocation(LspLocation location) async {
+    final target = uriToPath(_workspace, location.uri);
+    if (target == null) {
+      _snack('That location is outside the workspace: ${location.uri}');
+      return;
+    }
+    await _open(target, line: location.range.start.line + 1);
   }
 
   /// Asks the selected model what to insert at the cursor and splices the
@@ -517,8 +852,79 @@ class _EditorPaneState extends State<EditorPane> {
               onPressed: () => setState(() => tab.preview = !tab.preview),
             ),
           IconSquareButton(
+            icon: Icons.format_align_left,
+            tooltip: 'Format document (Shift+Alt+F)',
+            onPressed: _formatDocument,
+          ),
+          IconSquareButton(
+            icon: Icons.arrow_outward,
+            tooltip: 'Go to definition (F12)',
+            onPressed: _goToDefinition,
+          ),
+          _DiagnosticsBadge(
+            diagnostics: widget.state.lspDiagnostics(tab.path),
+            server: tab.server,
+            onTap: _showDiagnostics,
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Language features',
+            padding: EdgeInsets.zero,
+            icon: const Icon(
+              Icons.more_horiz,
+              size: 15,
+              color: AgColors.textDim,
+            ),
+            color: AgColors.surface,
+            onSelected: (value) {
+              switch (value) {
+                case 'references':
+                  _findReferences();
+                case 'symbols':
+                  _showSymbols();
+                case 'format':
+                  _formatDocument();
+                case 'definition':
+                  _goToDefinition();
+                case 'problems':
+                  _showDiagnostics();
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'references',
+                height: 32,
+                child: Text('Find references  ⇧F12', style: TextStyle(fontSize: 12)),
+              ),
+              PopupMenuItem(
+                value: 'symbols',
+                height: 32,
+                child: Text('Go to symbol  ⌃⇧O', style: TextStyle(fontSize: 12)),
+              ),
+              PopupMenuItem(
+                value: 'definition',
+                height: 32,
+                child: Text('Go to definition  F12', style: TextStyle(fontSize: 12)),
+              ),
+              PopupMenuItem(
+                value: 'format',
+                height: 32,
+                child: Text('Format document  ⇧⌥F', style: TextStyle(fontSize: 12)),
+              ),
+              PopupMenuItem(
+                value: 'problems',
+                height: 32,
+                child: Text('Problems  ⌃⇧M', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+          IconSquareButton(
+            icon: Icons.playlist_add_check,
+            tooltip: 'Complete from language server (Ctrl/Cmd+Space)',
+            onPressed: _lspComplete,
+          ),
+          IconSquareButton(
             icon: tab.completing ? Icons.hourglass_top : Icons.auto_awesome,
-            tooltip: 'Complete at cursor (Ctrl/Cmd+Space)',
+            tooltip: 'AI completion at cursor (Ctrl/Cmd+Shift+Space)',
             active: tab.completing,
             onPressed: tab.completing ? null : _complete,
           ),
@@ -528,6 +934,76 @@ class _EditorPaneState extends State<EditorPane> {
             active: tab.dirty,
             onPressed: tab.dirty ? _save : null,
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusBar(_EditorTab tab, List<LspDiagnostic> diagnostics) {
+    final selection = tab.controller.selection;
+    final offset = selection.isValid ? selection.baseOffset : 0;
+    final position = positionOfOffset(tab.controller.text, offset);
+    final errors = diagnostics.where((d) => d.isError).length;
+    final warnings = diagnostics
+        .where((d) => d.severity == LspSeverity.warning)
+        .length;
+    return Container(
+      height: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      color: AgColors.sidebar,
+      child: Row(
+        children: [
+          Text(
+            'Ln ${position.line + 1}, Col ${position.character + 1}',
+            style: const TextStyle(
+              fontSize: 10,
+              fontFamily: 'monospace',
+              color: AgColors.textFaint,
+            ),
+          ),
+          const Spacer(),
+          if (tab.server.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Text(
+                tab.server,
+                style: const TextStyle(fontSize: 10, color: AgColors.textFaint),
+              ),
+            ),
+          if (errors > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline, size: 11, color: AgColors.red),
+                  const SizedBox(width: 3),
+                  Text(
+                    '$errors',
+                    style: const TextStyle(fontSize: 10, color: AgColors.red),
+                  ),
+                ],
+              ),
+            ),
+          if (warnings > 0)
+            Row(
+              children: [
+                const Icon(
+                  Icons.warning_amber_outlined,
+                  size: 11,
+                  color: AgColors.amber,
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  '$warnings',
+                  style: const TextStyle(fontSize: 10, color: AgColors.amber),
+                ),
+              ],
+            ),
+          if (diagnostics.isEmpty && tab.server.isNotEmpty)
+            const Text(
+              'no problems',
+              style: TextStyle(fontSize: 10, color: AgColors.textFaint),
+            ),
         ],
       ),
     );
@@ -544,31 +1020,74 @@ class _EditorPaneState extends State<EditorPane> {
         ),
       );
     }
+    final diagnostics = widget.state.lspDiagnostics(tab.path);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
         const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
         const SingleActivator(LogicalKeyboardKey.space, control: true):
-            _complete,
-        const SingleActivator(LogicalKeyboardKey.space, meta: true): _complete,
+            _lspComplete,
+        const SingleActivator(LogicalKeyboardKey.space, meta: true):
+            _lspComplete,
+        const SingleActivator(
+          LogicalKeyboardKey.space,
+          control: true,
+          shift: true,
+        ): _complete,
+        const SingleActivator(
+          LogicalKeyboardKey.space,
+          meta: true,
+          shift: true,
+        ): _complete,
+        const SingleActivator(LogicalKeyboardKey.f12): _goToDefinition,
+        const SingleActivator(LogicalKeyboardKey.f12, shift: true):
+            _findReferences,
+        const SingleActivator(
+          LogicalKeyboardKey.keyO,
+          control: true,
+          shift: true,
+        ): _showSymbols,
+        const SingleActivator(
+          LogicalKeyboardKey.keyO,
+          meta: true,
+          shift: true,
+        ): _showSymbols,
+        const SingleActivator(
+          LogicalKeyboardKey.keyF,
+          shift: true,
+          alt: true,
+        ): _formatDocument,
+        const SingleActivator(
+          LogicalKeyboardKey.keyM,
+          control: true,
+          shift: true,
+        ): _showDiagnostics,
       },
       child: Container(
         color: AgColors.canvas,
-        child: TextField(
-          controller: tab.controller,
-          focusNode: tab.focusNode,
-          maxLines: null,
-          expands: true,
-          style: const TextStyle(
-            fontFamily: 'monospace',
-            fontSize: 12,
-            height: 1.5,
-          ),
-          decoration: const InputDecoration(
-            border: InputBorder.none,
-            contentPadding: EdgeInsets.all(14),
-            hintText: 'Empty file',
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: tab.controller,
+                focusNode: tab.focusNode,
+                maxLines: null,
+                expands: true,
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  height: 1.5,
+                ),
+                decoration: const InputDecoration(
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.all(14),
+                  hintText: 'Empty file',
+                ),
+              ),
+            ),
+            _statusBar(tab, diagnostics),
+          ],
         ),
       ),
     );
@@ -612,4 +1131,542 @@ String _basename(String path) {
   final normalized = path.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
   final slash = normalized.lastIndexOf('/');
   return slash < 0 ? normalized : normalized.substring(slash + 1);
+}
+
+/// Compact diagnostics counter in the editor toolbar.
+class _DiagnosticsBadge extends StatelessWidget {
+  final List<LspDiagnostic> diagnostics;
+  final String server;
+  final VoidCallback onTap;
+
+  const _DiagnosticsBadge({
+    required this.diagnostics,
+    required this.server,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (server.isEmpty) return const SizedBox.shrink();
+    final errors = diagnostics.where((d) => d.isError).length;
+    final warnings =
+        diagnostics.where((d) => d.severity == LspSeverity.warning).length;
+    final color = errors > 0
+        ? AgColors.red
+        : warnings > 0
+            ? AgColors.amber
+            : AgColors.green;
+    final label = errors > 0
+        ? '$errors'
+        : warnings > 0
+            ? '$warnings'
+            : '0';
+    return Tooltip(
+      message: 'Problems (Ctrl/Cmd+Shift+M)',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Row(
+            children: [
+              Icon(
+                errors > 0 ? Icons.error_outline : Icons.check_circle_outline,
+                size: 13,
+                color: color,
+              ),
+              const SizedBox(width: 3),
+              Text(
+                label,
+                style: TextStyle(fontSize: 10.5, color: color),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Filterable list of language-server completions.
+class _CompletionDialog extends StatefulWidget {
+  final List<LspCompletion> items;
+  final String server;
+  final String path;
+
+  const _CompletionDialog({
+    required this.items,
+    required this.server,
+    required this.path,
+  });
+
+  @override
+  State<_CompletionDialog> createState() => _CompletionDialogState();
+}
+
+class _CompletionDialogState extends State<_CompletionDialog> {
+  final TextEditingController _filter = TextEditingController();
+  int _selected = 0;
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
+  List<LspCompletion> get _visible {
+    final query = _filter.text.trim().toLowerCase();
+    if (query.isEmpty) return widget.items;
+    return widget.items
+        .where(
+          (item) =>
+              item.label.toLowerCase().contains(query) ||
+              item.detail.toLowerCase().contains(query),
+        )
+        .toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = _visible;
+    return Dialog(
+      backgroundColor: AgColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: SizedBox(
+        width: 460,
+        height: 420,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+              child: TextField(
+                controller: _filter,
+                autofocus: true,
+                style: const TextStyle(fontSize: 12.5),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Filter completions from ${widget.server}',
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() => _selected = 0),
+                onSubmitted: (_) {
+                  if (visible.isEmpty) return;
+                  Navigator.of(context).pop(visible[_selected]);
+                },
+              ),
+            ),
+            Expanded(
+              child: visible.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'No matches.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AgColors.textFaint,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: visible.length,
+                      itemBuilder: (context, index) {
+                        final item = visible[index];
+                        final selected = index == _selected;
+                        return InkWell(
+                          onTap: () => Navigator.of(context).pop(item),
+                          onHover: (_) => setState(() => _selected = index),
+                          child: Container(
+                            color: selected
+                                ? AgColors.surfaceHi
+                                : Colors.transparent,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 7,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  _kindIcon(item.kind),
+                                  size: 13,
+                                  color: AgColors.accent,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    item.label,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontFamily: 'monospace',
+                                    ),
+                                  ),
+                                ),
+                                if (item.detail.isNotEmpty)
+                                  Text(
+                                    item.detail,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: AgColors.textFaint,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            Container(
+              height: 28,
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              color: AgColors.canvas,
+              child: Text(
+                '${visible.length} items · ${widget.path}',
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: AgColors.textFaint,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  IconData _kindIcon(int kind) => switch (kind) {
+        2 || 3 => Icons.functions,
+        4 => Icons.data_object,
+        5 => Icons.category_outlined,
+        6 => Icons.percent,
+        7 => Icons.widgets_outlined,
+        10 => Icons.tune,
+        14 => Icons.settings_outlined,
+        _ => Icons.label_outline,
+      };
+}
+
+/// Problems list; choosing a row returns the diagnostic so the editor can jump.
+class _DiagnosticsDialog extends StatelessWidget {
+  final List<LspDiagnostic> diagnostics;
+  final String path;
+  final String server;
+
+  const _DiagnosticsDialog({
+    required this.diagnostics,
+    required this.path,
+    required this.server,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: AgColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: SizedBox(
+        width: 560,
+        height: 420,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+              child: Row(
+                children: [
+                  const Text(
+                    'Problems',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      server.isEmpty ? path : '$path · $server',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AgColors.textFaint,
+                      ),
+                    ),
+                  ),
+                  IconSquareButton(
+                    icon: Icons.close,
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: AgColors.border),
+            Expanded(
+              child: diagnostics.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'No problems reported.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AgColors.textFaint,
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: diagnostics.length,
+                      separatorBuilder: (_, __) =>
+                          const Divider(height: 1, color: AgColors.border),
+                      itemBuilder: (context, index) {
+                        final diagnostic = diagnostics[index];
+                        final color = switch (diagnostic.severity) {
+                          LspSeverity.error => AgColors.red,
+                          LspSeverity.warning => AgColors.amber,
+                          _ => AgColors.accent,
+                        };
+                        return ListTile(
+                          dense: true,
+                          leading: Icon(
+                            diagnostic.isError
+                                ? Icons.error_outline
+                                : Icons.warning_amber_outlined,
+                            size: 15,
+                            color: color,
+                          ),
+                          title: Text(
+                            diagnostic.message,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          subtitle: Text(
+                            '${diagnostic.line}:${diagnostic.column}'
+                            '${diagnostic.code.isEmpty ? '' : ' · ${diagnostic.code}'}'
+                            '${diagnostic.source.isEmpty ? '' : ' · ${diagnostic.source}'}',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AgColors.textFaint,
+                            ),
+                          ),
+                          onTap: () =>
+                              Navigator.of(context).pop(diagnostic),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Reference list; the chosen location is returned so the editor can open it.
+class _LocationsDialog extends StatelessWidget {
+  final String title;
+  final List<LspLocation> locations;
+  final String workspace;
+
+  const _LocationsDialog({
+    required this.title,
+    required this.locations,
+    required this.workspace,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: AgColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: SizedBox(
+        width: 560,
+        height: 420,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+              child: Row(
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconSquareButton(
+                    icon: Icons.close,
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: AgColors.border),
+            Expanded(
+              child: ListView.separated(
+                itemCount: locations.length,
+                separatorBuilder: (_, __) =>
+                    const Divider(height: 1, color: AgColors.border),
+                itemBuilder: (context, index) {
+                  final location = locations[index];
+                  final relative =
+                      uriToPath(workspace, location.uri) ?? location.uri;
+                  return ListTile(
+                    dense: true,
+                    leading: const Icon(
+                      Icons.short_text,
+                      size: 15,
+                      color: AgColors.textFaint,
+                    ),
+                    title: Text(
+                      relative,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                    trailing: Text(
+                      '${location.range.start.line + 1}:'
+                      '${location.range.start.character + 1}',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AgColors.textFaint,
+                      ),
+                    ),
+                    onTap: () => Navigator.of(context).pop(location),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Document-symbol picker.
+class _SymbolsDialog extends StatefulWidget {
+  final List<LspSymbol> symbols;
+  final String path;
+
+  const _SymbolsDialog({required this.symbols, required this.path});
+
+  @override
+  State<_SymbolsDialog> createState() => _SymbolsDialogState();
+}
+
+class _SymbolsDialogState extends State<_SymbolsDialog> {
+  final TextEditingController _filter = TextEditingController();
+  int _selected = 0;
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
+  List<LspSymbol> get _visible {
+    final query = _filter.text.trim().toLowerCase();
+    if (query.isEmpty) return widget.symbols;
+    return widget.symbols
+        .where((symbol) => symbol.name.toLowerCase().contains(query))
+        .toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = _visible;
+    return Dialog(
+      backgroundColor: AgColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: SizedBox(
+        width: 520,
+        height: 440,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+              child: TextField(
+                controller: _filter,
+                autofocus: true,
+                style: const TextStyle(fontSize: 12.5),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Go to symbol in ${widget.path}',
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() => _selected = 0),
+                onSubmitted: (_) {
+                  if (visible.isEmpty) return;
+                  Navigator.of(context).pop(visible[_selected]);
+                },
+              ),
+            ),
+            Expanded(
+              child: visible.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'No symbols match.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AgColors.textFaint,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: visible.length,
+                      itemBuilder: (context, index) {
+                        final symbol = visible[index];
+                        final selected = index == _selected;
+                        return InkWell(
+                          onTap: () => Navigator.of(context).pop(symbol),
+                          onHover: (_) => setState(() => _selected = index),
+                          child: Container(
+                            color: selected
+                                ? AgColors.surfaceHi
+                                : Colors.transparent,
+                            padding: EdgeInsets.only(
+                              left: 14 + symbol.depth * 16.0,
+                              right: 14,
+                              top: 7,
+                              bottom: 7,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  symbol.depth == 0
+                                      ? Icons.functions
+                                      : Icons.subdirectory_arrow_right,
+                                  size: 13,
+                                  color: AgColors.accent,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    symbol.name,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontFamily: 'monospace',
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${symbol.line}',
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: AgColors.textFaint,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

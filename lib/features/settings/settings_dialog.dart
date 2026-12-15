@@ -474,6 +474,74 @@ class _SettingsDialogState extends State<SettingsDialog> {
                           ),
                         ),
                         _Card(
+                          title: 'Language servers',
+                          subtitle:
+                              'The editor starts a language server per file type: diagnostics, completion, hover, definition, references, symbols and formatting. Built-in servers are started lazily; a missing binary only disables that language. Add your own in .antigravity/lsp.json.',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Expanded(
+                                    child: Text(
+                                      'Format on save',
+                                      style: TextStyle(fontSize: 12.5),
+                                    ),
+                                  ),
+                                  Switch(
+                                    value: state.settings.formatOnSave,
+                                    activeTrackColor: AgColors.accent,
+                                    onChanged: state.setFormatOnSave,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final config in state.lsp.configs
+                                      .where((config) => config.isValid))
+                                    _ServerChip(
+                                      name: config.name,
+                                      running: state.lsp.runningServers
+                                          .contains(config.name),
+                                      failure:
+                                          state.lsp.failureFor(config.name),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: state.restartLsp,
+                                    icon: const Icon(Icons.refresh, size: 14),
+                                    label: const Text(
+                                      'Restart servers',
+                                      style: TextStyle(fontSize: 11.5),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      state.lsp.errorCount + state.lsp.warningCount == 0
+                                          ? 'No problems reported by open files.'
+                                          : '${state.lsp.errorCount} errors, '
+                                              '${state.lsp.warningCount} warnings '
+                                              'across open files.',
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        color: AgColors.textFaint,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        _Card(
                           title: 'MCP servers',
                           subtitle:
                               'Connect Model Context Protocol servers over stdio or streamable HTTP. Their tools become mcp__server__tool and follow the same approval gate.',
@@ -1274,6 +1342,60 @@ class _ShortcutRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One configured language server with its live state.
+class _ServerChip extends StatelessWidget {
+  final String name;
+  final bool running;
+  final String? failure;
+
+  const _ServerChip({
+    required this.name,
+    required this.running,
+    required this.failure,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = running
+        ? AgColors.green
+        : failure == null
+            ? AgColors.textFaint
+            : AgColors.amber;
+    final label = running
+        ? 'running'
+        : failure == null
+            ? 'idle'
+            : 'unavailable';
+    return Tooltip(
+      message: failure ?? 'Starts the first time a matching file is opened.',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: AgColors.canvas,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: AgColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.circle, size: 6, color: color),
+            const SizedBox(width: 5),
+            Text(
+              name,
+              style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(fontSize: 9.5, color: color),
+            ),
+          ],
+        ),
       ),
     );
   }

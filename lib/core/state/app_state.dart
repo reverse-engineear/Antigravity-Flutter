@@ -11,6 +11,7 @@ import '../services/context.dart';
 import '../services/llm.dart';
 import '../services/git.dart';
 import '../services/hooks.dart';
+import '../services/lsp.dart';
 import '../services/mcp.dart';
 import '../services/mcp_oauth.dart';
 import '../services/policy.dart';
@@ -94,6 +95,9 @@ class AppState extends ChangeNotifier {
 
   /// Live MCP connections and their discovered tools.
   final McpManager mcp = McpManager();
+
+  /// Language servers for the open workspace. Started lazily per file type.
+  LspManager lsp = LspManager();
 
   /// OAuth tokens and discovery for remote MCP servers.
   final McpOAuth mcpOauth = McpOAuth();
@@ -276,6 +280,7 @@ class AppState extends ChangeNotifier {
     }
     mcp.onChanged = _notifyThrottled;
     mcp.workspace = settings.workspacePath;
+    await _configureLsp();
     final storage = settingsStore.storage;
     final savedTokens = await storage.readJson('mcp_oauth.json');
     mcpOauth.store.load(savedTokens);
@@ -493,13 +498,73 @@ class AppState extends ChangeNotifier {
   }
 
   void updateWorkspace(String path) {
+    final previous = settings.workspacePath;
     settings.workspacePath = path;
     if (current != null) current!.workspace = path;
     _persist();
     unawaited(reloadRules());
     unawaited(refreshGit());
     notifyListeners();
+    if (previous != path) unawaited(_configureLsp());
   }
+
+  /// Rebuilds the LSP manager for the current workspace. Each server definition
+  /// comes from `.antigravity/lsp.json` when present, otherwise the built-in
+  /// list; nothing is started until a matching file is opened.
+  Future<void> _configureLsp() async {
+    final previous = lsp;
+    final configs = await LspManager.loadConfigs(settings.workspacePath);
+    unawaited(previous.dispose());
+    lsp = LspManager(servers: configs)
+      ..workspace = settings.workspacePath
+      ..onDiagnostics = (_) => notifyListeners();
+    notifyListeners();
+  }
+
+  List<LspDiagnostic> lspDiagnostics(String path) => lsp.diagnosticsFor(path);
+
+  Future<void> lspOpen(String path, String text) => lsp.open(path, text);
+
+  Future<void> lspChange(String path, String text) => lsp.change(path, text);
+
+  Future<void> lspSave(String path, String text) => lsp.save(path, text);
+
+  Future<void> lspClose(String path) => lsp.close(path);
+
+  Future<LspCompletionResult> lspCompletions(
+    String path,
+    int offset,
+    String text,
+  ) =>
+      lsp.completions(path, offset, text);
+
+  Future<String> lspHover(String path, int offset, String text) =>
+      lsp.hover(path, offset, text);
+
+  Future<List<LspLocation>> lspReferences(
+    String path,
+    int offset,
+    String text,
+  ) =>
+      lsp.references(path, offset, text);
+
+  Future<List<LspSymbol>> lspSymbols(String path, String text) =>
+      lsp.symbolsFor(path, text);
+
+  /// Restarts every language server, e.g. after editing `.antigravity/lsp.json`.
+  Future<void> restartLsp() => _configureLsp();
+
+  Future<List<LspLocation>> lspDefinition(
+    String path,
+    int offset,
+    String text,
+  ) =>
+      lsp.definition(path, offset, text);
+
+  /// Formats through the language server, returning `null` when no server is
+  /// available or it has no formatter.
+  Future<String?> lspFormat(String path, String text) =>
+      lsp.format(path, text);
 
   Future<void> refreshGit() async {
     if (gitLoading) return;
@@ -1148,6 +1213,12 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     await session?.close();
   }
 
+  void setFormatOnSave(bool value) {
+    settings.formatOnSave = value;
+    _persist();
+    notifyListeners();
+  }
+
   void setBrowserEnabled(bool value) {
     settings.browserEnabled = value;
     if (!value) unawaited(closeBrowser());
@@ -1575,8 +1646,48 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     } else {
       result = await runner.run(name, args);
     }
-    await _noteArtifact(name, args, result);
-    return result;
+    var finalResult = result;
+    if (!result.failed &&
+        (name == 'write_file' || name == 'edit_file' || name == 'sed')) {
+      final report = await _diagnosticsForEditedFile(args);
+      if (report.isNotEmpty) {
+        finalResult = ToolResult(
+          '${result.output}\n\n$report',
+          exitCode: result.exitCode,
+          diff: result.diff,
+        );
+      }
+    }
+    await _noteArtifact(name, args, finalResult);
+    return finalResult;
+  }
+
+  /// Runs the language server over a file the agent just wrote and returns a
+  /// short problem list, so the model sees compiler errors without a second
+  /// call. Empty when no server handles the file or it is clean.
+  Future<String> _diagnosticsForEditedFile(Map<String, dynamic> args) async {
+    final raw = (args['path'] ?? args['file'] ?? '').toString().trim();
+    if (raw.isEmpty) return '';
+    final workspace = settings.workspacePath.trim().isEmpty
+        ? Directory.current.path
+        : settings.workspacePath;
+    final root = workspace.replaceAll('\\', '/');
+    final clean = raw.replaceAll('\\', '/');
+    final absolute = clean.startsWith('/') ||
+            RegExp(r'^[a-zA-Z]:').hasMatch(clean)
+        ? clean
+        : (root.endsWith('/') ? '$root$clean' : '$root/$clean');
+    final relative = workspaceRelativePath(root, absolute) ?? raw;
+    if (lsp.configFor(relative) == null) return '';
+    try {
+      final file = File(absolute);
+      if (!await file.exists()) return '';
+      final text = await file.readAsString();
+      final diagnostics = await lsp.diagnose(relative, text);
+      return formatDiagnosticsReport(relative, diagnostics);
+    } catch (_) {
+      return '';
+    }
   }
 
   Future<ToolResult> _spawnSubagents(
@@ -2095,6 +2206,7 @@ Guidelines:
     _hubPersistDebounce.dispose();
     _scheduleTimer?.cancel();
     unawaited(mcp.dispose());
+    unawaited(lsp.dispose());
     unawaited(closeBrowser());
     unawaited(closeTerminal());
     super.dispose();

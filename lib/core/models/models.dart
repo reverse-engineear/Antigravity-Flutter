@@ -186,7 +186,7 @@ const Set<String> kKnownModelIds = {
 // ---------------------------------------------------------------------------
 
 /// Semantic version shown in Settings and compared by the update checker.
-const String kAppVersion = '0.5.0';
+const String kAppVersion = '0.6.0';
 
 class ToolSpec {
   final String name;
@@ -1557,6 +1557,7 @@ class AppSettings {
   String browserExecutable;
   String globalRules;
   bool completionEnabled;
+  bool formatOnSave;
   String updateManifestUrl;
 
   AppSettings({
@@ -1575,6 +1576,7 @@ class AppSettings {
     this.browserExecutable = '',
     this.globalRules = '',
     this.completionEnabled = true,
+    this.formatOnSave = true,
     this.updateManifestUrl = '',
   })  : customModels = customModels ?? [],
         mcpServers = mcpServers ?? [];
@@ -1595,6 +1597,7 @@ class AppSettings {
         'browserExecutable': browserExecutable,
         'globalRules': globalRules,
         'completionEnabled': completionEnabled,
+        'formatOnSave': formatOnSave,
         'updateManifestUrl': updateManifestUrl,
       };
 
@@ -1624,6 +1627,7 @@ class AppSettings {
         browserExecutable: json['browserExecutable'] as String? ?? '',
         globalRules: json['globalRules'] as String? ?? '',
         completionEnabled: json['completionEnabled'] as bool? ?? true,
+        formatOnSave: json['formatOnSave'] as bool? ?? true,
         updateManifestUrl: json['updateManifestUrl'] as String? ?? '',
       );
 
