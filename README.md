@@ -64,9 +64,11 @@ desktop, and snapshot the workspace before changing it.
 
 ```bash
 flutter pub get
-flutter create --platforms=linux,macos,windows .   # once, creates the runners
 flutter run -d linux      # or -d macos / -d windows
 ```
+
+The `linux/`, `macos/` and `windows/` runners are part of the repository, so no
+extra `flutter create` step is needed.
 
 Running the binary with a path opens it directly:
 
@@ -75,9 +77,6 @@ antigravity ~/code/app                 # folder as workspace
 antigravity --goto lib/main.dart:42    # jump to a line
 antigravity -h                         # usage
 ```
-
-`flutter create .` only fills in the platform shells (`linux/`, `macos/`,
-`windows/`); it leaves `lib/`, `test/` and `pubspec.yaml` untouched.
 
 Open **Settings**, paste a Gemini API key and/or an OpenAI-compatible base URL +
 key, and point the workspace at a project directory.
