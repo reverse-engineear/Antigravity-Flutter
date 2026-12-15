@@ -63,6 +63,14 @@ flutter create --platforms=linux,macos,windows .   # once, creates the runners
 flutter run -d linux      # or -d macos / -d windows
 ```
 
+Running the binary with a path opens it directly:
+
+```bash
+antigravity ~/code/app                 # folder as workspace
+antigravity --goto lib/main.dart:42    # jump to a line
+antigravity -h                         # usage
+```
+
 `flutter create .` only fills in the platform shells (`linux/`, `macos/`,
 `windows/`); it leaves `lib/`, `test/` and `pubspec.yaml` untouched.
 
@@ -348,7 +356,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **136 tests pass**, and `dart analyze lib` reports
+Result at the time of writing: **147 tests pass**, and `dart analyze lib` reports
 0 errors and 0 warnings.
 
 The widget layer was type-checked against the Flutter framework sources with the
@@ -371,9 +379,12 @@ constructor arguments, wrong setters and missing imports exactly as
   only support the `plain` challenge or a pre-registered client still need an
   `Authorization` header.
 - Remote workspaces are real: every file tool, the editor tree, workspace search
-  and replace, and `run_command` execute over `ssh`, `wsl` or `docker exec`.
-  Git and the browser remain local, and checkpoints do not capture remote file
-  pre-images; the conversation rewind still works.
+  and replace, `run_command`, checkpoints and the terminal execute over `ssh`,
+  `wsl` or `docker exec`. Git and the browser remain local, and language servers
+  are started only for a local checkout.
+- The app accepts `--workspace DIR` and `--goto FILE:LINE[:COL]`, on top of the
+  positional folder or file, so a desktop launcher can open a project and put
+  the caret on a line.
 - Checkpoints are not git-backed; the snapshot is bounded and best-effort.
 - Compaction asks the current model for a dense summary of the oldest turns,
   keeps the task message and the last six turns verbatim, and falls back to

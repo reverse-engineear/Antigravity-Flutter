@@ -36,6 +36,26 @@ class ChangeJournal {
 
   ChangeJournal({this.maxFileBytes = 512 * 1024});
 
+  /// Records a pre-image that was read through a workspace backend rather than
+  /// the local filesystem. [path] is workspace-relative for remote targets.
+  void record({
+    required String path,
+    required bool existed,
+    String? content,
+    bool complete = true,
+  }) {
+    final normalized = path.replaceAll('\\', '/');
+    records.putIfAbsent(
+      normalized,
+      () => ChangeRecord(
+        path: normalized,
+        existed: existed,
+        content: content,
+        complete: complete,
+      ),
+    );
+  }
+
   Future<void> capture(String path) async {
     final file = File(path);
     final normalized = file.absolute.path;
@@ -224,7 +244,18 @@ class ToolRunner {
   /// restores through the local filesystem.
   Future<void> _capture(String relative) async {
     final journal = this.journal;
-    if (journal == null || fs.isRemote) return;
+    if (journal == null) return;
+    if (fs.isRemote) {
+      final read = await fs.read(relative);
+      final existed = read.text != null || await fs.exists(relative);
+      journal.record(
+        path: relative,
+        existed: existed,
+        content: read.text,
+        complete: read.error == null,
+      );
+      return;
+    }
     final absolute = resolveInsideWorkspace(workspace, relative);
     if (absolute != null) await journal.capture(absolute);
   }

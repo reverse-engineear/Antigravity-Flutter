@@ -873,3 +873,83 @@ WorkspaceFs createWorkspaceFs(
   }
   return RemoteWorkspaceFs(target, prefix: prefixOverride);
 }
+
+/// Interactive shell for a remote workspace, with the workspace as the initial
+/// directory. Local targets return an empty list (the panel starts the login
+/// shell itself).
+List<String> remoteShellCommand(WorkspaceTarget target) {
+  if (!target.isRemote) return const [];
+  final directory = target.root.trim().isEmpty ? '' : target.root.trim();
+  final startup = directory.isEmpty
+      ? 'exec sh -l'
+      : 'cd ${shQuote(directory)} && exec sh -l';
+  switch (target.kind) {
+    case WorkspaceKind.ssh:
+      return [
+        'ssh',
+        '-tt',
+        '-o',
+        'BatchMode=yes',
+        '-o',
+        'ConnectTimeout=10',
+        target.host.trim(),
+        'sh',
+        '-lc',
+        startup,
+      ];
+    case WorkspaceKind.wsl:
+      return [
+        'wsl',
+        if (target.distro.trim().isNotEmpty) ...['-d', target.distro.trim()],
+        '--',
+        'sh',
+        '-lc',
+        startup,
+      ];
+    case WorkspaceKind.container:
+      return [
+        'docker',
+        'exec',
+        '-i',
+        target.container.trim(),
+        'sh',
+        '-lc',
+        startup,
+      ];
+    case WorkspaceKind.local:
+      return const [];
+  }
+}
+
+/// Distro names reported by the local `wsl.exe`, for the settings picker.
+Future<List<String>> detectWslDistros() async {
+  try {
+    final result = await Process.run('wsl', ['-l', '-q']);
+    if (result.exitCode != 0) return const [];
+    return '${result.stdout}'
+        .split('\n')
+        .map((line) => line.replaceAll('\u0000', '').trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Running containers as `name — image`, for the settings picker.
+Future<List<String>> detectContainers() async {
+  try {
+    final result = await Process.run(
+      'docker',
+      ['ps', '--format', '{{.Names}}\t{{.Image}}'],
+    );
+    if (result.exitCode != 0) return const [];
+    return '${result.stdout}'
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+  } catch (_) {
+    return const [];
+  }
+}

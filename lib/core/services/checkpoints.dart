@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../models/models.dart';
 import './tools.dart';
+import './workspace_fs.dart';
 
 /// Result of rolling a conversation back to a checkpoint.
 class CheckpointRestoreResult {
@@ -203,11 +204,66 @@ class CheckpointService {
     return files;
   }
 
-  static Future<CheckpointRestoreResult> restore(Checkpoint checkpoint) async {
+  /// Snapshot for a remote checkout: bounded by count and bytes, read through
+  /// the workspace backend.
+  static Future<List<CheckpointFile>> snapshotWorkspaceFs(WorkspaceFs fs) async {
+    final files = <CheckpointFile>[];
+    var bytes = 0;
+    final paths = await fs.files(limit: maxWorkspaceFiles);
+    for (final path in paths) {
+      if (files.length >= maxWorkspaceFiles || bytes >= maxWorkspaceBytes) break;
+      final segments = path.split('/');
+      if (segments.any(_skippedDirectories.contains)) continue;
+      final lower = path.toLowerCase();
+      final extension =
+          lower.contains('.') ? lower.substring(lower.lastIndexOf('.')) : '';
+      if (_skippedExtensions.contains(extension)) continue;
+      final read = await fs.read(path, maxBytes: maxFileBytes);
+      final content = read.text;
+      if (content == null) continue;
+      if (bytes + content.length > maxWorkspaceBytes) continue;
+      files.add(
+        CheckpointFile(path: path, existed: true, content: content),
+      );
+      bytes += content.length;
+    }
+    return files;
+  }
+
+  static Future<CheckpointRestoreResult> restore(
+    Checkpoint checkpoint, {
+    WorkspaceFs? remoteFs,
+  }) async {
     var restored = 0;
     var deleted = 0;
     final skipped = <String>[];
     for (final entry in checkpoint.files.reversed) {
+      if (remoteFs != null) {
+        try {
+          if (!entry.existed) {
+            if (await remoteFs.exists(entry.path)) {
+              await remoteFs.delete(entry.path);
+              deleted++;
+            }
+            continue;
+          }
+          if (!entry.complete) {
+            skipped.add(entry.path);
+            continue;
+          }
+          final current = (await remoteFs.read(entry.path)).text;
+          if (current == entry.content) continue;
+          final error = await remoteFs.write(entry.path, entry.content);
+          if (error != null) {
+            skipped.add(entry.path);
+          } else {
+            restored++;
+          }
+        } catch (_) {
+          skipped.add(entry.path);
+        }
+        continue;
+      }
       final file = File(entry.path);
       try {
         if (!entry.existed) {
@@ -241,9 +297,10 @@ class CheckpointService {
   /// message list at the checkpoint boundary, and drops newer checkpoints.
   static Future<CheckpointRestoreResult> rewind(
     Conversation conversation,
-    Checkpoint checkpoint,
-  ) async {
-    final result = await restore(checkpoint);
+    Checkpoint checkpoint, {
+    WorkspaceFs? remoteFs,
+  }) async {
+    final result = await restore(checkpoint, remoteFs: remoteFs);
     final index =
         checkpoint.messageIndex.clamp(0, conversation.messages.length);
     if (index < conversation.messages.length) {

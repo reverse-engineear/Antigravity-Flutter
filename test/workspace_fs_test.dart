@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:antigravity_flutter/core/models/models.dart';
+import 'package:antigravity_flutter/core/services/checkpoints.dart';
 import 'package:antigravity_flutter/core/services/search.dart';
 import 'package:antigravity_flutter/core/services/tools.dart';
 import 'package:antigravity_flutter/core/services/workspace_fs.dart';
@@ -45,6 +47,39 @@ void main() {
         'Choose a running container.',
       );
       expect(const WorkspaceTarget().problem, isNull);
+    });
+
+    test('remote shells start in the workspace', () {
+      expect(remoteShellCommand(const WorkspaceTarget()), isEmpty);
+      final ssh = remoteShellCommand(
+        const WorkspaceTarget(
+          kind: WorkspaceKind.ssh,
+          root: "/srv/it's",
+          host: 'box',
+        ),
+      );
+      expect(ssh.take(2), ['ssh', '-tt']);
+      expect(ssh, contains('box'));
+      expect(ssh.last, startsWith('cd '));
+      expect(ssh.last, contains('exec sh -l'));
+
+      final wsl = remoteShellCommand(
+        const WorkspaceTarget(
+          kind: WorkspaceKind.wsl,
+          distro: 'Ubuntu',
+          root: '/work',
+        ),
+      );
+      expect(wsl.take(4), ['wsl', '-d', 'Ubuntu', '--']);
+
+      final container = remoteShellCommand(
+        const WorkspaceTarget(
+          kind: WorkspaceKind.container,
+          container: 'dev',
+          root: '/work',
+        ),
+      );
+      expect(container.take(4), ['docker', 'exec', '-i', 'dev']);
     });
   });
 
@@ -340,6 +375,77 @@ void main() {
       expect(insensitive.hits, hasLength(1));
       final exact = await searchWorkspaceFs(fs, 'THREAD', caseSensitive: true);
       expect(exact.hits, isEmpty);
+    });
+  });
+
+  group('remote checkpoints', () {
+    late Directory dir;
+    late WorkspaceFs fs;
+    late ToolRunner runner;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('wsfs-checkpoint');
+      fs = RemoteWorkspaceFs(
+        WorkspaceTarget(kind: WorkspaceKind.ssh, root: dir.path, host: 'test'),
+        prefix: ['/bin/sh', '-c'],
+      );
+      runner = ToolRunner(dir.path, fs: fs);
+    });
+
+    tearDown(() => dir.delete(recursive: true));
+
+    Checkpoint checkpointFrom(ChangeJournal journal) => Checkpoint(
+          id: 'cp',
+          label: 'test',
+          messageIndex: 0,
+          createdAt: DateTime.now(),
+          files: [
+            for (final record in journal.records.values)
+              CheckpointFile(
+                path: record.path,
+                existed: record.existed,
+                content: record.content ?? '',
+                complete: record.complete,
+              ),
+          ],
+        );
+
+    test('captures pre-images and restores them through the backend', () async {
+      final journal = ChangeJournal();
+      runner.journal = journal;
+      await runner.run('write_file', {'path': 'a.txt', 'content': 'one'});
+      expect(journal.records['a.txt']!.existed, isFalse);
+
+      final created = checkpointFrom(journal);
+      expect(await fs.exists('a.txt'), isTrue);
+      final deleted = await CheckpointService.restore(created, remoteFs: fs);
+      expect(deleted.deleted, 1);
+      expect(await fs.exists('a.txt'), isFalse);
+
+      await fs.write('b.txt', 'old');
+      final journal2 = ChangeJournal();
+      runner.journal = journal2;
+      await runner.run('edit_file', {
+        'path': 'b.txt',
+        'old_text': 'old',
+        'new_text': 'new',
+      });
+      expect(journal2.records['b.txt']!.existed, isTrue);
+      expect(journal2.records['b.txt']!.content, 'old');
+      final edited = checkpointFrom(journal2);
+      expect((await fs.read('b.txt')).text, 'new');
+      final restored = await CheckpointService.restore(edited, remoteFs: fs);
+      expect(restored.restored, 1);
+      expect((await fs.read('b.txt')).text, 'old');
+    });
+
+    test('snapshots a remote workspace with the same limits', () async {
+      await fs.write('lib/a.dart', 'class A {}\n');
+      await fs.write('lib/image.png', 'not really a png');
+      final snapshot = await CheckpointService.snapshotWorkspaceFs(fs);
+      expect(snapshot.map((file) => file.path), contains('lib/a.dart'));
+      expect(snapshot.map((file) => file.path),
+          isNot(contains('lib/image.png')));
     });
   });
 

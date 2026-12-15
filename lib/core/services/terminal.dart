@@ -82,6 +82,26 @@ class TerminalSession {
     return TerminalSession._(process, pty: false);
   }
 
+  /// Starts a shell that already knows how to reach a remote workspace (ssh
+  /// with a TTY, `wsl`, or `docker exec`). Output is piped, so full-screen
+  /// programs that demand a real terminal may behave differently.
+  static Future<TerminalSession> startRemote(
+    List<String> command, {
+    String? cwd,
+  }) async {
+    final process = await Process.start(
+      command.first,
+      command.sublist(1),
+      workingDirectory: cwd,
+      environment: {
+        ...Platform.environment,
+        'TERM': 'xterm-256color',
+        'CLICOLOR': '1',
+      },
+    );
+    return TerminalSession._(process, pty: false);
+  }
+
   Stream<String> get lines => _lines.stream;
 
   bool get running => !_closed;

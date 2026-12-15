@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/services/flags.dart';
+import '../../core/services/ssh.dart';
 import '../../core/services/updates.dart';
 import '../../core/services/workspace_fs.dart';
 import '../../core/theme.dart';
@@ -34,6 +35,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
   late final TextEditingController _remoteDistro;
   late final TextEditingController _remoteContainer;
   late WorkspaceKind _kind;
+  List<String> _detected = const [];
+  bool _detecting = false;
   late final TextEditingController _gemini;
   late final TextEditingController _openai;
   late final TextEditingController _baseUrl;
@@ -62,6 +65,35 @@ class _SettingsDialogState extends State<SettingsDialog> {
     _updateUrl = TextEditingController(
       text: widget.state.updateManifestUrl,
     );
+    if (_kind != WorkspaceKind.local) _detect();
+  }
+
+  /// Lists SSH hosts, WSL distributions or containers so the target can be
+  /// picked instead of typed.
+  Future<void> _detect() async {
+    if (!mounted) return;
+    setState(() {
+      _detecting = true;
+      _detected = const [];
+    });
+    List<String> found = const [];
+    switch (_kind) {
+      case WorkspaceKind.ssh:
+        final manager = SshManager();
+        await manager.load();
+        found = manager.hosts.map((host) => host.alias).toList();
+      case WorkspaceKind.wsl:
+        found = await detectWslDistros();
+      case WorkspaceKind.container:
+        found = await detectContainers();
+      case WorkspaceKind.local:
+        found = const [];
+    }
+    if (!mounted) return;
+    setState(() {
+      _detecting = false;
+      _detected = found;
+    });
   }
 
   @override
@@ -255,6 +287,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                                 onChanged: (kind) {
                                   if (kind == null) return;
                                   setState(() => _kind = kind);
+                                  _detect();
                                 },
                               ),
                               if (_kind == WorkspaceKind.ssh) ...[
@@ -287,6 +320,44 @@ class _SettingsDialogState extends State<SettingsDialog> {
                                   ),
                                 ),
                               ],
+                              if (_detecting)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 8),
+                                  child: LinearProgressIndicator(minHeight: 2),
+                                )
+                              else if (_detected.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final name in _detected)
+                                        ActionChip(
+                                          label: Text(
+                                            name,
+                                            style:
+                                                const TextStyle(fontSize: 11),
+                                          ),
+                                          visualDensity:
+                                              VisualDensity.compact,
+                                          onPressed: () => setState(() {
+                                            switch (_kind) {
+                                              case WorkspaceKind.ssh:
+                                                _remoteHost.text = name;
+                                              case WorkspaceKind.wsl:
+                                                _remoteDistro.text = name;
+                                              case WorkspaceKind.container:
+                                                _remoteContainer.text =
+                                                    name.split('\t').first;
+                                              case WorkspaceKind.local:
+                                                break;
+                                            }
+                                          }),
+                                        ),
+                                    ],
+                                  ),
+                                ),
                               const SizedBox(height: 10),
                               OutlinedButton.icon(
                                 onPressed: () async {

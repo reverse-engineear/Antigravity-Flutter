@@ -11,6 +11,7 @@ import '../services/context.dart';
 import '../services/llm.dart';
 import '../services/git.dart';
 import '../services/hooks.dart';
+import '../services/launch.dart';
 import '../services/lsp.dart';
 import '../services/workspace_fs.dart';
 import '../services/mcp.dart';
@@ -156,8 +157,14 @@ class AppState extends ChangeNotifier {
   Timer? _scheduleTimer;
   bool _finishRequested = false;
 
-  AppState(this.settingsStore, this.conversationStore, {AutomationHub? hub})
-      : hub = hub ?? AutomationHub() {
+  final LaunchRequest launchRequest;
+
+  AppState(
+    this.settingsStore,
+    this.conversationStore, {
+    AutomationHub? hub,
+    this.launchRequest = const LaunchRequest(),
+  }) : hub = hub ?? AutomationHub() {
     this.hub.onPermissionRequest = _requestPermission;
   }
 
@@ -318,7 +325,41 @@ class AppState extends ChangeNotifier {
       const Duration(seconds: 30),
       (_) => fireDueSchedules(),
     );
+    applyLaunchRequest(launchRequest);
     notifyListeners();
+  }
+
+  /// Applies `--workspace` / `--goto` from the process arguments. A bare file
+  /// makes its folder the workspace, and an absolute path inside the workspace
+  /// becomes workspace-relative before the editor opens it.
+  void applyLaunchRequest(LaunchRequest request) {
+    if (request.isEmpty) return;
+    final folder = request.workspace?.trim();
+    if (folder != null && folder.isNotEmpty) updateWorkspace(folder);
+    final raw = request.file?.trim();
+    if (raw == null || raw.isEmpty) return;
+    final normalized = raw.replaceAll('\\', '/');
+    var workspace = settings.workspacePath.trim().replaceAll('\\', '/');
+    if (workspace.isEmpty) {
+      final slash = normalized.lastIndexOf('/');
+      if (slash > 0) {
+        workspace = normalized.substring(0, slash);
+        updateWorkspace(workspace);
+      }
+    }
+    var relative = normalized;
+    if (workspace.isNotEmpty) {
+      final base = workspace.endsWith('/')
+          ? workspace.substring(0, workspace.length - 1)
+          : workspace;
+      if (normalized == base) {
+        relative = '';
+      } else if (normalized.startsWith('$base/')) {
+        relative = normalized.substring(base.length + 1);
+      }
+    }
+    if (relative.isEmpty) return;
+    openInEditor(relative, line: request.line);
   }
 
   /// Runs prompts whose scheduled time has arrived. A free agent runs the prompt
@@ -847,11 +888,14 @@ class AppState extends ChangeNotifier {
     final tab = terminalTab;
     if (tab == null || tab.running) return;
     try {
-      final session = await TerminalSession.start(cwd: settings.workspacePath);
+      final target = workspaceTarget;
+      final session = target.isRemote
+          ? await TerminalSession.startRemote(remoteShellCommand(target))
+          : await TerminalSession.start(cwd: settings.workspacePath);
       tab.session = session;
       tab.log.add(
         '\$ ${tab.title} · '
-        '${settings.workspacePath.isEmpty ? Directory.current.path : settings.workspacePath}',
+        '${settings.workspacePath.isEmpty ? Directory.current.path : fs.label}',
       );
       tab.subscription = session.lines.listen((line) {
         tab.log.add(line);
@@ -868,9 +912,15 @@ class AppState extends ChangeNotifier {
   }
 
   String _shellTitle() {
-    final shell = Platform.isWindows
-        ? 'cmd'
-        : (Platform.environment['SHELL'] ?? 'sh').split('/').last;
+    final target = workspaceTarget;
+    final shell = switch (target.kind) {
+      WorkspaceKind.ssh => 'ssh',
+      WorkspaceKind.wsl => 'wsl',
+      WorkspaceKind.container => 'docker',
+      WorkspaceKind.local => Platform.isWindows
+          ? 'cmd'
+          : (Platform.environment['SHELL'] ?? 'sh').split('/').last,
+    };
     return terminalTabs.isEmpty ? shell : '$shell ${terminalTabs.length + 1}';
   }
 
@@ -1112,7 +1162,11 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final conversation = current;
     if (conversation == null) return;
     if (!conversation.checkpoints.contains(checkpoint)) return;
-    final result = await CheckpointService.rewind(conversation, checkpoint);
+    final result = await CheckpointService.rewind(
+      conversation,
+      checkpoint,
+      remoteFs: fs.isRemote ? fs : null,
+    );
     runStatus = 'Restored · ${result.summary}';
     compactedCount = 0;
     _persist();
@@ -2037,9 +2091,11 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         List<CheckpointFile>? snapshot;
         if (settings.checkpointsEnabled && mutating.isNotEmpty) {
           if (mutating.any(_mayWriteAnywhere)) {
-            snapshot = await CheckpointService.snapshotWorkspace(
-              settings.workspacePath,
-            );
+            snapshot = fs.isRemote
+                ? await CheckpointService.snapshotWorkspaceFs(fs)
+                : await CheckpointService.snapshotWorkspace(
+                    settings.workspacePath,
+                  );
             if (run.cancelled) break;
           }
           runner.journal = journal;

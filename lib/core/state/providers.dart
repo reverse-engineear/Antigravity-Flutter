@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/models.dart';
+import '../services/launch.dart';
 import '../services/storage.dart';
 import '../services/subagent.dart';
 import 'app_state.dart';
@@ -22,10 +23,16 @@ final conversationStoreProvider = Provider<ConversationStore>(
 /// The single agent engine. It is a [ChangeNotifier] because streaming tokens,
 /// tool runs and checkpoints mutate it continuously; Riverpod exposes it as a
 /// watched provider and disposes it with the app scope.
+/// Set by `main` from the process arguments; overridden in tests.
+final launchRequestProvider = Provider<LaunchRequest>(
+  (ref) => const LaunchRequest(),
+);
+
 final appStateProvider = ChangeNotifierProvider<AppState>((ref) {
   final state = AppState(
     ref.watch(settingsStoreProvider),
     ref.watch(conversationStoreProvider),
+    launchRequest: ref.watch(launchRequestProvider),
   );
   ref.onDispose(state.dispose);
   unawaited(state.init());

@@ -1,14 +1,27 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/shell.dart';
+import 'core/services/launch.dart';
 import 'core/state/app_state.dart';
 import 'core/state/providers.dart';
 import 'core/theme.dart';
 
-void main() {
+void main(List<String> args) {
+  final request = parseLaunchArgs(args);
+  if (args.contains('--help') || args.contains('-h')) {
+    stdout.writeln(LaunchRequest.usage);
+    return;
+  }
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ProviderScope(child: AntigravityApp()));
+  runApp(
+    ProviderScope(
+      overrides: [launchRequestProvider.overrideWithValue(request)],
+      child: const AntigravityApp(),
+    ),
+  );
 }
 
 /// The app reads the engine from [appStateProvider]; the provider owns its
