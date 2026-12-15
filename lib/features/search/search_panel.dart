@@ -52,13 +52,20 @@ class _SearchPanelState extends State<SearchPanel> {
       _searching = true;
       _error = null;
     });
-    final result = await searchWorkspace(
-      _workspace,
-      query,
-      caseSensitive: _caseSensitive,
-      regex: _regex,
-      include: _include.text,
-    );
+    final result = widget.state.fs.isRemote
+        ? await searchWorkspaceFs(
+            widget.state.fs,
+            query,
+            caseSensitive: _caseSensitive,
+            regex: _regex,
+          )
+        : await searchWorkspace(
+            _workspace,
+            query,
+            caseSensitive: _caseSensitive,
+            regex: _regex,
+            include: _include.text,
+          );
     if (!mounted) return;
     setState(() {
       _searching = false;
@@ -98,15 +105,24 @@ class _SearchPanelState extends State<SearchPanel> {
       ),
     );
     if (confirmed != true) return;
-    final summary = await replaceInWorkspace(
-      _workspace,
-      _query.text.trim(),
-      _replace.text,
-      caseSensitive: _caseSensitive,
-      regex: _regex,
-      include: _include.text,
-      only: result.hits.map((hit) => hit.path).toSet().toList(),
-    );
+    final summary = widget.state.fs.isRemote
+        ? await replaceInWorkspaceFs(
+            widget.state.fs,
+            _query.text.trim(),
+            _replace.text,
+            caseSensitive: _caseSensitive,
+            regex: _regex,
+            only: result.hits.map((hit) => hit.path).toSet().toList(),
+          )
+        : await replaceInWorkspace(
+            _workspace,
+            _query.text.trim(),
+            _replace.text,
+            caseSensitive: _caseSensitive,
+            regex: _regex,
+            include: _include.text,
+            only: result.hits.map((hit) => hit.path).toSet().toList(),
+          );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

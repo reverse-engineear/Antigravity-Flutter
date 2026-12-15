@@ -4,6 +4,7 @@ import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/services/flags.dart';
 import '../../core/services/updates.dart';
+import '../../core/services/workspace_fs.dart';
 import '../../core/theme.dart';
 import '../automation/automation_panels.dart';
 import '../computer/computer_panel.dart';
@@ -29,6 +30,10 @@ class SettingsDialog extends StatefulWidget {
 
 class _SettingsDialogState extends State<SettingsDialog> {
   late final TextEditingController _workspace;
+  late final TextEditingController _remoteHost;
+  late final TextEditingController _remoteDistro;
+  late final TextEditingController _remoteContainer;
+  late WorkspaceKind _kind;
   late final TextEditingController _gemini;
   late final TextEditingController _openai;
   late final TextEditingController _baseUrl;
@@ -41,6 +46,14 @@ class _SettingsDialogState extends State<SettingsDialog> {
     super.initState();
     final settings = widget.state.settings;
     _workspace = TextEditingController(text: settings.workspacePath);
+    _remoteHost = TextEditingController(text: settings.workspaceHost);
+    _remoteDistro = TextEditingController(text: settings.workspaceDistro);
+    _remoteContainer =
+        TextEditingController(text: settings.workspaceContainer);
+    _kind = WorkspaceKind.values.firstWhere(
+      (kind) => kind.name == settings.workspaceKind,
+      orElse: () => WorkspaceKind.local,
+    );
     _gemini = TextEditingController(text: settings.geminiApiKey);
     _openai = TextEditingController(text: settings.openaiApiKey);
     _baseUrl = TextEditingController(text: settings.openaiBaseUrl);
@@ -54,6 +67,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
   @override
   void dispose() {
     _workspace.dispose();
+    _remoteHost.dispose();
+    _remoteDistro.dispose();
+    _remoteContainer.dispose();
     _gemini.dispose();
     _openai.dispose();
     _baseUrl.dispose();
@@ -64,7 +80,20 @@ class _SettingsDialogState extends State<SettingsDialog> {
   }
 
   void _apply() {
-    widget.state.updateWorkspace(_workspace.text.trim());
+    _applyValues();
+    Navigator.of(context).pop();
+  }
+
+  /// Writes every field to the app without closing the dialog, so "Test
+  /// connection" can use the values that were just typed.
+  void _applyValues() {
+    widget.state.updateWorkspaceTarget(
+      kind: _kind,
+      path: _workspace.text,
+      host: _remoteHost.text,
+      distro: _remoteDistro.text,
+      container: _remoteContainer.text,
+    );
     widget.state.updateApiKeys(
       gemini: _gemini.text.trim(),
       openai: _openai.text.trim(),
@@ -77,7 +106,6 @@ class _SettingsDialogState extends State<SettingsDialog> {
     widget.state
       ..updateManifestUrl = _updateUrl.text.trim()
       ..refreshHubCredentials();
-    Navigator.of(context).pop();
   }
 
   Future<void> _checkUpdates(AppState state) async {
@@ -186,6 +214,99 @@ class _SettingsDialogState extends State<SettingsDialog> {
                             decoration: const InputDecoration(
                               hintText: '/path/to/your/project',
                             ),
+                          ),
+                        ),
+                        _Card(
+                          title: 'Remote workspace',
+                          subtitle:
+                              'Run the agent, editor and terminal against a checkout on an SSH host, a WSL distribution or a running container. File tools, search and the tree use the far side; git and the browser stay local.',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              DropdownButtonFormField<WorkspaceKind>(
+                                value: _kind,
+                                dropdownColor: AgColors.surface,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: AgColors.text,
+                                ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Connection',
+                                  isDense: true,
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: WorkspaceKind.local,
+                                    child: Text('Local folder'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: WorkspaceKind.ssh,
+                                    child: Text('SSH host'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: WorkspaceKind.wsl,
+                                    child: Text('WSL distribution'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: WorkspaceKind.container,
+                                    child: Text('Docker container'),
+                                  ),
+                                ],
+                                onChanged: (kind) {
+                                  if (kind == null) return;
+                                  setState(() => _kind = kind);
+                                },
+                              ),
+                              if (_kind == WorkspaceKind.ssh) ...[
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _remoteHost,
+                                  style: const TextStyle(fontSize: 12.5),
+                                  decoration: const InputDecoration(
+                                    hintText: 'Host alias from ~/.ssh/config',
+                                  ),
+                                ),
+                              ],
+                              if (_kind == WorkspaceKind.wsl) ...[
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _remoteDistro,
+                                  style: const TextStyle(fontSize: 12.5),
+                                  decoration: const InputDecoration(
+                                    hintText: 'Distribution (blank = default)',
+                                  ),
+                                ),
+                              ],
+                              if (_kind == WorkspaceKind.container) ...[
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _remoteContainer,
+                                  style: const TextStyle(fontSize: 12.5),
+                                  decoration: const InputDecoration(
+                                    hintText: 'Container name or id',
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  // Apply first so the test uses the typed
+                                  // values rather than the saved ones.
+                                  _applyValues();
+                                  final message =
+                                      await widget.state.testWorkspaceTarget();
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(message)),
+                                  );
+                                },
+                                icon: const Icon(Icons.cable, size: 14),
+                                label: const Text(
+                                  'Test connection',
+                                  style: TextStyle(fontSize: 11.5),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         _Card(

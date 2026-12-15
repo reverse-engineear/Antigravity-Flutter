@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/models/models.dart';
 import '../../core/services/attachments.dart';
 import '../../core/services/commands.dart';
-import '../../core/services/workspace.dart';
+import '../../core/services/workspace_fs.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
@@ -167,6 +167,7 @@ class _ComposerState extends State<Composer> {
       context: context,
       builder: (context) => _MentionDialog(
         workspace: widget.state.settings.workspacePath,
+        fs: widget.state.fs,
       ),
     );
     if (path == null || path.isEmpty || !mounted) return;
@@ -778,8 +779,9 @@ class _SendButton extends StatelessWidget {
 
 class _MentionDialog extends StatefulWidget {
   final String workspace;
+  final WorkspaceFs fs;
 
-  const _MentionDialog({required this.workspace});
+  const _MentionDialog({required this.workspace, required this.fs});
 
   @override
   State<_MentionDialog> createState() => _MentionDialogState();
@@ -787,7 +789,7 @@ class _MentionDialog extends StatefulWidget {
 
 class _MentionDialogState extends State<_MentionDialog> {
   final TextEditingController _query = TextEditingController();
-  late final Future<List<String>> _files = listWorkspaceFiles(widget.workspace);
+  late final Future<List<String>> _files = widget.fs.files();
 
   @override
   void dispose() {

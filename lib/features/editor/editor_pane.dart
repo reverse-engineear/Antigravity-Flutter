@@ -235,7 +235,7 @@ class _EditorPaneState extends State<EditorPane> {
       _treeError = null;
     });
     try {
-      final tree = await buildWorkspaceTree(_workspace);
+      final tree = await widget.state.fs.tree();
       if (!mounted) return;
       setState(() {
         _tree = tree;
@@ -257,7 +257,7 @@ class _EditorPaneState extends State<EditorPane> {
       if (line > 0) _jumpTo(_tabs[existing], line);
       return;
     }
-    final result = await readWorkspaceText(_workspace, path);
+    final result = await widget.state.fs.read(path);
     if (!mounted) return;
     if (result.error != null) {
       _snack(result.error!);

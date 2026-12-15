@@ -12,6 +12,7 @@ import '../services/llm.dart';
 import '../services/git.dart';
 import '../services/hooks.dart';
 import '../services/lsp.dart';
+import '../services/workspace_fs.dart';
 import '../services/mcp.dart';
 import '../services/mcp_oauth.dart';
 import '../services/policy.dart';
@@ -98,6 +99,10 @@ class AppState extends ChangeNotifier {
 
   /// Language servers for the open workspace. Started lazily per file type.
   LspManager lsp = LspManager();
+
+  /// The filesystem the agent, editor and composer use. Local by default; a
+  /// remote target routes every file operation through ssh/WSL/docker.
+  WorkspaceFs fs = LocalWorkspaceFs('');
 
   /// OAuth tokens and discovery for remote MCP servers.
   final McpOAuth mcpOauth = McpOAuth();
@@ -280,6 +285,7 @@ class AppState extends ChangeNotifier {
     }
     mcp.onChanged = _notifyThrottled;
     mcp.workspace = settings.workspacePath;
+    _configureFs();
     await _configureLsp();
     final storage = settingsStore.storage;
     final savedTokens = await storage.readJson('mcp_oauth.json');
@@ -505,7 +511,71 @@ class AppState extends ChangeNotifier {
     unawaited(reloadRules());
     unawaited(refreshGit());
     notifyListeners();
-    if (previous != path) unawaited(_configureLsp());
+    if (previous != path) {
+      _configureFs();
+      unawaited(_configureLsp());
+    }
+  }
+
+  /// The configured workspace target, built from the primitive settings.
+  WorkspaceTarget get workspaceTarget => WorkspaceTarget(
+        kind: WorkspaceKind.values.firstWhere(
+          (kind) => kind.name == settings.workspaceKind,
+          orElse: () => WorkspaceKind.local,
+        ),
+        root: settings.workspacePath,
+        host: settings.workspaceHost,
+        distro: settings.workspaceDistro,
+        container: settings.workspaceContainer,
+      );
+
+  /// Points the workspace at a local folder, an SSH host, a WSL distribution or
+  /// a running container. The filesystem is rebuilt immediately so the tree and
+  /// tool calls use the new side.
+  void updateWorkspaceTarget({
+    WorkspaceKind? kind,
+    String? path,
+    String? host,
+    String? distro,
+    String? container,
+  }) {
+    if (kind != null) settings.workspaceKind = kind.name;
+    if (path != null) settings.workspacePath = path.trim();
+    if (host != null) settings.workspaceHost = host.trim();
+    if (distro != null) settings.workspaceDistro = distro.trim();
+    if (container != null) settings.workspaceContainer = container.trim();
+    if (current != null) current!.workspace = settings.workspacePath;
+    _persist();
+    _configureFs();
+    unawaited(_configureLsp());
+    unawaited(reloadRules());
+    unawaited(refreshGit());
+    notifyListeners();
+  }
+
+  void _configureFs() {
+    final target = workspaceTarget;
+    fs = createWorkspaceFs(target);
+  }
+
+  /// Runs a trivial command in the workspace and reports whether it worked.
+  Future<String> testWorkspaceTarget() async {
+    final target = workspaceTarget;
+    if (target.problem != null) return target.problem!;
+    try {
+      if (!await fs.exists('')) {
+        return 'Connected, but ${fs.label} does not exist.';
+      }
+      final result = await fs.run('echo ok');
+      if (result.exitCode != 0) {
+        return result.output.trim().isEmpty
+            ? 'Connection failed (exit ${result.exitCode}).'
+            : result.output.trim();
+      }
+      return 'Connected to ${fs.label}.';
+    } catch (error) {
+      return '$error';
+    }
   }
 
   /// Rebuilds the LSP manager for the current workspace. Each server definition
@@ -513,7 +583,9 @@ class AppState extends ChangeNotifier {
   /// list; nothing is started until a matching file is opened.
   Future<void> _configureLsp() async {
     final previous = lsp;
-    final configs = await LspManager.loadConfigs(settings.workspacePath);
+    final configs = workspaceTarget.isRemote
+        ? const <LspServerConfig>[]
+        : await LspManager.loadConfigs(settings.workspacePath);
     unawaited(previous.dispose());
     lsp = LspManager(servers: configs)
       ..workspace = settings.workspacePath
@@ -567,6 +639,12 @@ class AppState extends ChangeNotifier {
       lsp.format(path, text);
 
   Future<void> refreshGit() async {
+    if (workspaceTarget.isRemote) {
+      gitStatus = const GitStatus(
+        error: 'Remote workspace: use the terminal (ssh/WSL/docker) for git.');
+      notifyListeners();
+      return;
+    }
     if (gitLoading) return;
     gitLoading = true;
     notifyListeners();
@@ -1101,10 +1179,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
   }
 
   Future<String?> saveWorkspaceFile(String path, String content) async {
-    final error = await writeWorkspaceText(_artifactWorkspace, path, content);
+    final error = await fs.write(path, content);
     if (error != null) return error;
     final conversation = current;
-    if (conversation != null) {
+    if (conversation != null && !fs.isRemote) {
       final artifact = await ArtifactService.fromPath(
         workspace: _artifactWorkspace,
         path: path,
@@ -1754,7 +1832,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             name,
             callArgs,
             depth + 1,
-            ToolRunner(settings.workspacePath, journal: _activeJournal),
+            ToolRunner(settings.workspacePath, journal: _activeJournal, fs: fs),
           ),
         );
 
@@ -1876,7 +1954,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final run = RunHandle();
     _run = run;
     final service = LlmService(settings);
-    final runner = ToolRunner(settings.workspacePath);
+    final runner = ToolRunner(settings.workspacePath, fs: fs);
     final client = service.clientFor(selectedModel);
 
     try {

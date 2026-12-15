@@ -186,7 +186,7 @@ const Set<String> kKnownModelIds = {
 // ---------------------------------------------------------------------------
 
 /// Semantic version shown in Settings and compared by the update checker.
-const String kAppVersion = '0.6.0';
+const String kAppVersion = '0.7.0';
 
 class ToolSpec {
   final String name;
@@ -1559,6 +1559,10 @@ class AppSettings {
   bool completionEnabled;
   bool formatOnSave;
   String updateManifestUrl;
+  String workspaceKind;
+  String workspaceHost;
+  String workspaceDistro;
+  String workspaceContainer;
 
   AppSettings({
     this.geminiApiKey = '',
@@ -1578,6 +1582,10 @@ class AppSettings {
     this.completionEnabled = true,
     this.formatOnSave = true,
     this.updateManifestUrl = '',
+    this.workspaceKind = 'local',
+    this.workspaceHost = '',
+    this.workspaceDistro = '',
+    this.workspaceContainer = '',
   })  : customModels = customModels ?? [],
         mcpServers = mcpServers ?? [];
 
@@ -1599,6 +1607,10 @@ class AppSettings {
         'completionEnabled': completionEnabled,
         'formatOnSave': formatOnSave,
         'updateManifestUrl': updateManifestUrl,
+        'workspaceKind': workspaceKind,
+        'workspaceHost': workspaceHost,
+        'workspaceDistro': workspaceDistro,
+        'workspaceContainer': workspaceContainer,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -1629,6 +1641,10 @@ class AppSettings {
         completionEnabled: json['completionEnabled'] as bool? ?? true,
         formatOnSave: json['formatOnSave'] as bool? ?? true,
         updateManifestUrl: json['updateManifestUrl'] as String? ?? '',
+        workspaceKind: json['workspaceKind'] as String? ?? 'local',
+        workspaceHost: json['workspaceHost'] as String? ?? '',
+        workspaceDistro: json['workspaceDistro'] as String? ?? '',
+        workspaceContainer: json['workspaceContainer'] as String? ?? '',
       );
 
   String encode() => const JsonEncoder.withIndent('  ').convert(toJson());

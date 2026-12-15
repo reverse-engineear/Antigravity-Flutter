@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'workspace.dart';
+import 'workspace_fs.dart';
+
 class ToolResult {
   final String output;
   final int? exitCode;
@@ -71,9 +74,11 @@ class ChangeJournal {
 
 class ToolRunner {
   final String workspace;
+  final WorkspaceFs fs;
   ChangeJournal? journal;
 
-  ToolRunner(this.workspace, {this.journal});
+  ToolRunner(this.workspace, {this.journal, WorkspaceFs? fs})
+      : fs = fs ?? LocalWorkspaceFs(workspace);
 
   Future<ToolResult> run(String name, Map<String, dynamic> args) async {
     try {
@@ -148,43 +153,33 @@ class ToolRunner {
     if (command.trim().isEmpty) {
       return ToolResult('No command provided.', failed: true);
     }
-    final cwd =
-        args['Cwd'] == null ? _root() : _resolve(args['Cwd']?.toString());
+    final cwd = args['Cwd']?.toString();
     final timeoutMs = (args['WaitMsBeforeAsync'] as num?)?.toInt() ?? 30000;
     final timeout = Duration(
       milliseconds: timeoutMs.clamp(1000, 600000).toInt(),
     );
-    try {
-      final executable = Platform.isWindows ? 'cmd.exe' : '/bin/sh';
-      final arguments = Platform.isWindows ? ['/c', command] : ['-c', command];
-      final result = await Process.run(
-        executable,
-        arguments,
-        workingDirectory: cwd,
-        runInShell: false,
-      ).timeout(timeout);
-      final buffer = StringBuffer();
-      if ((result.stdout as String).isNotEmpty) buffer.write(result.stdout);
-      if ((result.stderr as String).isNotEmpty) {
-        buffer.write(result.stderr);
-      }
-      final output = buffer.isEmpty ? '(no output)' : _clip(buffer.toString());
-      return ToolResult(output, exitCode: result.exitCode);
-    } on TimeoutException {
-      return ToolResult(
-        'Command timed out after ${timeout.inSeconds}s.',
-        failed: true,
-      );
+    final result = await fs.run(
+      command,
+      cwd: cwd == null || cwd.trim().isEmpty ? null : _rel(cwd),
+      timeout: timeout,
+    );
+    if (result.exitCode == -1 &&
+        result.output.toLowerCase().contains('timed out')) {
+      return ToolResult(result.output, failed: true);
     }
+    final output = result.output.trim().isEmpty
+        ? '(no output)'
+        : _clip(result.output);
+    return ToolResult(output, exitCode: result.exitCode);
   }
 
   Future<ToolResult> _readFile(Map<String, dynamic> args) async {
-    final path = _resolve(args['path']?.toString());
-    final file = File(path);
-    if (!await file.exists()) {
-      return ToolResult('File not found: ${args['path']}', failed: true);
+    final raw = args['path']?.toString() ?? '';
+    final read = await fs.read(_rel(raw));
+    if (read.text == null) {
+      return ToolResult(read.error ?? 'File not found: $raw', failed: true);
     }
-    var lines = await file.readAsLines();
+    var lines = _linesOf(read.text!);
     final start =
         ((args['start_line'] as num?)?.toInt() ?? 1).clamp(1, 1 << 30).toInt();
     final end = ((args['end_line'] as num?)?.toInt() ?? lines.length)
@@ -201,65 +196,87 @@ class ToolRunner {
     return ToolResult(_clip(numbered.join('\n')));
   }
 
+  static List<String> _linesOf(String text) {
+    if (text.isEmpty) return const [];
+    final lines = text.split('\n');
+    if (lines.isNotEmpty && lines.last.isEmpty) lines.removeLast();
+    return lines;
+  }
+
+  /// Normalizes a tool path to workspace-relative form. Absolute paths inside
+  /// the workspace are accepted; anything that escapes it throws, which [run]
+  /// turns into a failed result.
+  String _rel(String raw) {
+    final value = raw.trim().isEmpty ? '.' : raw.trim();
+    final root = (workspace.trim().isEmpty
+            ? Directory.current.path
+            : workspace)
+        .replaceAll('\\', '/')
+        .replaceAll(RegExp(r'/+$'), '');
+    final joined = joinInside(root, value);
+    if (joined == null) {
+      throw StateError('Path escapes the workspace: $raw');
+    }
+    return joined == root ? '.' : joined.substring(root.length + 1);
+  }
+
+  /// Records a local pre-image. Remote files are skipped because the journal
+  /// restores through the local filesystem.
+  Future<void> _capture(String relative) async {
+    final journal = this.journal;
+    if (journal == null || fs.isRemote) return;
+    final absolute = resolveInsideWorkspace(workspace, relative);
+    if (absolute != null) await journal.capture(absolute);
+  }
+
   Future<ToolResult> _writeFile(Map<String, dynamic> args) async {
-    final path = _resolve(args['path']?.toString());
+    final raw = args['path']?.toString() ?? '';
     final content = args['content']?.toString() ?? '';
-    final file = File(path);
-    await journal?.capture(path);
-    final existing = await file.exists() ? await file.readAsString() : '';
-    await file.parent.create(recursive: true);
-    await file.writeAsString(content);
+    final relative = _rel(raw);
+    final existing = (await fs.read(relative)).text ?? '';
+    await _capture(relative);
+    final error = await fs.write(relative, content);
+    if (error != null) return ToolResult(error, failed: true);
     final diff = existing.isEmpty
-        ? _diff('', content, args['path']?.toString() ?? path)
-        : _diff(existing, content, args['path']?.toString() ?? path);
-    return ToolResult(
-      'Wrote ${content.length} bytes to ${args['path']}.',
-      diff: diff,
-    );
+        ? _diff('', content, raw)
+        : _diff(existing, content, raw);
+    return ToolResult('Wrote ${content.length} bytes to $raw.', diff: diff);
   }
 
   Future<ToolResult> _editFile(Map<String, dynamic> args) async {
-    final path = _resolve(args['path']?.toString());
-    final file = File(path);
-    if (!await file.exists()) {
-      return ToolResult('File not found: ${args['path']}', failed: true);
+    final raw = args['path']?.toString() ?? '';
+    final relative = _rel(raw);
+    final read = await fs.read(relative);
+    if (read.text == null) {
+      return ToolResult('File not found: $raw', failed: true);
     }
-    final existing = await file.readAsString();
+    final existing = read.text!;
     final oldText = args['old_text']?.toString() ?? '';
     final newText = args['new_text']?.toString() ?? '';
     if (oldText.isEmpty || !existing.contains(oldText)) {
-      return ToolResult(
-        'old_text was not found in ${args['path']}.',
-        failed: true,
-      );
+      return ToolResult('old_text was not found in $raw.', failed: true);
     }
-    await journal?.capture(path);
+    await _capture(relative);
     final updated = existing.replaceFirst(oldText, newText);
-    await file.writeAsString(updated);
+    final error = await fs.write(relative, updated);
+    if (error != null) return ToolResult(error, failed: true);
     return ToolResult(
-      'Edited ${args['path']}.',
-      diff: _diff(oldText, newText, args['path']?.toString() ?? path),
+      'Edited $raw.',
+      diff: _diff(oldText, newText, raw),
     );
   }
 
   Future<ToolResult> _listDir(Map<String, dynamic> args) async {
-    final path = _resolve(args['path']?.toString());
-    final dir = Directory(path);
-    if (!await dir.exists()) {
-      return ToolResult('Directory not found: ${args['path']}', failed: true);
+    final raw = args['path']?.toString() ?? '';
+    final relative = _rel(raw);
+    if (!await fs.exists(relative)) {
+      return ToolResult('Directory not found: $raw', failed: true);
     }
-    final entries = await dir.list(followLinks: false).toList();
-    entries.sort((a, b) {
-      final aDir = a is Directory;
-      final bDir = b is Directory;
-      if (aDir != bDir) return aDir ? -1 : 1;
-      return a.path.compareTo(b.path);
-    });
+    final entries = await fs.list(relative);
     final buffer = StringBuffer();
     for (final entry in entries.take(400)) {
-      final name = entry.path.split('/').last;
-      if (name == '.git' || name == 'node_modules') continue;
-      buffer.writeln(entry is Directory ? '$name/' : name);
+      if (entry.name == '.git' || entry.name == 'node_modules') continue;
+      buffer.writeln(entry.isDirectory ? '${entry.name}/' : entry.name);
     }
     return ToolResult(
       buffer.isEmpty ? '(empty directory)' : _clip(buffer.toString()),
@@ -271,53 +288,30 @@ class ToolRunner {
     if (pattern.isEmpty) {
       return ToolResult('No pattern provided.', failed: true);
     }
-    RegExp regex;
     try {
-      regex = RegExp(pattern, caseSensitive: false);
+      RegExp(pattern, caseSensitive: false);
     } catch (e) {
       return ToolResult('Invalid regular expression: $e', failed: true);
     }
-    final root = Directory(_resolve(args['path']?.toString()));
-    if (!await root.exists()) {
-      return ToolResult('Path not found: ${args['path']}', failed: true);
+    final raw = args['path']?.toString() ?? '';
+    final relative = _rel(raw);
+    if (!await fs.exists(relative)) {
+      return ToolResult('Path not found: $raw', failed: true);
     }
-    final matches = <String>[];
-    await for (final entity in root.list(recursive: true, followLinks: false)) {
-      if (matches.length >= 60) break;
-      if (entity is! File) continue;
-      final path = entity.path;
-      if (path.contains('/.git/') ||
-          path.contains('/node_modules/') ||
-          path.endsWith('.lock') ||
-          path.endsWith('.png') ||
-          path.endsWith('.jpg')) {
-        continue;
-      }
-      final stat = await entity.stat();
-      if (stat.size > 512 * 1024) continue;
-      List<String> lines;
-      try {
-        lines = await entity.readAsLines();
-      } catch (_) {
-        continue;
-      }
-      for (var i = 0; i < lines.length; i++) {
-        if (regex.hasMatch(lines[i])) {
-          matches.add(
-            '${path.replaceFirst(_root(), '.')}:${i + 1}: ${lines[i].trim()}',
-          );
-          if (matches.length >= 60) break;
-        }
-      }
-    }
-    return ToolResult(
-      matches.isEmpty ? 'No matches.' : _clip(matches.join('\n')),
-    );
+    final hits = await fs.grep(pattern, relative, limit: 60);
+    return ToolResult(hits.isEmpty ? 'No matches.' : _clip(hits));
   }
 
   /// Applies a mechanical code action with the language's own formatter, so the
   /// result is exactly what a developer would get from the toolchain.
   Future<ToolResult> _codeAction(Map<String, dynamic> args) async {
+    if (fs.isRemote) {
+      return ToolResult(
+        'code_action runs local formatters and is unavailable for a remote '
+        'workspace.',
+        failed: true,
+      );
+    }
     final path = _resolve(args['path']?.toString());
     final action = args['action']?.toString().trim() ?? 'format';
     final file = File(path);
@@ -425,25 +419,12 @@ class ToolRunner {
     if (pattern.isEmpty) {
       return ToolResult('No filename pattern provided.', failed: true);
     }
-    final glob = RegExp(
-      '^${RegExp.escape(pattern).replaceAll(r'\*', '.*').replaceAll(r'\?', '.')}\$',
-      caseSensitive: false,
-    );
-    final root = Directory(_resolve(args['path']?.toString()));
-    if (!await root.exists()) {
-      return ToolResult('Path not found: ${args['path']}', failed: true);
+    final raw = args['path']?.toString() ?? '';
+    final relative = _rel(raw);
+    if (!await fs.exists(relative)) {
+      return ToolResult('Path not found: $raw', failed: true);
     }
-    final matches = <String>[];
-    await for (final entity in root.list(recursive: true, followLinks: false)) {
-      if (matches.length >= 200) break;
-      if (entity is! File) continue;
-      final path = entity.path;
-      if (path.contains('/.git/') || path.contains('/node_modules/')) continue;
-      final name = path.split(Platform.pathSeparator).last;
-      if (!glob.hasMatch(name)) continue;
-      matches.add(path.replaceFirst(_root(), '.'));
-    }
-    matches.sort();
+    final matches = await fs.find(pattern, relative, limit: 200);
     return ToolResult(
       matches.isEmpty ? 'No files matched "$pattern".' : matches.join('\n'),
     );
@@ -453,15 +434,16 @@ class ToolRunner {
   /// whole-file rewrite. Exactly one of `pattern` (regex replace) or the line
   /// range form (`start_line`/`end_line` + `replacement`) is applied.
   Future<ToolResult> _sed(Map<String, dynamic> args) async {
-    final path = args['path']?.toString() ?? args['file']?.toString() ?? '';
-    if (path.trim().isEmpty) {
+    final raw = args['path']?.toString() ?? args['file']?.toString() ?? '';
+    if (raw.trim().isEmpty) {
       return ToolResult('No path provided.', failed: true);
     }
-    final file = File(_resolve(path));
-    if (!await file.exists()) {
-      return ToolResult('File not found: $path', failed: true);
+    final relative = _rel(raw);
+    final read = await fs.read(relative);
+    if (read.text == null) {
+      return ToolResult('File not found: $raw', failed: true);
     }
-    final before = await file.readAsString();
+    final before = read.text!;
     final pattern = args['pattern']?.toString() ?? '';
     final replacement = args['replacement']?.toString() ??
         args['new_text']?.toString() ??
@@ -479,18 +461,19 @@ class ToolRunner {
       }
       after = before.replaceAll(regex, replacement);
     } else {
-      final start = (args['start_line'] as num?)?.toInt();
-      final end = (args['end_line'] as num?)?.toInt();
-      if (start == null) {
+      final startLine = (args['start_line'] as num?)?.toInt();
+      final endLine = (args['end_line'] as num?)?.toInt();
+      if (startLine == null) {
         return ToolResult(
           'Provide either a pattern or start_line/end_line.',
           failed: true,
         );
       }
       final lines = before.split('\n');
-      final from = (start - 1).clamp(0, lines.length);
-      final to = ((end ?? start) - 1).clamp(from, lines.length - 1);
-      final inserted = replacement.isEmpty ? <String>[] : replacement.split('\n');
+      final from = (startLine - 1).clamp(0, lines.length);
+      final to = ((endLine ?? startLine) - 1).clamp(from, lines.length - 1);
+      final inserted =
+          replacement.isEmpty ? <String>[] : replacement.split('\n');
       final rewritten = [
         ...lines.sublist(0, from),
         ...inserted,
@@ -499,11 +482,10 @@ class ToolRunner {
       after = rewritten.join('\n');
     }
     if (after == before) return ToolResult('No change was needed.');
-    await file.writeAsString(after);
-    return ToolResult(
-      'Edited ${file.path.replaceFirst(_root(), '.')}',
-      diff: _diff(before, after, path),
-    );
+    await _capture(relative);
+    final error = await fs.write(relative, after);
+    if (error != null) return ToolResult(error, failed: true);
+    return ToolResult('Edited $raw', diff: _diff(before, after, raw));
   }
 
   String _htmlToText(String html) {

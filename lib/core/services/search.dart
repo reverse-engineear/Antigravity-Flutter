@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'workspace.dart';
+import 'workspace_fs.dart';
 
 /// One matched line in the workspace search results.
 class SearchHit {
@@ -256,4 +257,95 @@ RegExp _globToRegExp(String glob) {
   }
   buffer.write(r'$');
   return RegExp(buffer.toString(), caseSensitive: false);
+}
+
+/// Workspace search backed by a [WorkspaceFs], used when the checkout lives on
+/// a remote host. Runs the server's `grep`, so include globs and binary
+/// heuristics are the remote toolchain's rather than the local ones.
+Future<WorkspaceSearchResult> searchWorkspaceFs(
+  WorkspaceFs fs,
+  String query, {
+  bool caseSensitive = false,
+  bool regex = false,
+  int maxResults = 200,
+}) async {
+  final needle = query.trim();
+  if (needle.isEmpty) return const WorkspaceSearchResult();
+  final pattern = regex ? needle : RegExp.escape(needle);
+  final raw = await fs.grep(
+    pattern,
+    '.',
+    limit: maxResults,
+    caseSensitive: caseSensitive,
+  );
+  final hits = <SearchHit>[];
+  final files = <String>{};
+  for (final line in raw.split('\n')) {
+    final first = line.indexOf(':');
+    if (first <= 0) continue;
+    final second = line.indexOf(':', first + 1);
+    if (second < 0) continue;
+    final path = line.substring(0, first);
+    final lineNumber = int.tryParse(line.substring(first + 1, second));
+    if (lineNumber == null) continue;
+    final text = line.substring(second + 1).replaceFirst(RegExp(r'^ '), '');
+    files.add(path);
+    final column = text.indexOf(needle);
+    hits.add(
+      SearchHit(
+        path: path,
+        line: lineNumber,
+        column: column < 0 ? 1 : column + 1,
+        preview: text,
+        length: regex ? 0 : needle.length,
+      ),
+    );
+    if (hits.length >= maxResults) break;
+  }
+  return WorkspaceSearchResult(
+    hits: hits,
+    filesScanned: files.length,
+    filesMatched: files.length,
+    truncated: hits.length >= maxResults,
+  );
+}
+
+/// Replace-all over a remote workspace. Only files that matched are touched.
+Future<({int files, int replacements, String? error})> replaceInWorkspaceFs(
+  WorkspaceFs fs,
+  String query,
+  String replacement, {
+  bool caseSensitive = false,
+  bool regex = false,
+  List<String>? only,
+  int maxFiles = 400,
+}) async {
+  if (query.isEmpty) return (files: 0, replacements: 0, error: null);
+  final RegExp pattern;
+  try {
+    pattern = RegExp(
+      regex ? query : RegExp.escape(query),
+      caseSensitive: caseSensitive,
+    );
+  } catch (error) {
+    return (files: 0, replacements: 0, error: 'Invalid pattern: $error');
+  }
+  final paths = only ?? await fs.files(limit: maxFiles);
+  var files = 0;
+  var replacements = 0;
+  for (final path in paths.take(maxFiles)) {
+    final read = await fs.read(path);
+    final text = read.text;
+    if (text == null) continue;
+    final matches = pattern.allMatches(text).length;
+    if (matches == 0) continue;
+    final updated = text.replaceAll(pattern, replacement);
+    final error = await fs.write(path, updated);
+    if (error != null) {
+      return (files: files, replacements: replacements, error: error);
+    }
+    files++;
+    replacements += matches;
+  }
+  return (files: files, replacements: replacements, error: null);
 }

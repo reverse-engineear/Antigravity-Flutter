@@ -40,7 +40,7 @@ desktop, and snapshot the workspace before changing it.
 | Feature flags gating tool families and settings | done |
 | Agent-created automation tools (`remember`, `schedule`, `ask_permission`, …) | done |
 | Computer use: live overlay, agent cursor, click-to-click, type/key, screenshots | done |
-| Remote development over `ssh` with hosts from `~/.ssh/config` | done |
+| Remote workspace: SSH host, WSL distribution or Docker container; file tools, tree, search, terminal, composer mentions | done |
 | Browser panel tools: tab list/switch/close, download events, file upload | done |
 | Rules: global + `AGENTS.md` / `.antigravity/rules.md` injected each turn | done |
 | Image attachments and generated images | done |
@@ -88,7 +88,8 @@ lib/
     state/providers.dart        Riverpod providers and selectors
     state/app_state.dart        agent loop, approvals, tool routing
     state/automation_hub.dart   long-lived services + automation tools
-    services/…                  llm, tools, mcp, browser, subagent, checkpoints,
+    services/…                  llm, tools, workspace_fs (local/ssh/wsl/docker),
+                                mcp, browser, subagent, checkpoints,
                                 artifacts, workspace, git, terminal, policy,
                                 permissions, schedules, memory, inbox, skills,
                                 agent_defs, flags, cost, computer, ssh, oauth,
@@ -347,7 +348,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **122 tests pass**, and `dart analyze lib` reports
+Result at the time of writing: **136 tests pass**, and `dart analyze lib` reports
 0 errors and 0 warnings.
 
 The widget layer was type-checked against the Flutter framework sources with the
@@ -368,7 +369,11 @@ constructor arguments, wrong setters and missing imports exactly as
   elicitation are declined with a JSON-RPC error (roots and ping are answered).
   OAuth covers discovery, dynamic registration, PKCE and refresh; servers that
   only support the `plain` challenge or a pre-registered client still need an
-  `Authorization` header. WSL and Dev Containers are not implemented.
+  `Authorization` header.
+- Remote workspaces are real: every file tool, the editor tree, workspace search
+  and replace, and `run_command` execute over `ssh`, `wsl` or `docker exec`.
+  Git and the browser remain local, and checkpoints do not capture remote file
+  pre-images; the conversation rewind still works.
 - Checkpoints are not git-backed; the snapshot is bounded and best-effort.
 - Compaction asks the current model for a dense summary of the oldest turns,
   keeps the task message and the last six turns verbatim, and falls back to
@@ -380,7 +385,8 @@ constructor arguments, wrong setters and missing imports exactly as
   simply leaves that language without intelligence. Rename/refactor and code
   actions are not wired yet; inline diffs, multi-cursor and HTML rendering are
   also absent.
-- OS tray, deep links, WebAuthn/passkeys, WSL and device chooser need platform
-  or Electron hooks that are not available in this environment.
+- OS tray, deep links, WebAuthn/passkeys and device chooser need platform or
+  Electron hooks that are not available in this environment. A WSL workspace
+  assumes the `wsl` launcher exists (Windows hosts); elsewhere use SSH.
 - The Antigravity name and visual language belong to Google; this is an
   independent reimplementation for study.
