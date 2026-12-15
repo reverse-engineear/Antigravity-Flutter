@@ -253,6 +253,46 @@ void main() {
       expect(references, hasLength(2));
       expect(references.last.range.start.line, 2);
 
+      final rename = await manager.rename(path, 5, source, 'entry');
+      expect(rename.error, isEmpty);
+      expect(rename.edit.paths, ['lib/a.dart', 'lib/b.dart']);
+      expect(rename.edit.editCount, 2);
+      expect(
+        rename.edit.applyTo(
+          path,
+          'void main() {\n  int x = ERROR;\n}\n',
+        ),
+        'void entry() {\n  int x = ERROR;\n}\n',
+      );
+      expect(
+        rename.edit.applyTo('lib/b.dart', 'a\nmain\n'),
+        'a\nentry\n',
+      );
+
+      final actions = await manager.codeActions(path, 0, source);
+      expect(actions.error, isEmpty);
+      expect(actions.actions.map((a) => a.title), [
+        'Convert to var',
+        'Organize imports',
+      ]);
+      final preferred = actions.actions.first;
+      expect(preferred.preferred, isTrue);
+      expect(preferred.hasEdit, isTrue);
+      expect(preferred.kind, 'refactor.rewrite');
+      expect(preferred.edit.paths, [path]);
+      expect(
+        preferred.edit.applyTo(path, 'int x = 1;\n'),
+        'var x = 1;\n',
+      );
+      final command = actions.actions.last;
+      expect(command.hasEdit, isFalse);
+      expect(command.commandId, 'fake.organize');
+      expect(command.commandArguments, isEmpty);
+      expect(
+        await manager.executeCommand(path, command.commandId, const []),
+        isEmpty,
+      );
+
       final formatted = await manager.format(
         path,
         'void main() {\n\treturn;\n}\n',

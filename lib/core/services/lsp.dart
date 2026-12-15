@@ -115,6 +115,11 @@ class LspRange {
           (json['end'] as Map?)?.cast<String, dynamic>() ?? const {},
         ),
       );
+
+  Map<String, dynamic> toJson() => {
+        'start': start.toJson(),
+        'end': end.toJson(),
+      };
 }
 
 enum LspSeverity { error, warning, information, hint }
@@ -160,6 +165,19 @@ class LspDiagnostic {
       code: code?.toString() ?? '',
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'range': range.toJson(),
+        'severity': switch (severity) {
+          LspSeverity.error => 1,
+          LspSeverity.warning => 2,
+          LspSeverity.information => 3,
+          LspSeverity.hint => 4,
+        },
+        'source': source,
+        'code': code,
+        'message': message,
+      };
 
   @override
   String toString() => '$line:$column ${severity.name}: $message';
@@ -238,6 +256,102 @@ class LspTextEdit {
         ),
         newText: json['newText']?.toString() ?? '',
       );
+}
+
+/// A set of edits spanning one or more files, as returned by rename and code
+/// actions. Paths are workspace-relative; edits for files outside the
+/// workspace are dropped.
+class LspWorkspaceEdit {
+  final Map<String, List<LspTextEdit>> changes;
+
+  const LspWorkspaceEdit([this.changes = const {}]);
+
+  bool get isEmpty =>
+      changes.isEmpty || changes.values.every((edits) => edits.isEmpty);
+
+  int get editCount =>
+      changes.values.fold(0, (sum, edits) => sum + edits.length);
+
+  /// Sorted so the confirmation dialog has a stable order.
+  List<String> get paths => changes.keys.toList()..sort();
+
+  /// New text for [path], or null when the edit does not touch it.
+  String? applyTo(String path, String text) {
+    final edits = changes[path];
+    if (edits == null || edits.isEmpty) return null;
+    final updated = applyTextEdits(text, edits);
+    return updated == text ? null : updated;
+  }
+
+  factory LspWorkspaceEdit.fromJson(dynamic json, String root) {
+    final changes = <String, List<LspTextEdit>>{};
+    if (json is! Map) return const LspWorkspaceEdit();
+
+    void add(String uri, dynamic rawEdits) {
+      final path = uriToPath(root, uri);
+      if (path == null || rawEdits is! List) return;
+      final edits = <LspTextEdit>[];
+      for (final raw in rawEdits) {
+        if (raw is! Map) continue;
+        edits.add(LspTextEdit.fromJson(raw.cast<String, dynamic>()));
+      }
+      if (edits.isEmpty) return;
+      changes.putIfAbsent(path, () => <LspTextEdit>[]).addAll(edits);
+    }
+
+    final map = json.cast<String, dynamic>();
+    final documentChanges = map['documentChanges'];
+    if (documentChanges is List) {
+      for (final raw in documentChanges) {
+        if (raw is! Map) continue;
+        final change = raw.cast<String, dynamic>();
+        final document = change['textDocument'];
+        // Create/rename/delete operations are not applied by the editor.
+        if (document is! Map) continue;
+        final uri = document['uri']?.toString();
+        if (uri == null) continue;
+        add(uri, change['edits']);
+      }
+    }
+    final flat = map['changes'];
+    if (flat is Map) {
+      flat.forEach((uri, edits) => add(uri.toString(), edits));
+    }
+    return LspWorkspaceEdit(changes);
+  }
+}
+
+/// One entry in the lightbulb menu.
+class LspCodeAction {
+  final String title;
+  final String kind;
+  final bool preferred;
+  final LspWorkspaceEdit edit;
+  final Map<String, dynamic>? command;
+
+  const LspCodeAction({
+    required this.title,
+    this.kind = '',
+    this.preferred = false,
+    this.edit = const LspWorkspaceEdit(),
+    this.command,
+  });
+
+  bool get hasEdit => !edit.isEmpty;
+
+  bool get hasCommand => command != null;
+
+  String get commandId => command?['command']?.toString() ?? '';
+
+  List<dynamic> get commandArguments {
+    final arguments = command?['arguments'];
+    return arguments is List ? arguments : const [];
+  }
+
+  String get detail {
+    final last = kind.split('.').last;
+    return preferred ? '$last · preferred' : last;
+  }
 }
 
 /// Offset of a 0-based [line]/[character] position in [text].
@@ -910,6 +1024,61 @@ class LspClient {
     return applyTextEdits(text, edits);
   }
 
+  Future<LspWorkspaceEdit> rename(
+    String path,
+    LspPosition position,
+    String newName,
+  ) async {
+    if (!supports('renameProvider')) return const LspWorkspaceEdit();
+    final result = await connection.request('textDocument/rename', {
+      'textDocument': _textDocument(path),
+      'position': position.toJson(),
+      'newName': newName,
+    });
+    return LspWorkspaceEdit.fromJson(result, root);
+  }
+
+  Future<List<LspCodeAction>> codeActions(
+    String path,
+    LspRange range,
+    List<LspDiagnostic> diagnostics,
+  ) async {
+    if (!supports('codeActionProvider')) return const [];
+    final result = await connection.request('textDocument/codeAction', {
+      'textDocument': _textDocument(path),
+      'range': range.toJson(),
+      'context': {
+        'diagnostics': [for (final diagnostic in diagnostics) diagnostic.toJson()],
+        'triggerKind': 1,
+      },
+    });
+    if (result is! List) return const [];
+    final actions = <LspCodeAction>[];
+    for (final raw in result) {
+      if (raw is! Map) continue;
+      final action = raw.cast<String, dynamic>();
+      final title = action['title']?.toString() ?? '';
+      if (title.isEmpty) continue;
+      final command = action['command'];
+      actions.add(
+        LspCodeAction(
+          title: title,
+          kind: action['kind']?.toString() ?? '',
+          preferred: action['isPreferred'] == true,
+          edit: LspWorkspaceEdit.fromJson(action['edit'], root),
+          command: command is Map ? command.cast<String, dynamic>() : null,
+        ),
+      );
+    }
+    return actions;
+  }
+
+  Future<dynamic> executeCommand(String command, List<dynamic> arguments) =>
+      connection.request('workspace/executeCommand', {
+        'command': command,
+        'arguments': arguments,
+      });
+
   List<LspLocation> _locations(dynamic result) {
     final list = switch (result) {
       List list => list,
@@ -1170,6 +1339,79 @@ class LspManager {
       return await client.references(path, positionOfOffset(text, offset));
     } catch (_) {
       return const [];
+    }
+  }
+
+  /// Renames the symbol at [offset] and returns the edits to apply. The caller
+  /// writes the changed files, so the editor can keep open buffers in sync.
+  Future<({LspWorkspaceEdit edit, String error, String server})> rename(
+    String path,
+    int offset,
+    String text,
+    String newName,
+  ) async {
+    final client = await clientFor(path);
+    if (client == null) return (edit: const LspWorkspaceEdit(), error: '', server: '');
+    try {
+      await open(path, text);
+      final edit =
+          await client.rename(path, positionOfOffset(text, offset), newName);
+      return (edit: edit, error: '', server: client.config.name);
+    } catch (error) {
+      return (
+        edit: const LspWorkspaceEdit(),
+        error: '$error',
+        server: client.config.name,
+      );
+    }
+  }
+
+  /// Quick fixes and refactors for [range]; diagnostics from the cache are sent
+  /// along so fixes can attach to a specific warning.
+  Future<({List<LspCodeAction> actions, String error, String server})>
+      codeActions(
+    String path,
+    int offset,
+    String text, {
+    int? endOffset,
+  }) async {
+    final client = await clientFor(path);
+    if (client == null) {
+      return (actions: const <LspCodeAction>[], error: '', server: '');
+    }
+    try {
+      await open(path, text);
+      final actions = await client.codeActions(
+        path,
+        LspRange(
+          positionOfOffset(text, offset),
+          positionOfOffset(text, endOffset ?? offset),
+        ),
+        diagnosticsFor(path),
+      );
+      return (actions: actions, error: '', server: client.config.name);
+    } catch (error) {
+      return (
+        actions: const <LspCodeAction>[],
+        error: '$error',
+        server: client.config.name,
+      );
+    }
+  }
+
+  /// Runs a server command (the second half of some code actions).
+  Future<String> executeCommand(
+    String path,
+    String command,
+    List<dynamic> arguments,
+  ) async {
+    final client = await clientFor(path);
+    if (client == null) return '';
+    try {
+      await client.executeCommand(command, arguments);
+      return '';
+    } catch (error) {
+      return '$error';
     }
   }
 

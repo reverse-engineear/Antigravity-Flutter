@@ -33,7 +33,7 @@ desktop, and snapshot the workspace before changing it.
 | Browser subagent: Chromium over CDP, tabs, downloads, uploads, screenshots | done |
 | Artifacts panel: detection, previews, pin/remove, open in editor | done |
 | Editor pane: workspace tree, tabs, edit/save, Markdown preview, unsaved-changes diff with revert | done |
-| Language servers: LSP client, diagnostics, completion, hover, definition, references, symbols, formatting, format-on-save | done |
+| Language servers: LSP client, diagnostics, completion, hover, definition, references, symbols, rename, quick fixes, formatting, format-on-save | done |
 | Task list: `update_tasks`/`update_steps`, checklist in chat and panel | done |
 | Automation hub: permissions, schedules, memory, inbox, custom agents, skills | done |
 | Lifecycle hooks from `.antigravity/hooks.json` (before/after tool, blocking) | done |
@@ -393,10 +393,13 @@ constructor arguments, wrong setters and missing imports exactly as
 - Language servers are real LSP clients (stdio with `Content-Length`
   framing), configured through `.antigravity/lsp.json` with built-in Dart,
   TypeScript, Python, Rust, Go and C/C++ defaults. A server that is not installed
-  simply leaves that language without intelligence. Rename/refactor is not
-  wired yet; multi-cursor and HTML rendering are absent. Tool cards show unified
-  diffs, and the editor compares the buffer with the saved file (Ctrl/Cmd+D)
-  and can revert it.
+  simply leaves that language without intelligence. Rename (F2) and quick fixes
+  (Ctrl/Cmd+.) apply the server's multi-file edits to open buffers and to disk;
+  file create/rename/delete operations inside an edit are ignored, and servers
+  that push edits through `workspace/applyEdit` instead of returning them are
+  not applied. Multi-cursor and HTML rendering are absent. Tool cards show
+  unified diffs, and the editor compares the buffer with the saved file
+  (Ctrl/Cmd+D) and can revert it.
 - OS tray, deep links, WebAuthn/passkeys and device chooser need platform or
   Electron hooks that are not available in this environment. A WSL workspace
   assumes the `wsl` launcher exists (Windows hosts); elsewhere use SSH.

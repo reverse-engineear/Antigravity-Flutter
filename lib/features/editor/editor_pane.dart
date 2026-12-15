@@ -533,6 +533,186 @@ class _EditorPaneState extends State<EditorPane> {
     await _openLocation(picked);
   }
 
+  /// Renames the symbol under the caret; the server decides which files and
+  /// ranges to touch.
+  Future<void> _renameSymbol() async {
+    if (_tabs.isEmpty) return;
+    final tab = _tabs[_active];
+    final selection = tab.controller.selection;
+    if (!selection.isValid) return;
+    final current = _identifierAt(tab.controller.text, selection.start);
+    if (current.isEmpty) {
+      _snack('Put the caret on a symbol to rename it.');
+      return;
+    }
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => _RenameDialog(current: current, path: tab.path),
+    );
+    if (name == null || !mounted || name == current) return;
+    final result = await widget.state.lspRename(
+      tab.path,
+      selection.start,
+      tab.controller.text,
+      name,
+    );
+    if (!mounted) return;
+    if (result.error.isNotEmpty) {
+      _snack(result.error);
+      return;
+    }
+    if (result.edit.isEmpty) {
+      _snack(
+        tab.server.isEmpty
+            ? 'No language server handles ${tab.title}.'
+            : 'Renaming $current produced no edits.',
+      );
+      return;
+    }
+    if (result.edit.paths.length > 1) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => _WorkspaceEditDialog(
+          title: 'Rename $current to $name',
+          edit: result.edit,
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    final files = await _applyWorkspaceEdit(result.edit);
+    if (!mounted) return;
+    _snack(
+      files == 0
+          ? 'Nothing changed.'
+          : 'Renamed $current to $name in $files file(s).',
+    );
+  }
+
+  /// Lists quick fixes and refactors for the selection, then applies the one
+  /// that was picked. Some servers answer with a command instead of edits.
+  Future<void> _showCodeActions() async {
+    if (_tabs.isEmpty) return;
+    final tab = _tabs[_active];
+    final selection = tab.controller.selection;
+    if (!selection.isValid) return;
+    final result = await widget.state.lspCodeActions(
+      tab.path,
+      selection.start,
+      tab.controller.text,
+      endOffset: selection.end,
+    );
+    if (!mounted) return;
+    if (result.error.isNotEmpty) {
+      _snack(result.error);
+      return;
+    }
+    if (result.actions.isEmpty) {
+      _snack(
+        tab.server.isEmpty
+            ? 'No language server handles ${tab.title}.'
+            : 'No code actions here.',
+      );
+      return;
+    }
+    final action = await showDialog<LspCodeAction>(
+      context: context,
+      builder: (context) => _CodeActionsDialog(
+        actions: result.actions,
+        path: tab.path,
+      ),
+    );
+    if (action == null || !mounted) return;
+    if (action.hasEdit) {
+      final files = await _applyWorkspaceEdit(action.edit);
+      if (!mounted) return;
+      _snack(
+        files == 0
+            ? 'Nothing changed.'
+            : 'Applied “${action.title}” in $files file(s).',
+      );
+      return;
+    }
+    if (action.hasCommand) {
+      final error = await widget.state.lspExecuteCommand(
+        tab.path,
+        action.commandId,
+        action.commandArguments,
+      );
+      if (!mounted) return;
+      _snack(error.isEmpty ? 'Ran “${action.title}”.' : error);
+      unawaited(widget.state.lspChange(tab.path, tab.controller.text));
+      return;
+    }
+    _snack('“${action.title}” has nothing to apply.');
+  }
+
+  /// Writes [edit] into the open buffers and, for files that are not open,
+  /// straight to the workspace through the configured filesystem.
+  Future<int> _applyWorkspaceEdit(LspWorkspaceEdit edit) async {
+    var files = 0;
+    for (final path in edit.paths) {
+      if (!mounted) break;
+      _EditorTab? tab;
+      for (final candidate in _tabs) {
+        if (candidate.path == path) {
+          tab = candidate;
+          break;
+        }
+      }
+      var before = tab?.controller.text;
+      if (before == null) {
+        before = (await widget.state.fs.read(path)).text;
+      }
+      if (before == null) continue;
+      final after = edit.applyTo(path, before);
+      if (after == null) continue;
+      if (tab != null) {
+        final target = tab;
+        final caret =
+            target.controller.selection.baseOffset.clamp(0, after.length);
+        target.controller.value = TextEditingValue(
+          text: after,
+          selection: TextSelection.collapsed(offset: caret),
+        );
+        setState(() {});
+      } else {
+        final error = await widget.state.saveWorkspaceFile(path, after);
+        if (error != null) {
+          _snack(error);
+          continue;
+        }
+      }
+      files++;
+    }
+    if (files > 0) _reloadTree();
+    return files;
+  }
+
+  /// Word at [offset], for prefilling the rename field.
+  static String _identifierAt(String text, int offset) {
+    bool isWord(int code) =>
+        (code >= 0x30 && code <= 0x39) ||
+        (code >= 0x41 && code <= 0x5A) ||
+        (code >= 0x61 && code <= 0x7A) ||
+        code == 0x5F ||
+        code == 0x24;
+    if (text.isEmpty) return '';
+    var start = offset.clamp(0, text.length);
+    if (start == text.length || !isWord(text.codeUnitAt(start))) {
+      if (start > 0 && isWord(text.codeUnitAt(start - 1))) start--;
+    }
+    if (start >= text.length || !isWord(text.codeUnitAt(start))) return '';
+    var begin = start;
+    var end = start;
+    while (begin > 0 && isWord(text.codeUnitAt(begin - 1))) {
+      begin--;
+    }
+    while (end < text.length && isWord(text.codeUnitAt(end))) {
+      end++;
+    }
+    return text.substring(begin, end);
+  }
+
   /// Lists the file's symbols; picking one jumps to it.
   Future<void> _showSymbols() async {
     if (_tabs.isEmpty) return;
@@ -917,6 +1097,10 @@ class _EditorPaneState extends State<EditorPane> {
                   _goToDefinition();
                 case 'problems':
                   _showDiagnostics();
+                case 'rename':
+                  _renameSymbol();
+                case 'actions':
+                  _showCodeActions();
               }
             },
             itemBuilder: (context) => const [
@@ -924,6 +1108,16 @@ class _EditorPaneState extends State<EditorPane> {
                 value: 'references',
                 height: 32,
                 child: Text('Find references  ⇧F12', style: TextStyle(fontSize: 12)),
+              ),
+              PopupMenuItem(
+                value: 'rename',
+                height: 32,
+                child: Text('Rename symbol  F2', style: TextStyle(fontSize: 12)),
+              ),
+              PopupMenuItem(
+                value: 'actions',
+                height: 32,
+                child: Text('Quick fix / refactor  ⌃.', style: TextStyle(fontSize: 12)),
               ),
               PopupMenuItem(
                 value: 'symbols',
@@ -1076,6 +1270,11 @@ class _EditorPaneState extends State<EditorPane> {
           shift: true,
         ): _complete,
         const SingleActivator(LogicalKeyboardKey.f12): _goToDefinition,
+        const SingleActivator(LogicalKeyboardKey.f2): _renameSymbol,
+        const SingleActivator(LogicalKeyboardKey.period, control: true):
+            _showCodeActions,
+        const SingleActivator(LogicalKeyboardKey.period, meta: true):
+            _showCodeActions,
         const SingleActivator(LogicalKeyboardKey.keyD, control: true): () {
           // Ctrl/Cmd+D opens the saved-vs-buffer comparison.
           _showChanges();
@@ -1843,6 +2042,232 @@ class _DiffDialog extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Asks for the new name of a symbol, keeping the old one visible.
+class _RenameDialog extends StatefulWidget {
+  final String current;
+  final String path;
+
+  const _RenameDialog({required this.current, required this.path});
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.current,
+  )..selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: widget.current.length,
+    );
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = _name.text.trim();
+    if (value.isEmpty || value == widget.current) {
+      Navigator.of(context).pop();
+      return;
+    }
+    Navigator.of(context).pop(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: const Text('Rename symbol', style: TextStyle(fontSize: 15)),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.path,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontFamily: 'monospace',
+                color: AgColors.textFaint,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _name,
+              focusNode: _focus,
+              style: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
+              decoration: const InputDecoration(
+                labelText: 'New name',
+                isDense: true,
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Rename')),
+      ],
+    );
+  }
+}
+
+/// Confirmation for an edit that touches several files.
+class _WorkspaceEditDialog extends StatelessWidget {
+  final String title;
+  final LspWorkspaceEdit edit;
+
+  const _WorkspaceEditDialog({required this.title, required this.edit});
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: Text(title, style: const TextStyle(fontSize: 15)),
+      content: SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${edit.paths.length} files, ${edit.editCount} edits',
+              style: const TextStyle(fontSize: 11.5, color: AgColors.textDim),
+            ),
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final path in edit.paths)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text(
+                          '$path  ·  ${edit.changes[path]!.length} edit(s)',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontFamily: 'monospace',
+                            color: AgColors.textDim,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Apply'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Quick-fix menu keyed by the action title and its kind.
+class _CodeActionsDialog extends StatelessWidget {
+  final List<LspCodeAction> actions;
+  final String path;
+
+  const _CodeActionsDialog({required this.actions, required this.path});
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: const Text('Code actions', style: TextStyle(fontSize: 15)),
+      contentPadding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              path,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontFamily: 'monospace',
+                color: AgColors.textFaint,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 320),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: actions.length,
+                itemBuilder: (context, index) {
+                  final action = actions[index];
+                  return ListTile(
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    leading: Icon(
+                      action.preferred
+                          ? Icons.lightbulb
+                          : Icons.build_outlined,
+                      size: 16,
+                      color: action.preferred
+                          ? AgColors.accent
+                          : AgColors.textDim,
+                    ),
+                    title: Text(
+                      action.title,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    subtitle: action.detail.isEmpty
+                        ? null
+                        : Text(
+                            action.detail,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AgColors.textFaint,
+                            ),
+                          ),
+                    onTap: () => Navigator.of(context).pop(action),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
     );
   }
 }

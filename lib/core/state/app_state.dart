@@ -679,6 +679,30 @@ class AppState extends ChangeNotifier {
   Future<String?> lspFormat(String path, String text) =>
       lsp.format(path, text);
 
+  Future<({LspWorkspaceEdit edit, String error, String server})> lspRename(
+    String path,
+    int offset,
+    String text,
+    String newName,
+  ) =>
+      lsp.rename(path, offset, text, newName);
+
+  Future<({List<LspCodeAction> actions, String error, String server})>
+      lspCodeActions(
+    String path,
+    int offset,
+    String text, {
+    int? endOffset,
+  }) =>
+          lsp.codeActions(path, offset, text, endOffset: endOffset);
+
+  Future<String> lspExecuteCommand(
+    String path,
+    String command,
+    List<dynamic> arguments,
+  ) =>
+      lsp.executeCommand(path, command, arguments);
+
   Future<void> refreshGit() async {
     if (workspaceTarget.isRemote) {
       gitStatus = const GitStatus(

@@ -76,6 +76,9 @@ dynamic _handle(
           'referencesProvider': true,
           'documentSymbolProvider': true,
           'documentFormattingProvider': true,
+          'renameProvider': true,
+          'codeActionProvider': true,
+          'executeCommandProvider': {'commands': ['fake.organize']},
           'textDocumentSync': 1,
         },
         'serverInfo': {'name': 'fake-lsp', 'version': '0.1.0'},
@@ -155,6 +158,72 @@ dynamic _handle(
           ],
         },
       ];
+    case 'textDocument/rename':
+      final uri = (params['textDocument'] as Map?)?['uri']?.toString() ?? '';
+      final newName = params['newName']?.toString() ?? '';
+      final sibling = uri.replaceAll('a.dart', 'b.dart');
+      return {
+        'documentChanges': [
+          {
+            'textDocument': {'uri': uri, 'version': 1},
+            'edits': [
+              {
+                'range': {
+                  'start': {'line': 0, 'character': 5},
+                  'end': {'line': 0, 'character': 9},
+                },
+                'newText': newName,
+              },
+            ],
+          },
+          if (sibling != uri)
+            {
+              'textDocument': {'uri': sibling, 'version': 1},
+              'edits': [
+                {
+                  'range': {
+                    'start': {'line': 1, 'character': 0},
+                    'end': {'line': 1, 'character': 4},
+                  },
+                  'newText': newName,
+                },
+              ],
+            },
+        ],
+      };
+    case 'textDocument/codeAction':
+      final uri = (params['textDocument'] as Map?)?['uri']?.toString() ?? '';
+      return [
+        {
+          'title': 'Convert to var',
+          'kind': 'refactor.rewrite',
+          'isPreferred': true,
+          'edit': {
+            'changes': {
+              uri: [
+                {
+                  'range': {
+                    'start': {'line': 0, 'character': 0},
+                    'end': {'line': 0, 'character': 3},
+                  },
+                  'newText': 'var',
+                },
+              ],
+            },
+          },
+        },
+        {
+          'title': 'Organize imports',
+          'kind': 'source.organizeImports',
+          'command': {
+            'title': 'Organize imports',
+            'command': 'fake.organize',
+            'arguments': [],
+          },
+        },
+      ];
+    case 'workspace/executeCommand':
+      return null;
     case 'textDocument/formatting':
       final uri = (params['textDocument'] as Map?)?['uri']?.toString() ?? '';
       final text = opened[uri] ?? '';
