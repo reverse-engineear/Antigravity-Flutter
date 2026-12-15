@@ -13,6 +13,11 @@ OpenAI-compatible endpoint, with a tool loop that can read/edit files, run
 commands, call MCP tools, delegate to child agents, drive a browser or the
 desktop, and snapshot the workspace before changing it.
 
+![The Antigravity shell at launch](docs/screenshot.png)
+
+*Captured on this machine: aarch64 Linux under PRoot, Flutter 3.52 on the
+`stable` channel, Xvfb and software OpenGL.*
+
 ## What is implemented
 
 | Area | Status |
@@ -40,7 +45,7 @@ desktop, and snapshot the workspace before changing it.
 | Feature flags gating tool families and settings | done |
 | Agent-created automation tools (`remember`, `schedule`, `ask_permission`, …) | done |
 | Computer use: live overlay, agent cursor, click-to-click, type/key, screenshots | done |
-| Remote workspace: SSH host, WSL distribution or Docker container; file tools, tree, search, terminal, composer mentions | done |
+| Remote workspace: SSH host, WSL distribution or Docker container; file tools, tree, search, terminal, git, composer mentions | done |
 | Browser panel tools: tab list/switch/close, download events, file upload | done |
 | Rules: global + `AGENTS.md` / `.antigravity/rules.md` injected each turn | done |
 | Image attachments and generated images | done |
@@ -356,19 +361,20 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **152 tests pass**, and `dart analyze lib` reports
-0 errors and 0 warnings.
+Result at the time of writing: **151 tests pass**, `flutter analyze` reports
+**no issues**, and `flutter build linux --debug` produces a working bundle.
 
-The widget layer was type-checked against the Flutter framework sources with the
-arm64 Dart analyzer and a hand-built `package_config.json`, because this host
-cannot run the x64-only Flutter toolchain. That resolver catches wrong
-constructor arguments, wrong setters and missing imports exactly as
-`flutter analyze` would.
+The widget layer is rendered, not just type-checked: the app mounts under
+`flutter test`, and a desktop build was launched here under Xvfb with Mesa
+software rendering. `docs/screenshot.png` is that run. The Flutter toolchain is
+a local `3.52.0-0.1.pre` checkout built for linux-arm64.
 
 ## Limitations
 
-- This machine (aarch64 Linux under PRoot) cannot run the Flutter SDK, so the
-  widget layer was analyzed, not rendered. Build the UI on a normal desktop.
+- Only the Linux target was built and rendered here (aarch64 under PRoot, Xvfb,
+  software GL). The macOS and Windows runners are generated but untested, and
+  the window there uses each platform's decorations rather than the in-app
+  chrome seen in the screenshot.
 - Browser automation needs Chrome/Chromium; the CDP layer was verified against an
   in-memory transport, and the launch path is the same code a desktop build runs.
 - Computer use needs `xdotool` + `scrot` (Linux), accessibility permission
@@ -380,8 +386,9 @@ constructor arguments, wrong setters and missing imports exactly as
   `Authorization` header.
 - Remote workspaces are real: every file tool, the editor tree, workspace search
   and replace, `run_command`, checkpoints and the terminal execute over `ssh`,
-  `wsl` or `docker exec`. Git and the browser remain local, and language servers
-  are started only for a local checkout.
+  `wsl` or `docker exec`. Git status, diffs, stage/commit, history and blame run
+  through the same backend; the browser remains local, and language servers are
+  started only for a local checkout.
 - The app accepts `--workspace DIR` and `--goto FILE:LINE[:COL]`, on top of the
   positional folder or file, so a desktop launcher can open a project and put
   the caret on a line.

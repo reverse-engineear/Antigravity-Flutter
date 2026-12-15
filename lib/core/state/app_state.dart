@@ -703,18 +703,16 @@ class AppState extends ChangeNotifier {
   ) =>
       lsp.executeCommand(path, command, arguments);
 
+  /// Git runs through the workspace backend, so a remote checkout is a normal
+  /// repository: `fs` is passed when the target is not local.
+  WorkspaceFs? get _gitFs => fs.isRemote ? fs : null;
+
   Future<void> refreshGit() async {
-    if (workspaceTarget.isRemote) {
-      gitStatus = const GitStatus(
-        error: 'Remote workspace: use the terminal (ssh/WSL/docker) for git.');
-      notifyListeners();
-      return;
-    }
     if (gitLoading) return;
     gitLoading = true;
     notifyListeners();
     try {
-      gitStatus = await readGitStatus(settings.workspacePath);
+      gitStatus = await readGitStatus(settings.workspacePath, fs: _gitFs);
     } finally {
       gitLoading = false;
       notifyListeners();
@@ -722,76 +720,84 @@ class AppState extends ChangeNotifier {
   }
 
   Future<String?> initGitRepo() async {
-    final result = await initRepository(settings.workspacePath);
+    final result = await initRepository(settings.workspacePath, fs: _gitFs);
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> stageGit(String path) async {
-    final result = await stagePath(settings.workspacePath, path);
+    final result = await stagePath(settings.workspacePath, path, fs: _gitFs);
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> unstageGit(String path) async {
-    final result = await unstagePath(settings.workspacePath, path);
+    final result = await unstagePath(settings.workspacePath, path, fs: _gitFs);
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> stageAllGit() async {
-    final result = await stageAll(settings.workspacePath);
+    final result = await stageAll(settings.workspacePath, fs: _gitFs);
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> unstageAllGit() async {
-    final result = await unstageAll(settings.workspacePath);
+    final result = await unstageAll(settings.workspacePath, fs: _gitFs);
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> commitGit(String message) async {
-    final result = await commitChanges(settings.workspacePath, message);
+    final result =
+        await commitChanges(settings.workspacePath, message, fs: _gitFs);
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> switchGitBranch(String branch) async {
-    final result = await switchBranch(settings.workspacePath, branch);
+    final result =
+        await switchBranch(settings.workspacePath, branch, fs: _gitFs);
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> createGitBranch(String branch) async {
-    final result = await createBranch(settings.workspacePath, branch);
+    final result =
+        await createBranch(settings.workspacePath, branch, fs: _gitFs);
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> pushGit() async {
-    final result = await pushBranch(settings.workspacePath, setUpstream: true);
+    final result = await pushBranch(
+      settings.workspacePath,
+      setUpstream: true,
+      fs: _gitFs,
+    );
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> pullGit() async {
-    final result = await pullBranch(settings.workspacePath);
+    final result = await pullBranch(settings.workspacePath, fs: _gitFs);
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> fetchGit() async {
-    final result = await fetchRemote(settings.workspacePath);
+    final result = await fetchRemote(settings.workspacePath, fs: _gitFs);
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<List<GitCommit>> gitHistory({int limit = 60}) =>
-      readGitLog(settings.workspacePath, limit: limit);
+      readGitLog(settings.workspacePath, limit: limit, fs: _gitFs);
 
   Future<String> gitBlame(String path) async {
-    final result = await readGitBlame(settings.workspacePath, path);
+    final result =
+        await readGitBlame(settings.workspacePath, path, fs: _gitFs);
     return result.ok ? result.output : result.output;
   }
 

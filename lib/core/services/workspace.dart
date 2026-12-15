@@ -42,8 +42,12 @@ String? resolveInsideWorkspace(String root, String relative) {
   final normalizedRoot = Directory(root).absolute.path;
   final raw = relative.trim();
   if (raw.isEmpty) return normalizedRoot;
-  if (File(raw).isAbsolute || raw.startsWith('/') || raw.startsWith('\\') ||
-      RegExp(r'^[a-zA-Z]:').hasMatch(raw)) return null;
+  if (File(raw).isAbsolute ||
+      raw.startsWith('/') ||
+      raw.startsWith('\\') ||
+      RegExp(r'^[a-zA-Z]:').hasMatch(raw)) {
+    return null;
+  }
   final segments = <String>[];
   for (final part in raw.replaceAll('\\', '/').split('/')) {
     if (part.isEmpty || part == '.') continue;

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'workspace_fs.dart';
+
 /// One changed path as reported by `git status --porcelain`.
 class GitChange {
   final String path;
@@ -80,7 +82,20 @@ Future<({int code, String out, String err})> _git(
   String workspace,
   List<String> args, {
   Duration timeout = const Duration(seconds: 20),
+  WorkspaceFs? fs,
 }) async {
+  if (fs != null) {
+    // Remote checkouts run git through the launcher shell; stdout and stderr
+    // are merged by the transport, so the failing output lands in `err`.
+    final command = 'git ${args.map(shQuote).join(' ')}';
+    final result = await fs.run(command, timeout: timeout);
+    final text = result.output.trimRight();
+    return (
+      code: result.exitCode,
+      out: result.exitCode == 0 ? text : '',
+      err: result.exitCode == 0 ? '' : text,
+    );
+  }
   final result = await Process.run(
     'git',
     args,
@@ -98,22 +113,30 @@ Future<({int code, String out, String err})> _git(
 /// Reads branch, ahead/behind and the porcelain change list. Returns a
 /// non-repo status (with an error) instead of throwing when git is missing or
 /// the workspace is not a repository.
-Future<GitStatus> readGitStatus(String workspace) async {
+Future<GitStatus> readGitStatus(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
   final root = workspace.trim();
   if (root.isEmpty) {
     return const GitStatus(error: 'No workspace configured.');
   }
-  if (!await Directory(root).exists()) {
+  if (fs == null && !await Directory(root).exists()) {
     return const GitStatus(error: 'Workspace directory does not exist.');
   }
   try {
-    final top = await _git(root, ['rev-parse', '--show-toplevel']);
+    final top = await _git(
+      root,
+      ['rev-parse', '--show-toplevel'],
+      fs: fs,
+    );
     if (top.code != 0) {
       return const GitStatus(isRepo: false, error: 'Not a git repository.');
     }
     final status = await _git(
       root,
       ['status', '--porcelain=v1', '--branch', '--untracked-files=all'],
+      fs: fs,
     );
     if (status.code != 0) {
       return GitStatus(
@@ -150,7 +173,11 @@ Future<GitStatus> readGitStatus(String workspace) async {
     }
 
     final branchList =
-        await _git(root, ['branch', '--format=%(refname:short)']);
+        await _git(
+          root,
+          ['branch', '--format=%(refname:short)'],
+          fs: fs,
+        );
     final branches = branchList.code == 0
         ? const LineSplitter()
             .convert(branchList.out)
@@ -182,18 +209,23 @@ Future<GitResult> readGitDiff(
   String workspace,
   String path, {
   bool staged = false,
+  WorkspaceFs? fs,
 }) async {
   try {
     final args =
         staged ? ['diff', '--cached', '--', path] : ['diff', '--', path];
-    final result = await _git(workspace, args);
+    final result = await _git(workspace, args, fs: fs);
     if (result.out.isNotEmpty) return GitResult(result.code == 0, result.out);
     if (!staged) {
-      final file = File('$workspace/$path');
-      if (await file.exists()) {
-        final stat = await file.stat();
-        if (stat.size <= 512 * 1024) {
-          final content = await file.readAsString();
+      String? content;
+      if (fs != null) {
+        content = (await fs.read(path)).text;
+      } else {
+        final file = File('$workspace/$path');
+        if (await file.exists()) content = await file.readAsString();
+      }
+      if (content != null) {
+        if (content.length <= 512 * 1024) {
           final lines = const LineSplitter().convert(content);
           return GitResult(
             true,
@@ -215,9 +247,13 @@ Future<GitResult> readGitDiff(
   }
 }
 
-Future<GitResult> stagePath(String workspace, String path) async {
+Future<GitResult> stagePath(
+  String workspace,
+  String path, {
+  WorkspaceFs? fs,
+}) async {
   try {
-    final result = await _git(workspace, ['add', '--', path]);
+    final result = await _git(workspace, ['add', '--', path], fs: fs);
     return GitResult(
         result.code == 0, result.err.isEmpty ? result.out : result.err);
   } catch (error) {
@@ -225,9 +261,12 @@ Future<GitResult> stagePath(String workspace, String path) async {
   }
 }
 
-Future<GitResult> initRepository(String workspace) async {
+Future<GitResult> initRepository(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
   try {
-    final result = await _git(workspace, ['init']);
+    final result = await _git(workspace, ['init'], fs: fs);
     return GitResult(
         result.code == 0, result.err.isEmpty ? result.out : result.err);
   } catch (error) {
@@ -235,9 +274,12 @@ Future<GitResult> initRepository(String workspace) async {
   }
 }
 
-Future<GitResult> stageAll(String workspace) async {
+Future<GitResult> stageAll(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
   try {
-    final result = await _git(workspace, ['add', '-A']);
+    final result = await _git(workspace, ['add', '-A'], fs: fs);
     return GitResult(
         result.code == 0, result.err.isEmpty ? result.out : result.err);
   } catch (error) {
@@ -245,9 +287,12 @@ Future<GitResult> stageAll(String workspace) async {
   }
 }
 
-Future<GitResult> unstageAll(String workspace) async {
+Future<GitResult> unstageAll(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
   try {
-    final result = await _git(workspace, ['reset']);
+    final result = await _git(workspace, ['reset'], fs: fs);
     return GitResult(
         result.code == 0, result.err.isEmpty ? result.out : result.err);
   } catch (error) {
@@ -255,12 +300,18 @@ Future<GitResult> unstageAll(String workspace) async {
   }
 }
 
-Future<GitResult> unstagePath(String workspace, String path) async {
+Future<GitResult> unstagePath(
+  String workspace,
+  String path, {
+  WorkspaceFs? fs,
+}) async {
   try {
-    final result = await _git(workspace, ['reset', 'HEAD', '--', path]);
+    final result =
+        await _git(workspace, ['reset', 'HEAD', '--', path], fs: fs);
     // A repo with no commits cannot reset from HEAD; fall back to rm --cached.
     if (result.code != 0) {
-      final fallback = await _git(workspace, ['rm', '--cached', '--', path]);
+      final fallback =
+          await _git(workspace, ['rm', '--cached', '--', path], fs: fs);
       return GitResult(
         fallback.code == 0,
         fallback.err.isEmpty ? fallback.out : fallback.err,
@@ -272,12 +323,17 @@ Future<GitResult> unstagePath(String workspace, String path) async {
   }
 }
 
-Future<GitResult> commitChanges(String workspace, String message) async {
+Future<GitResult> commitChanges(
+  String workspace,
+  String message, {
+  WorkspaceFs? fs,
+}) async {
   if (message.trim().isEmpty) {
     return const GitResult(false, 'Write a commit message first.');
   }
   try {
-    final result = await _git(workspace, ['commit', '-m', message.trim()]);
+    final result =
+        await _git(workspace, ['commit', '-m', message.trim()], fs: fs);
     final text = result.code == 0 ? result.out : result.err;
     return GitResult(result.code == 0, text);
   } catch (error) {
@@ -285,9 +341,13 @@ Future<GitResult> commitChanges(String workspace, String message) async {
   }
 }
 
-Future<GitResult> switchBranch(String workspace, String branch) async {
+Future<GitResult> switchBranch(
+  String workspace,
+  String branch, {
+  WorkspaceFs? fs,
+}) async {
   try {
-    final result = await _git(workspace, ['checkout', branch]);
+    final result = await _git(workspace, ['checkout', branch], fs: fs);
     final text = result.code == 0 ? result.out : result.err;
     return GitResult(result.code == 0, text);
   } catch (error) {
@@ -295,12 +355,17 @@ Future<GitResult> switchBranch(String workspace, String branch) async {
   }
 }
 
-Future<GitResult> createBranch(String workspace, String branch) async {
+Future<GitResult> createBranch(
+  String workspace,
+  String branch, {
+  WorkspaceFs? fs,
+}) async {
   if (branch.trim().isEmpty) {
     return const GitResult(false, 'Enter a branch name.');
   }
   try {
-    final result = await _git(workspace, ['checkout', '-b', branch.trim()]);
+    final result =
+        await _git(workspace, ['checkout', '-b', branch.trim()], fs: fs);
     final text = result.code == 0 ? result.out : result.err;
     return GitResult(result.code == 0, text);
   } catch (error) {
@@ -324,6 +389,7 @@ Future<List<GitCommit>> readGitLog(
   String workspace, {
   int limit = 60,
   String? path,
+  WorkspaceFs? fs,
 }) async {
   try {
     final result = await _git(workspace, [
@@ -332,7 +398,7 @@ Future<List<GitCommit>> readGitLog(
       '--pretty=format:%H%x1f%an%x1f%ar%x1f%s',
       if (path != null && path.isNotEmpty) '--',
       if (path != null && path.isNotEmpty) path,
-    ]);
+    ], fs: fs);
     if (result.code != 0) return const [];
     return [
       for (final line in result.out.split('\n'))
@@ -350,9 +416,14 @@ Future<List<GitCommit>> readGitLog(
 }
 
 /// `git blame` for one file, one entry per source line.
-Future<GitResult> readGitBlame(String workspace, String path) async {
+Future<GitResult> readGitBlame(
+  String workspace,
+  String path, {
+  WorkspaceFs? fs,
+}) async {
   try {
-    final result = await _git(workspace, ['blame', '--date=short', path]);
+    final result =
+        await _git(workspace, ['blame', '--date=short', path], fs: fs);
     return GitResult(
       result.code == 0,
       result.code == 0 ? result.out : result.err,
@@ -362,9 +433,16 @@ Future<GitResult> readGitBlame(String workspace, String path) async {
   }
 }
 
-Future<List<String>> readGitBranches(String workspace) async {
+Future<List<String>> readGitBranches(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
   try {
-    final result = await _git(workspace, ['branch', '--format=%(refname:short)']);
+    final result = await _git(
+      workspace,
+      ['branch', '--format=%(refname:short)'],
+      fs: fs,
+    );
     if (result.code != 0) return const [];
     return result.out
         .split('\n')
@@ -379,14 +457,24 @@ Future<List<String>> readGitBranches(String workspace) async {
 Future<GitResult> pushBranch(
   String workspace, {
   bool setUpstream = false,
+  WorkspaceFs? fs,
 }) async {
   try {
-    final branch = await _git(workspace, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    final branch = await _git(
+      workspace,
+      ['rev-parse', '--abbrev-ref', 'HEAD'],
+      fs: fs,
+    );
     final name = branch.out.trim();
     final args = setUpstream && name.isNotEmpty
         ? ['push', '-u', 'origin', name]
         : ['push'];
-    final result = await _git(workspace, args, timeout: const Duration(minutes: 2));
+    final result = await _git(
+      workspace,
+      args,
+      timeout: const Duration(minutes: 2),
+      fs: fs,
+    );
     return GitResult(
       result.code == 0,
       result.code == 0 ? result.out : result.err,
@@ -396,10 +484,17 @@ Future<GitResult> pushBranch(
   }
 }
 
-Future<GitResult> pullBranch(String workspace) async {
+Future<GitResult> pullBranch(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
   try {
-    final result = await _git(workspace, ['pull', '--ff-only'],
-        timeout: const Duration(minutes: 2));
+    final result = await _git(
+      workspace,
+      ['pull', '--ff-only'],
+      timeout: const Duration(minutes: 2),
+      fs: fs,
+    );
     return GitResult(
       result.code == 0,
       result.code == 0 ? result.out : result.err,
@@ -409,10 +504,17 @@ Future<GitResult> pullBranch(String workspace) async {
   }
 }
 
-Future<GitResult> fetchRemote(String workspace) async {
+Future<GitResult> fetchRemote(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
   try {
-    final result = await _git(workspace, ['fetch', '--prune'],
-        timeout: const Duration(minutes: 2));
+    final result = await _git(
+      workspace,
+      ['fetch', '--prune'],
+      timeout: const Duration(minutes: 2),
+      fs: fs,
+    );
     return GitResult(
       result.code == 0,
       result.code == 0 ? result.out : result.err,
@@ -423,7 +525,11 @@ Future<GitResult> fetchRemote(String workspace) async {
 }
 
 /// Patch and stat for one commit, shown when a history row is opened.
-Future<GitResult> readCommitDetail(String workspace, String hash) async {
+Future<GitResult> readCommitDetail(
+  String workspace,
+  String hash, {
+  WorkspaceFs? fs,
+}) async {
   try {
     final result = await _git(workspace, [
       'show',
@@ -431,7 +537,7 @@ Future<GitResult> readCommitDetail(String workspace, String hash) async {
       '--patch',
       '--no-color',
       hash,
-    ]);
+    ], fs: fs);
     return GitResult(
       result.code == 0,
       result.code == 0 ? result.out : result.err,

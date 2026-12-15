@@ -103,6 +103,16 @@ String get _dartExecutable {
       Platform.executable.endsWith('dart.exe')) {
     return Platform.executable;
   }
+  // `flutter test` runs the test in flutter_tester, so the resolved executable
+  // is not a Dart VM. Prefer the SDK's bundled Dart when Flutter set the root.
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  if (flutterRoot != null && flutterRoot.isNotEmpty) {
+    final bundled = File(
+      '$flutterRoot/bin/cache/dart-sdk/bin/dart'
+      '${Platform.isWindows ? '.exe' : ''}',
+    );
+    if (bundled.existsSync()) return bundled.path;
+  }
   final dir = Directory(Platform.resolvedExecutable).parent;
   final cacheDart = File('${dir.path}${Platform.pathSeparator}cache${Platform
       .pathSeparator}dart-sdk${Platform.pathSeparator}bin${Platform

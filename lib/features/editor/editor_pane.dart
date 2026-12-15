@@ -660,9 +660,7 @@ class _EditorPaneState extends State<EditorPane> {
         }
       }
       var before = tab?.controller.text;
-      if (before == null) {
-        before = (await widget.state.fs.read(path)).text;
-      }
+      before ??= (await widget.state.fs.read(path)).text;
       if (before == null) continue;
       final after = edit.applyTo(path, before);
       if (after == null) continue;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/services/git.dart';
+import '../../core/services/workspace_fs.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
@@ -328,6 +329,7 @@ class _GitSectionState extends State<GitSection> {
         workspace: widget.state.settings.workspacePath,
         change: change,
         staged: staged,
+        fs: widget.state.fs.isRemote ? widget.state.fs : null,
       ),
     );
   }
@@ -579,11 +581,13 @@ class _DiffDialog extends StatelessWidget {
   final String workspace;
   final GitChange change;
   final bool staged;
+  final WorkspaceFs? fs;
 
   const _DiffDialog({
     required this.workspace,
     required this.change,
     required this.staged,
+    this.fs,
   });
 
   @override
@@ -644,7 +648,12 @@ class _DiffDialog extends StatelessWidget {
             const Divider(height: 1, thickness: 1, color: AgColors.border),
             Expanded(
               child: FutureBuilder<GitResult>(
-                future: readGitDiff(workspace, change.path, staged: staged),
+                future: readGitDiff(
+                  workspace,
+                  change.path,
+                  staged: staged,
+                  fs: fs,
+                ),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState != ConnectionState.done) {
                     return const Center(
@@ -787,6 +796,7 @@ class _HistoryDialog extends StatelessWidget {
                             final detail = await readCommitDetail(
                               state.settings.workspacePath,
                               commit.hash,
+                              fs: state.fs.isRemote ? state.fs : null,
                             );
                             if (!context.mounted) return;
                             await showDialog<void>(

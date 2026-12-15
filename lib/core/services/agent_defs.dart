@@ -72,7 +72,7 @@ class AgentDefinition {
       );
 
   String render() {
-    final buffer = StringBuffer('You are the "${name}" subagent.');
+    final buffer = StringBuffer('You are the "$name" subagent.');
     if (description.isNotEmpty) buffer.writeln(description);
     if (tools.isNotEmpty) {
       buffer.writeln('Restrict yourself to these tools: ${tools.join(', ')}.');

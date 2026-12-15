@@ -43,7 +43,7 @@ void main() {
       final deletion = unifiedDiff('a\nb\n', 'a\n');
       expect(deletion, contains('- b'));
 
-      final append = unifiedDiff('a\n', 'a\nb\nc\n');
+      expect(unifiedDiff('a\n', 'a\nb\nc\n'), contains('+ c'));
       expect(diffStat('a\n', 'a\nb\nc\n'), (added: 2, removed: 0));
     });
 

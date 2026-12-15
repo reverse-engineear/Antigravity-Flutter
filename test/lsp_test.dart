@@ -4,6 +4,45 @@ import 'dart:io';
 import 'package:antigravity_flutter/core/services/lsp.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+String get _dartExecutable {
+  if (Platform.executable.endsWith('dart') ||
+      Platform.executable.endsWith('dart.exe')) {
+    return Platform.executable;
+  }
+  // `flutter test` runs the test in flutter_tester, so the resolved executable
+  // is not a Dart VM. Prefer the SDK's bundled Dart when Flutter set the root.
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  if (flutterRoot != null && flutterRoot.isNotEmpty) {
+    final bundled = File(
+      '$flutterRoot/bin/cache/dart-sdk/bin/dart'
+      '${Platform.isWindows ? '.exe' : ''}',
+    );
+    if (bundled.existsSync()) return bundled.path;
+  }
+  final dir = Directory(Platform.resolvedExecutable).parent;
+  final cacheDart = File('${dir.path}${Platform.pathSeparator}cache${Platform
+      .pathSeparator}dart-sdk${Platform.pathSeparator}bin${Platform
+      .pathSeparator}dart${Platform.isWindows ? '.exe' : ''}');
+  if (cacheDart.existsSync()) return cacheDart.path;
+
+  try {
+    final res = Process.runSync(
+        Platform.isWindows ? 'where' : 'which', ['dart']);
+    if (res.exitCode == 0 && res.stdout
+        .toString()
+        .trim()
+        .isNotEmpty) {
+      final lines = res.stdout.toString().trim().split(RegExp(r'\r?\n'));
+      for (final l in lines) {
+        final trimmed = l.trim();
+        if (trimmed.endsWith('.exe')) return trimmed;
+        if (trimmed.endsWith('.bat') && Platform.isWindows) return trimmed;
+      }
+    }
+  } catch (_) {}
+  return Platform.isWindows ? 'dart.bat' : 'dart';
+}
+
 void main() {
   group('framing', () {
     test('encodes a Content-Length header and decodes split chunks', () {
@@ -179,7 +218,7 @@ void main() {
       final manager = LspManager(servers: [
         LspServerConfig(
           name: 'fake',
-          command: Platform.resolvedExecutable,
+          command: _dartExecutable,
           args: ['${Directory.current.path}/test/fixtures/fake_lsp_server.dart'],
           extensions: ['.dart'],
         ),

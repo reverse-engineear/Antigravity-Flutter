@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:antigravity_flutter/core/services/llm.dart';
+import 'package:antigravity_flutter/core/state/automation_hub.dart';
 import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 

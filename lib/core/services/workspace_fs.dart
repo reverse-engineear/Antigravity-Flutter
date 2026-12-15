@@ -107,9 +107,7 @@ class FsText {
 
   const FsText(this.text, this.error);
 
-  const FsText.missing([String error = 'File not found.'])
-      : text = null,
-        error = error;
+  const FsText.missing([this.error = 'File not found.']) : text = null;
 }
 
 /// One command's outcome, already merged the way tool results show it.

@@ -4,7 +4,7 @@
 # This file should be version controlled and should not be manually edited.
 
 version:
-  revision: "5fc346839b5d0eef006ed8404392afb4dfae428d"
+  revision: "445d75ae0758d7e706e83cec06d42c72d900e942"
   channel: "stable"
 
 project_type: app
@@ -13,11 +13,11 @@ project_type: app
 migration:
   platforms:
     - platform: root
-      create_revision: 5fc346839b5d0eef006ed8404392afb4dfae428d
-      base_revision: 5fc346839b5d0eef006ed8404392afb4dfae428d
+      create_revision: 445d75ae0758d7e706e83cec06d42c72d900e942
+      base_revision: 445d75ae0758d7e706e83cec06d42c72d900e942
     - platform: linux
-      create_revision: 5fc346839b5d0eef006ed8404392afb4dfae428d
-      base_revision: 5fc346839b5d0eef006ed8404392afb4dfae428d
+      create_revision: 445d75ae0758d7e706e83cec06d42c72d900e942
+      base_revision: 445d75ae0758d7e706e83cec06d42c72d900e942
     - platform: macos
       create_revision: 5fc346839b5d0eef006ed8404392afb4dfae428d
       base_revision: 5fc346839b5d0eef006ed8404392afb4dfae428d

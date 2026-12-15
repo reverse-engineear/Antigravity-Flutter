@@ -34,7 +34,8 @@ final appStateProvider = ChangeNotifierProvider<AppState>((ref) {
     ref.watch(conversationStoreProvider),
     launchRequest: ref.watch(launchRequestProvider),
   );
-  ref.onDispose(state.dispose);
+  // ChangeNotifierProvider already disposes the notifier; registering it here
+  // too would dispose the engine twice and trip the notifier's debug check.
   unawaited(state.init());
   return state;
 });
