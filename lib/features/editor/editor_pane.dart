@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 
+import '../../core/services/diff.dart';
 import '../../core/services/lsp.dart';
 import '../../core/services/workspace.dart';
 import '../../core/state/app_state.dart';
@@ -475,6 +476,35 @@ class _EditorPaneState extends State<EditorPane> {
     );
   }
 
+  /// Shows the buffer against the last saved version, with an option to drop
+  /// the unsaved edits.
+  Future<void> _showChanges() async {
+    if (_tabs.isEmpty) return;
+    final tab = _tabs[_active];
+    final before = tab.saved;
+    final after = tab.controller.text;
+    if (before == after) {
+      _snack('No unsaved changes in ${tab.title}.');
+      return;
+    }
+    final revert = await showDialog<bool>(
+      context: context,
+      builder: (context) => _DiffDialog(
+        path: tab.path,
+        before: before,
+        after: after,
+      ),
+    );
+    if (revert != true || !mounted) return;
+    setState(() {
+      tab.controller.value = TextEditingValue(
+        text: before,
+        selection: TextSelection.collapsed(offset: before.length),
+      );
+    });
+    _snack('Reverted ${tab.title} to the saved version.');
+  }
+
   /// Lists every reference to the symbol under the caret; picking one opens it.
   Future<void> _findReferences() async {
     if (_tabs.isEmpty) return;
@@ -929,6 +959,12 @@ class _EditorPaneState extends State<EditorPane> {
             onPressed: tab.completing ? null : _complete,
           ),
           IconSquareButton(
+            icon: Icons.difference_outlined,
+            tooltip: 'Changes in this file',
+            active: tab.dirty,
+            onPressed: _showChanges,
+          ),
+          IconSquareButton(
             icon: Icons.save_outlined,
             tooltip: 'Save (Ctrl/Cmd+S)',
             active: tab.dirty,
@@ -1040,6 +1076,10 @@ class _EditorPaneState extends State<EditorPane> {
           shift: true,
         ): _complete,
         const SingleActivator(LogicalKeyboardKey.f12): _goToDefinition,
+        const SingleActivator(LogicalKeyboardKey.keyD, control: true): () {
+          // Ctrl/Cmd+D opens the saved-vs-buffer comparison.
+          _showChanges();
+        },
         const SingleActivator(LogicalKeyboardKey.f12, shift: true):
             _findReferences,
         const SingleActivator(
@@ -1052,6 +1092,9 @@ class _EditorPaneState extends State<EditorPane> {
           meta: true,
           shift: true,
         ): _showSymbols,
+        const SingleActivator(LogicalKeyboardKey.keyD, meta: true): () {
+          _showChanges();
+        },
         const SingleActivator(
           LogicalKeyboardKey.keyF,
           shift: true,
@@ -1663,6 +1706,139 @@ class _SymbolsDialogState extends State<_SymbolsDialog> {
                         );
                       },
                     ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Saved-vs-buffer comparison with an optional revert.
+class _DiffDialog extends StatelessWidget {
+  final String path;
+  final String before;
+  final String after;
+
+  const _DiffDialog({
+    required this.path,
+    required this.before,
+    required this.after,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final diff = unifiedDiff(before, after, label: path);
+    final stat = diffStat(before, after);
+    final lines = diff.split('\n');
+    return Dialog(
+      backgroundColor: AgColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: SizedBox(
+        width: 760,
+        height: 520,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+              child: Row(
+                children: [
+                  const Text(
+                    'Unsaved changes',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      path,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontFamily: 'monospace',
+                        color: AgColors.textFaint,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '+${stat.added}  −${stat.removed}',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontFamily: 'monospace',
+                      color: AgColors.textDim,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  IconSquareButton(
+                    icon: Icons.close,
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: AgColors.border),
+            Expanded(
+              child: Container(
+                color: AgColors.canvas,
+                child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  itemCount: lines.length,
+                  itemBuilder: (context, index) {
+                    final line = lines[index];
+                    final Color color;
+                    if (line.startsWith('+++') || line.startsWith('---')) {
+                      color = AgColors.textFaint;
+                    } else if (line.startsWith('@@')) {
+                      color = AgColors.accent;
+                    } else if (line.startsWith('+')) {
+                      color = AgColors.green;
+                    } else if (line.startsWith('-')) {
+                      color = AgColors.red;
+                    } else {
+                      color = AgColors.textDim;
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 1,
+                      ),
+                      child: Text(
+                        line,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontFamily: 'monospace',
+                          height: 1.4,
+                          color: color,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            const Divider(height: 1, color: AgColors.border),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(false),
+                    child: const Text('Keep editing'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () => Navigator.of(context).pop(true),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AgColors.red,
+                    ),
+                    child: const Text('Revert'),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'diff.dart';
 import 'workspace.dart';
 import 'workspace_fs.dart';
 
@@ -538,34 +539,8 @@ class ToolRunner {
     return text.trim();
   }
 
-  String _diff(String before, String after, String label) {
-    final oldLines = before.split('\n');
-    final newLines = after.split('\n');
-    var prefix = 0;
-    while (prefix < oldLines.length &&
-        prefix < newLines.length &&
-        oldLines[prefix] == newLines[prefix]) {
-      prefix++;
-    }
-    var suffix = 0;
-    while (suffix < oldLines.length - prefix &&
-        suffix < newLines.length - prefix &&
-        oldLines[oldLines.length - 1 - suffix] ==
-            newLines[newLines.length - 1 - suffix]) {
-      suffix++;
-    }
-    final removed = oldLines.sublist(prefix, oldLines.length - suffix);
-    final added = newLines.sublist(prefix, newLines.length - suffix);
-    final buffer = StringBuffer('--- a/$label\n+++ b/$label\n');
-    buffer.writeln('@@ line ${prefix + 1} @@');
-    for (final line in removed) {
-      buffer.writeln('- $line');
-    }
-    for (final line in added) {
-      buffer.writeln('+ $line');
-    }
-    return buffer.toString();
-  }
+  String _diff(String before, String after, String label) =>
+      unifiedDiff(before, after, label: label);
 }
 
 /// Sorts and de-duplicates the leading `import` block of a Dart file. Directives

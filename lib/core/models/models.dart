@@ -186,7 +186,7 @@ const Set<String> kKnownModelIds = {
 // ---------------------------------------------------------------------------
 
 /// Semantic version shown in Settings and compared by the update checker.
-const String kAppVersion = '0.7.1';
+const String kAppVersion = '0.7.2';
 
 class ToolSpec {
   final String name;

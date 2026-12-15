@@ -32,7 +32,7 @@ desktop, and snapshot the workspace before changing it.
 | Checkpoints: pre-images before edits, bounded snapshots before commands/MCP, rewind | done |
 | Browser subagent: Chromium over CDP, tabs, downloads, uploads, screenshots | done |
 | Artifacts panel: detection, previews, pin/remove, open in editor | done |
-| Editor pane: workspace tree, tabs, edit/save, Markdown preview | done |
+| Editor pane: workspace tree, tabs, edit/save, Markdown preview, unsaved-changes diff with revert | done |
 | Language servers: LSP client, diagnostics, completion, hover, definition, references, symbols, formatting, format-on-save | done |
 | Task list: `update_tasks`/`update_steps`, checklist in chat and panel | done |
 | Automation hub: permissions, schedules, memory, inbox, custom agents, skills | done |
@@ -356,7 +356,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **147 tests pass**, and `dart analyze lib` reports
+Result at the time of writing: **152 tests pass**, and `dart analyze lib` reports
 0 errors and 0 warnings.
 
 The widget layer was type-checked against the Flutter framework sources with the
@@ -393,9 +393,10 @@ constructor arguments, wrong setters and missing imports exactly as
 - Language servers are real LSP clients (stdio with `Content-Length`
   framing), configured through `.antigravity/lsp.json` with built-in Dart,
   TypeScript, Python, Rust, Go and C/C++ defaults. A server that is not installed
-  simply leaves that language without intelligence. Rename/refactor and code
-  actions are not wired yet; inline diffs, multi-cursor and HTML rendering are
-  also absent.
+  simply leaves that language without intelligence. Rename/refactor is not
+  wired yet; multi-cursor and HTML rendering are absent. Tool cards show unified
+  diffs, and the editor compares the buffer with the saved file (Ctrl/Cmd+D)
+  and can revert it.
 - OS tray, deep links, WebAuthn/passkeys and device chooser need platform or
   Electron hooks that are not available in this environment. A WSL workspace
   assumes the `wsl` launcher exists (Windows hosts); elsewhere use SSH.
