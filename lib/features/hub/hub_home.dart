@@ -591,87 +591,236 @@ class _ToolChipState extends State<_ToolChip> {
           builder: (context, constraints) {
             final cap = math.max(
               80.0,
-              math.min(460.0, constraints.maxWidth - 190),
+              math.min(460.0, constraints.maxWidth - 210),
             );
-            return GestureDetector(
-              onTap: () => setState(() => _open = !_open),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF111113),
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(color: const Color(0xFF232326)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 13, color: HubColors.textDim),
-                    const SizedBox(width: 7),
-                    Text(call.name,
-                        style: hubText(12, color: HubColors.textBody)),
-                    if (summary.isNotEmpty) ...[
+            return MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: () => setState(() => _open = !_open),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF111113),
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(color: const Color(0xFF232326)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 13, color: HubColors.textDim),
+                      const SizedBox(width: 7),
+                      Text(call.name,
+                          style: hubText(12, color: HubColors.textBody)),
+                      if (summary.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: cap),
+                          child: Text(
+                            summary,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: hubText(11.5, color: HubColors.textFaint),
+                          ),
+                        ),
+                      ],
                       const SizedBox(width: 8),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: cap),
-                        child: Text(
-                          summary,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: hubText(11.5, color: HubColors.textFaint),
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration:
+                            BoxDecoration(color: color, shape: BoxShape.circle),
+                      ),
+                      // A row that only reacts to a click nobody knows about
+                      // stays collapsed; the chevron is the affordance.
+                      const SizedBox(width: 4),
+                      AnimatedRotation(
+                        turns: _open ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 140),
+                        child: const Icon(
+                          Icons.keyboard_arrow_down,
+                          size: 15,
+                          color: HubColors.textDim,
                         ),
                       ),
                     ],
-                    const SizedBox(width: 8),
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration:
-                          BoxDecoration(color: color, shape: BoxShape.circle),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             );
           },
         ),
-        if (_open)
+        if (_open) _expanded(icon, color),
+      ],
+    );
+  }
+
+  String _statusLabel(ToolStatus status) => switch (status) {
+        ToolStatus.done => 'completed',
+        ToolStatus.failed => 'failed',
+        ToolStatus.denied => 'denied',
+        ToolStatus.running => 'running',
+        ToolStatus.proposed => 'awaiting approval',
+      };
+
+  /// The call body, dressed the way an editor shows a shell session: a title
+  /// bar with the tool name and status, then the command or arguments.
+  Widget _expanded(IconData icon, Color color) {
+    final call = widget.call;
+    final output = (call.output ?? '').trim();
+    return Container(
+      margin: const EdgeInsets.only(top: 6, left: 10),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xFF0D0E11),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFF232326)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Container(
-            margin: const EdgeInsets.only(top: 6, left: 10),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0E0E10),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFF232326)),
+            color: const Color(0xFF15151A),
+            padding: const EdgeInsets.fromLTRB(10, 5, 5, 5),
+            child: Row(
+              children: [
+                Icon(icon, size: 12, color: HubColors.textDim),
+                const SizedBox(width: 6),
+                Text(call.name,
+                    style: hubText(11.5,
+                        color: HubColors.textBody, weight: FontWeight.w600)),
+                const SizedBox(width: 8),
+                Text(_statusLabel(call.status), style: hubText(11, color: color)),
+                const Spacer(),
+                HubIconButton(
+                  icon: Icons.content_copy,
+                  size: 12,
+                  box: 22,
+                  tooltip: output.isEmpty ? 'Copy arguments' : 'Copy output',
+                  onTap: () {
+                    final text = output.isEmpty
+                        ? call.args.entries
+                            .map((e) => '${e.key}: ${e.value}')
+                            .join('\n')
+                        : call.output!.trimRight();
+                    Clipboard.setData(ClipboardData(text: text));
+                  },
+                ),
+              ],
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  call.args.entries.map((e) => '${e.key}: ${e.value}').join('\n'),
-                  style: _mono,
-                ),
+                _commandBlock(),
                 if (_preview != null) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 9),
                   _preview!,
                 ],
-                if ((call.output ?? '').trim().isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Container(height: 1, color: const Color(0xFF232326)),
-                  const SizedBox(height: 8),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 280),
-                    child: SingleChildScrollView(
-                      child: SelectableText(
-                        call.output!.trimRight(),
-                        style: _mono.copyWith(color: HubColors.textBody),
-                      ),
-                    ),
-                  ),
+                if (output.isNotEmpty) ...[
+                  const SizedBox(height: 9),
+                  _outputBlock(),
                 ],
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// The shell command with a prompt glyph, or the raw arguments for tools
+  /// that are not shell runs.
+  Widget _commandBlock() {
+    final call = widget.call;
+    final shell =
+        call.name == 'run_command' || call.name == 'terminal';
+    final command = call.args['CommandLine']?.toString() ?? '';
+    final cwd = call.args['Cwd']?.toString() ?? '';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF08080A),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFF1E1E22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (shell && command.trim().isNotEmpty)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(r'$ ', style: _mono.copyWith(color: HubColors.green)),
+                Expanded(
+                  child: SelectableText(
+                    command,
+                    style: _mono.copyWith(color: const Color(0xFFCFE3FF)),
+                  ),
+                ),
+              ],
+            )
+          else
+            for (final entry in call.args.entries)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${entry.key}  ',
+                        style: _mono.copyWith(color: HubColors.textFaint),
+                      ),
+                      TextSpan(
+                        text: '${entry.value}',
+                        style: _mono.copyWith(color: HubColors.textBody),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          if (shell && cwd.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text('cwd  $cwd',
+                  style: _mono.copyWith(color: HubColors.textFaint)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _outputBlock() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('OUTPUT',
+            style: hubText(10,
+                color: HubColors.textFaint,
+                weight: FontWeight.w600,
+                letterSpacing: 0.8)),
+        const SizedBox(height: 4),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(9),
+          decoration: BoxDecoration(
+            color: const Color(0xFF08080A),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: const Color(0xFF1E1E22)),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                widget.call.output!.trimRight(),
+                style: _mono.copyWith(color: HubColors.textBody),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
