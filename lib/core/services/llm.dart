@@ -247,7 +247,22 @@ class GeminiClient implements LlmClient {
         .transform(utf8.decoder)
         .transform(const LineSplitter())) {
       final trimmed = line.trim();
-      if (!trimmed.startsWith('data:')) continue;
+      if (trimmed.isEmpty) continue;
+      if (!trimmed.startsWith('data:')) {
+        // Some gateways answer a streaming request with one plain JSON
+        // document instead of SSE — normally an error envelope. Surface it
+        // instead of treating the turn as an empty model reply.
+        try {
+          final doc = jsonDecode(trimmed);
+          if (doc is Map && doc['error'] != null) {
+            final error = doc['error'];
+            final message = error is Map ? (error['message'] ?? error) : error;
+            yield LlmFailure('Provider stream error: $message');
+            return;
+          }
+        } catch (_) {}
+        continue;
+      }
       final payload = trimmed.substring(5).trim();
       if (payload.isEmpty || payload == '[DONE]') continue;
       Map<String, dynamic> chunk;
@@ -426,6 +441,11 @@ class OpenAiClient implements LlmClient {
       'messages': messages,
       'stream': true,
       'stream_options': {'include_usage': true},
+      // Without an explicit cap, OpenAI-compatible gateways fall back to a
+      // small default (often 2048) and silently truncate a multi-file JSON
+      // reply, which then looks like a malformed generation. Ask for a full
+      // response and let the provider clamp it to the model's own limit.
+      'max_tokens': 8192,
       if (tools.isNotEmpty) 'tools': tools.map((t) => t.toOpenAi()).toList(),
     };
 
@@ -465,7 +485,22 @@ class OpenAiClient implements LlmClient {
         .transform(utf8.decoder)
         .transform(const LineSplitter())) {
       final trimmed = line.trim();
-      if (!trimmed.startsWith('data:')) continue;
+      if (trimmed.isEmpty) continue;
+      if (!trimmed.startsWith('data:')) {
+        // Some gateways answer a streaming request with one plain JSON
+        // document instead of SSE — normally an error envelope. Surface it
+        // instead of treating the turn as an empty model reply.
+        try {
+          final doc = jsonDecode(trimmed);
+          if (doc is Map && doc['error'] != null) {
+            final error = doc['error'];
+            final message = error is Map ? (error['message'] ?? error) : error;
+            yield LlmFailure('Provider stream error: $message');
+            return;
+          }
+        } catch (_) {}
+        continue;
+      }
       final payload = trimmed.substring(5).trim();
       if (payload.isEmpty) continue;
       if (payload == '[DONE]') break;

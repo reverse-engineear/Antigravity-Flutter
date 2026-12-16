@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
@@ -352,10 +353,13 @@ class PipelineReport {
 
 /// Pulls a JSON object out of a model reply: tolerates code fences, leading
 /// prose and trailing commentary. Returns null when no balanced object exists.
+///
+/// The reply is scanned as a whole instead of unwrapping the first fenced
+/// block first: generated file content routinely contains its own markdown
+/// fences (a README with shell examples), and unwrapping those would throw
+/// away the `{"files": …}` envelope around them.
 Map<String, dynamic>? extractJsonObject(String text) {
-  var body = text.trim();
-  final fence = RegExp(r'```(?:json)?\s*([\s\S]*?)```').firstMatch(body);
-  if (fence != null) body = fence.group(1)!.trim();
+  final body = text.trim();
   var start = body.indexOf('{');
   while (start != -1) {
     var depth = 0;
@@ -652,6 +656,7 @@ class DevPipeline {
 
   bool _cancelled = false;
   bool Function()? _isCancelled;
+  PipelineStage _currentStage = PipelineStage.requirements;
 
   void cancel() => _cancelled = true;
 
@@ -675,6 +680,7 @@ class DevPipeline {
     Future<_Outcome> Function() body,
   ) async {
     final started = DateTime.now();
+    _currentStage = stage;
     _emit(stage, 'Started: $title');
     _Outcome outcome;
     try {
@@ -759,26 +765,80 @@ class DevPipeline {
     return record;
   }
 
+  /// One model turn with transport retries.
+  ///
+  /// A dropped connection used to look exactly like "the model replied with
+  /// something unusable", which silently degraded a run into a fallback plan.
+  /// Retry a transient failure a few times before giving up, and surface the
+  /// error in the stage log when it is real.
+  Future<String?> _askText(String system, String user) async {
+    Object? last;
+    const delays = [2, 6, 14, 30];
+    for (var attempt = 0; attempt < delays.length; attempt++) {
+      if (_stop()) return null;
+      try {
+        final reply = await complete(system, user);
+        _debugReply(system, user, reply);
+        if (reply.trim().isNotEmpty) return reply;
+        last = 'empty reply';
+      } catch (error) {
+        last = error;
+      }
+      if (attempt < delays.length - 1) {
+        _emit(
+          _currentStage,
+          'Model request failed (${_errorText(last)}); retrying',
+          ok: false,
+        );
+        await Future<void>.delayed(Duration(seconds: delays[attempt]));
+      }
+    }
+    _emit(
+      _currentStage,
+      'Model request gave up after ${delays.length} attempts: '
+      '${_errorText(last)}',
+      ok: false,
+    );
+    return null;
+  }
+
+  /// Dumps model turns when `AGY_DEBUG_LLM` is set, so a malformed generation
+  /// can be inspected instead of guessed at.
+  void _debugReply(String system, String user, String reply) {
+    final dir = Platform.environment['AGY_DEBUG_LLM'];
+    if (dir == null || dir.isEmpty || _debugCount > 40) return;
+    try {
+      final n = (_debugCount++).toString().padLeft(3, '0');
+      final f = File('$dir/turn_$n.txt')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('=== SYSTEM ===\n$system\n=== USER ===\n$user\n'
+            '=== REPLY ===\n$reply\n');
+    } catch (_) {}
+  }
+
+  int _debugCount = 0;
+
+  static String _errorText(Object? error) {
+    final text = error?.toString() ?? 'unknown error';
+    return text.length <= 160 ? text : '${text.substring(0, 160)}…';
+  }
+
   Future<Map<String, dynamic>?> _askJson(
     String system,
     String user, {
     bool repaired = false,
   }) async {
-    String answer;
-    try {
-      answer = await complete(system, user);
-    } catch (error) {
-      return null;
-    }
+    final answer = await _askText(system, user);
+    if (answer == null) return null;
     final decoded = extractJsonObject(answer);
     if (decoded != null) return decoded;
     if (repaired) return null;
-    final retry = await complete(
+    final retry = await _askText(
       system,
       '$user\n\nYour previous reply was not valid JSON. Reply with the JSON '
           'object only — no prose, no markdown fences.',
     );
-    return extractJsonObject(retry);
+    return retry == null ? null : extractJsonObject(retry);
   }
 
   Future<PipelineReport> run(
@@ -874,6 +934,7 @@ class DevPipeline {
     // Commands are authoritative after the files exist: manifests beat the
     // model's guesses.
     plan = await _resolveCommands(plan);
+    await _bootstrapDesktop(plan);
 
     // 5. Dependencies.
     var install = const CommandRecord(
@@ -1114,7 +1175,7 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
 
   Future<DevPlan> _design(DevRequest request, String analysis) async {
     final defaults = _presets(request.platform, request.smokeCommand);
-    final json = await _askJson(
+    var json = await _askJson(
       _system,
       'Request:\n${request.title}\n${request.brief}\n\nAnalysis:\n$analysis\n\n'
           'Design the project. Return JSON:\n'
@@ -1130,6 +1191,22 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
           '${defaults.install.isEmpty ? 'an empty string' : defaults.install} '
           'for install when unsure. Keep each task to at most 4 files.',
     );
+    if (json == null) {
+      _emit(
+        PipelineStage.architecture,
+        'Design reply unusable; retrying with a compact schema',
+        ok: false,
+      );
+      json = await _askJson(
+        _system,
+        'Project: ${request.title}\n${request.brief}\n\n'
+            'Return one compact JSON plan: {"stack": string, '
+            '"tasks": [{"id": string, "title": string, "files": [string], '
+            '"depends_on": [string], "instructions": string}], '
+            '"build": string, "test": string}. 2-4 tasks, one file each, '
+            'no prose.',
+      );
+    }
     if (json == null) return _fallbackPlan(request, defaults: defaults);
 
     final tasks = <DevTask>[];
@@ -1234,7 +1311,7 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
         done.add(task.id);
         if (result.error != null) {
           errors.add('${task.id}: ${result.error}');
-          continue;
+          if (result.files.isEmpty) continue;
         }
         for (final entry in result.files.entries) {
           if (!owners.containsKey(entry.key)) {
@@ -1288,20 +1365,102 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
           'Every path above must appear exactly once. No placeholders, no '
           'ellipses, no TODO stubs.',
     );
-    if (json == null) return _Generated(error: 'invalid JSON');
     final files = <String, String>{};
+    if (json != null) _collectFiles(json, files, task.files);
+    if (files.length < task.files.length) {
+      // A truncated or malformed batch reply is the most common generation
+      // failure: one long file runs into the provider's output limit and the
+      // whole JSON becomes unparseable. Ask again one file at a time, which
+      // also keeps each reply well under that limit.
+      final missing = task.files.where((f) => !files.containsKey(f)).toList();
+      if (missing.isNotEmpty) {
+        _emit(
+          PipelineStage.delegation,
+          '${task.id}: retrying ${missing.length} file(s) individually',
+          ok: false,
+        );
+      }
+      for (final path in missing) {
+        if (_stop()) break;
+        final content = await _askFile(
+          _system,
+          'Project: ${plan.summary}\nStack: ${plan.stack}\n\n'
+              'Task (${task.id}): ${task.title}\n'
+              'Instructions: ${task.instructions}\n\n'
+              'Write exactly one file: $path\n'
+              'Other files in the project (do not write them): $others\n\n'
+              'Return JSON {"path": "$path", "content": string} with the '
+              'complete file contents. No placeholders, no ellipses, no TODO '
+              'stubs.',
+        );
+        if (content == null) {
+          _emit(
+            PipelineStage.delegation,
+            '${task.id}: could not generate $path',
+            ok: false,
+          );
+          continue;
+        }
+        if (content.length > config.maxFileBytes) {
+          _emit(
+            PipelineStage.delegation,
+            '${task.id}: $path exceeds ${config.maxFileBytes} bytes',
+            ok: false,
+          );
+          continue;
+        }
+        files[path] = content;
+      }
+    }
+    if (files.isEmpty) return _Generated(error: 'invalid JSON');
+    final unproduced = task.files.where((f) => !files.containsKey(f)).toList();
+    return _Generated(
+      files: files,
+      error: unproduced.isEmpty ? null : 'missing ${unproduced.join(', ')}',
+    );
+  }
+
+  void _collectFiles(
+    Map<String, dynamic> json,
+    Map<String, String> into,
+    List<String> owned,
+  ) {
     for (final raw in (json['files'] as List? ?? const [])) {
       if (raw is! Map) continue;
       final path = (raw['path'] ?? '').toString().trim();
-      final content = raw['content']?.toString() ?? '';
+      // An empty body is legitimate: package markers such as
+      // `tests/__init__.py` are empty files. Only an absent `content` key
+      // means the model failed to produce the file.
+      final content = raw['content']?.toString();
       if (path.isEmpty || _isUnsafePath(path)) continue;
-      if (content.length > config.maxFileBytes) {
-        return _Generated(error: '$path exceeds ${config.maxFileBytes} bytes');
-      }
-      files[path] = content;
+      if (content == null) continue;
+      if (content.length > config.maxFileBytes) continue;
+      if (!owned.contains(path)) continue;
+      into[path] = content;
     }
-    if (files.isEmpty) return _Generated(error: 'no files in reply');
-    return _Generated(files: files);
+  }
+
+  /// Asks for a single file and tolerates models that answer with a code fence
+  /// or a bare file body instead of the requested JSON envelope.
+  Future<String?> _askFile(String system, String user) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final answer = await _askText(
+        system,
+        attempt == 0
+            ? user
+            : '$user\n\nReturn the JSON object only. If you cannot, return '
+                'only the file contents in one code block.',
+      );
+      if (answer == null) return null;
+      final json = extractJsonObject(answer);
+      if (json != null) {
+        final content = json['content']?.toString() ?? json['file']?.toString();
+        if (content != null) return content;
+      }
+      final fenced = _codeFence(answer);
+      if (fenced != null) return fenced;
+    }
+    return null;
   }
 
   Future<_Outcome> _repair(
@@ -1385,9 +1544,21 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
     if (!tests.ok) {
       return _Outcome(false, 'Tests failed (exit ${tests.exitCode}).', commands);
     }
-    final probe = request.smokeCommand.trim().isNotEmpty
+    final rawProbe = request.smokeCommand.trim().isNotEmpty
         ? request.smokeCommand
         : plan.runCommand.trim();
+    final probe = await _smokeWithFixture(rawProbe);
+    if (rawProbe.isNotEmpty && probe.isEmpty) {
+      // The plan's run command is prose or needs a hand-written input file;
+      // record that the smoke check was skipped rather than failing a project
+      // whose build and tests already passed.
+      return _Outcome(
+        true,
+        'Build and tests pass. Smoke check skipped: the run command needs '
+        'an input file.',
+        commands,
+      );
+    }
     if (probe.isNotEmpty && !_looksLikeDevServer(probe)) {
       final run = await _exec(probe, timeout: const Duration(minutes: 2));
       commands.add(run);
@@ -1419,6 +1590,23 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
     );
   }
 
+  /// Plans often express the run step with a placeholder (`python app.py
+  /// path/to/file.txt`). Swap it for a generated fixture when the command
+  /// takes a data file, so the smoke check still exercises the real entry
+  /// point instead of failing on a file that was never meant to exist.
+  Future<String> _smokeWithFixture(String probe) async {
+    if (probe.isEmpty) return probe;
+    final placeholder = RegExp(r'<[^>\s]+>|path/to/\S+').firstMatch(probe);
+    if (placeholder == null) return probe;
+    try {
+      final fixture = File('${Directory.systemTemp.path}/agy_smoke_input.txt');
+      await fixture.writeAsString('hello world\nthis is a smoke test\n');
+      return probe.replaceFirst(placeholder.group(0)!, fixture.path);
+    } catch (_) {
+      return '';
+    }
+  }
+
   Future<List<String>> _collectArtifacts(DevPlan plan) async {
     const roots = ['dist', 'build', 'out', 'coverage'];
     final artifacts = <String>[];
@@ -1435,6 +1623,22 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
           lower.endsWith('.exe') ||
           lower.endsWith('.sh')) {
         if (!artifacts.contains(file)) artifacts.add(file);
+      }
+    }
+    // Source-only apps (a Python desktop script, a small CLI) have no build
+    // directory; their entrypoint files are the deliverable.
+    if (artifacts.isEmpty) {
+      for (final file in _written.keys) {
+        final lower = file.toLowerCase();
+        if (lower.contains('test')) continue;
+        if (lower.endsWith('.py') ||
+            lower.endsWith('.dart') ||
+            lower.endsWith('.js') ||
+            lower.endsWith('.java') ||
+            lower.endsWith('.sh')) {
+          if (await fs.exists(file)) artifacts.add(file);
+        }
+        if (artifacts.length >= 10) break;
       }
     }
     return artifacts;
@@ -1457,7 +1661,31 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
     }
   }
 
+  /// Model-planned commands are prose as often as they are commands ("No build
+  /// step required; run the script directly"). Keep a real command, drop an
+  /// explanation, and normalise absolute interpreter paths a model guessed.
+  String _cleanCommand(String raw) {
+    var cmd = raw.trim();
+    if (cmd.isEmpty) return '';
+    if (RegExp(r'^(no|none|n/?a)\b', caseSensitive: false).hasMatch(cmd)) {
+      return '';
+    }
+    if (RegExp(r'\b(not required|not needed|no build|nothing to)\b',
+            caseSensitive: false)
+        .hasMatch(cmd)) {
+      return '';
+    }
+    cmd = cmd.replaceAll('/data/data/com.termux/files/usr/bin/', '');
+    return cmd;
+  }
+
   Future<DevPlan> _resolveCommands(DevPlan plan) async {
+    plan = plan.copyWith(
+      installCommand: _cleanCommand(plan.installCommand),
+      buildCommand: _cleanCommand(plan.buildCommand),
+      testCommand: _cleanCommand(plan.testCommand),
+      runCommand: _cleanCommand(plan.runCommand),
+    );
     final package = await fs.read('package.json');
     if (package.text != null) {
       try {
@@ -1494,14 +1722,71 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
     }
     if (await fs.exists('requirements.txt')) {
       final pip = await _which('pip3');
+      // Prefer pytest when it is importable; otherwise fall back to the
+      // stdlib runner so a pytest-less environment still runs the suite.
+      final probe = await fs.run(
+        'python3 -m pytest --version',
+        timeout: const Duration(seconds: 15),
+      );
+      final suiteDir = await fs.exists('tests')
+          ? 'tests'
+          : await fs.exists('test')
+              ? 'test'
+              : '';
+      final unittest = suiteDir.isEmpty
+          ? 'python3 -m unittest discover -v'
+          : 'python3 -m unittest discover -s $suiteDir -v';
       return plan.copyWith(
         installCommand: '$pip install -r requirements.txt',
+        // Python has no build step; byte-compiling every module still catches
+        // syntax errors before the tests run.
+        buildCommand: plan.buildCommand.isEmpty
+            ? 'python3 -m compileall -q .'
+            : plan.buildCommand,
         testCommand: plan.testCommand.isEmpty
-            ? 'python3 -m pytest -q'
+            ? (probe.exitCode == 0 ? 'python3 -m pytest -q' : unittest)
             : plan.testCommand,
       );
     }
     return plan;
+  }
+
+  /// A generated Flutter app has no desktop runner, and `flutter create .`
+  /// would overwrite the files the agents just wrote. Scaffold in a temp
+  /// directory and copy only the runner across.
+  Future<void> _bootstrapDesktop(DevPlan plan) async {
+    if (!await fs.exists('pubspec.yaml')) return;
+    if (!plan.stack.toLowerCase().contains('flutter')) return;
+    if (await fs.exists('linux')) return;
+    final flutter = await _which('flutter');
+    final name = await _projectName();
+    final temporary = '/tmp/agy_scaffold_$name';
+    await _stage(
+      PipelineStage.dependencies,
+      'Flutter runner scaffold',
+      () async {
+        final record = await _exec(
+          'rm -rf $temporary && $flutter create --platforms=linux '
+          '--project-name $name --no-pub $temporary && cp -a '
+          '$temporary/linux . && rm -rf $temporary',
+          stage: PipelineStage.dependencies,
+        );
+        return _Outcome(
+          record.ok,
+          record.ok
+              ? 'Added the linux/ desktop runner'
+              : 'Could not scaffold linux/: ${_firstLine(record.output, fallback: '')}',
+          [record],
+        );
+      },
+    );
+  }
+
+  Future<String> _projectName() async {
+    final pubspec = await fs.read('pubspec.yaml');
+    final match =
+        RegExp(r'^name:\s*([A-Za-z0-9_]+)', multiLine: true).firstMatch(pubspec.text ?? '');
+    return match?.group(1) ?? 'app';
   }
 
   Future<String> _which(String name) async {
@@ -1544,6 +1829,16 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
 
   static String _clip(String text, int limit) =>
       text.length <= limit ? text : '${text.substring(0, limit)}\n… truncated';
+
+  /// The first fenced code block, used when a model answers a file request with
+  /// code instead of the JSON envelope it was asked for.
+  static String? _codeFence(String text) {
+    final fence = RegExp(r'```[ \t]*[A-Za-z0-9_+-]*[ \t]*\n([\s\S]*?)```');
+    final match = fence.firstMatch(text);
+    final body = match?.group(1);
+    if (body == null || body.trim().isEmpty) return null;
+    return body;
+  }
 
   static bool _isUnsafePath(String path) {
     final clean = path.replaceAll('\\', '/').trim();

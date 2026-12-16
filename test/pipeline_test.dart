@@ -126,6 +126,16 @@ void main() {
     test('returns null when there is no object', () {
       expect(extractJsonObject('no json here'), isNull);
     });
+
+    test('keeps an envelope whose file content contains fences', () {
+      const reply = '{"files":[{"path":"README.md","content":"# App\\n\\n'
+          'Run:\\n```bash\\npython -m app\\n```\\n"}]}';
+      final json = extractJsonObject(reply);
+      final files = json?['files'] as List?;
+      expect(files, hasLength(1));
+      expect((files!.single as Map)['path'], 'README.md');
+      expect((files.single as Map)['content'], contains('python -m app'));
+    });
   });
 
   group('task ordering', () {
@@ -288,7 +298,11 @@ void main() {
         fs: LocalWorkspaceFs(root.path),
         complete: agent.call,
         onEvent: (event) {
-          if (event.stage == PipelineStage.requirements && event.ok) stages++;
+          if (event.stage == PipelineStage.requirements &&
+              event.ok &&
+              event.message.startsWith('Done')) {
+            stages++;
+          }
         },
       );
       final report = await pipeline.run(
@@ -356,5 +370,52 @@ void main() {
       expect(seen['a.py'], 1);
       expect(report.status, isNotNull);
     });
+
+    test('a truncated batch reply falls back to per-file requests', () async {
+      final agent = TruncatedBatchAgent();
+      final pipeline = DevPipeline(
+        fs: LocalWorkspaceFs(root.path),
+        complete: agent.call,
+        config: const PipelineConfig(maxFixIterations: 1),
+      );
+      final report = await pipeline.run(
+        const DevRequest(title: 'Resilience', brief: 'x', platform: 'python'),
+      );
+      expect(report.status, PipelineStatus.verified, reason: report.reason);
+      expect(agent.perFileRequests, 2);
+      expect(
+        File('${root.path}/main.py').readAsStringSync(),
+        contains('return a + b'),
+      );
+      expect(
+        File('${root.path}/test_main.py').readAsStringSync(),
+        contains('assert main.add(1, 1) == 2'),
+      );
+    });
   });
+}
+
+/// Returns a batch reply cut off mid-string (what an output-token limit looks
+/// like) and then answers the per-file fallback with a code fence instead of
+/// the requested JSON envelope.
+class TruncatedBatchAgent extends ScriptedAgent {
+  int perFileRequests = 0;
+
+  @override
+  Future<String> call(String system, String user) async {
+    final single = RegExp(r'Write exactly one file: (\S+)').firstMatch(user);
+    if (single != null) {
+      perFileRequests++;
+      final path = single.group(1)!;
+      if (path == 'main.py') {
+        return '```python\ndef add(a, b):\n    return a + b\n```';
+      }
+      return '```python\nimport main\n\nassert main.add(1, 1) == 2\n```';
+    }
+    if (user.contains('Your task (')) {
+      return '{"files":[{"path":"main.py","content":"def add(a, b):\\n    '
+          'return a +';
+    }
+    return super.call(system, user);
+  }
 }
