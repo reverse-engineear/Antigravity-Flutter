@@ -65,18 +65,28 @@ class LlmService {
   final AppSettings settings;
   LlmService(this.settings);
 
+  /// The credential a model uses: its own entry wins over the provider-wide
+  /// key, so two endpoints can hold different subscriptions.
+  String keyFor(ModelInfo model) {
+    final own = settings.modelApiKeys[model.label]?.trim() ?? '';
+    if (own.isNotEmpty) return own;
+    return model.provider == 'gemini'
+        ? settings.geminiApiKey
+        : settings.openaiApiKey;
+  }
+
   LlmClient clientFor(ModelInfo model) {
     switch (model.provider) {
       case 'openai':
         return OpenAiClient(
-          apiKey: settings.openaiApiKey,
+          apiKey: keyFor(model),
           baseUrl: model.baseUrl ?? settings.openaiBaseUrl,
           workspace: settings.workspacePath,
         );
       case 'gemini':
       default:
         return GeminiClient(
-          apiKey: settings.geminiApiKey,
+          apiKey: keyFor(model),
           workspace: settings.workspacePath,
         );
     }

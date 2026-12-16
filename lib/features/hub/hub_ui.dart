@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Palette sampled from the real Antigravity desktop agent (2.41.1 hub):
 /// canvas #070708, sidebar #111114, elevated row #19191a, accent #2f71e3.
@@ -691,6 +692,128 @@ class HubGhostButton extends StatelessWidget {
         textStyle: hubText(12.5),
       ),
       child: Text(label),
+    );
+  }
+}
+
+/// Re-paste dialog for a model credential. The token stays masked and can be
+/// dropped in from the clipboard, which is the common way to rotate a key.
+class HubApiKeyDialog extends StatefulWidget {
+  final String title;
+  final String subtitle;
+  final String current;
+
+  const HubApiKeyDialog({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.current,
+  });
+
+  /// Returns the new token, or null when the dialog is dismissed.
+  static Future<String?> show(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required String current,
+  }) {
+    return showDialog<String>(
+      context: context,
+      builder: (context) => HubApiKeyDialog(
+        title: title,
+        subtitle: subtitle,
+        current: current,
+      ),
+    );
+  }
+
+  @override
+  State<HubApiKeyDialog> createState() => _HubApiKeyDialogState();
+}
+
+class _HubApiKeyDialogState extends State<HubApiKeyDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.current);
+  bool _obscure = true;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = (data?.text ?? '').trim();
+    if (text.isEmpty) return;
+    _controller.text = text;
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return HubDialog(
+      title: widget.title,
+      subtitle: widget.subtitle,
+      width: 560,
+      children: [
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          obscureText: _obscure,
+          style: hubText(13),
+          cursorColor: HubColors.text,
+          onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+          decoration: InputDecoration(
+            hintText: 'Paste the token, e.g. sk-…',
+            hintStyle: hubText(12.5, color: HubColors.textFaint),
+            filled: true,
+            fillColor: const Color(0xFF141416),
+            isDense: true,
+            contentPadding: const EdgeInsets.all(12),
+            suffixIcon: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HubIconButton(
+                  icon: _obscure
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  tooltip: _obscure ? 'Show token' : 'Hide token',
+                  onTap: () => setState(() => _obscure = !_obscure),
+                ),
+                HubIconButton(
+                  icon: Icons.content_paste,
+                  tooltip: 'Paste from clipboard',
+                  onTap: _paste,
+                ),
+                const SizedBox(width: 6),
+              ],
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: HubColors.accent),
+            ),
+          ),
+        ),
+      ],
+      actions: [
+        HubGhostButton(
+          label: 'Cancel',
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        HubPrimaryButton(
+          label: 'Save',
+          onTap: () => Navigator.of(context).pop(_controller.text.trim()),
+        ),
+      ],
     );
   }
 }

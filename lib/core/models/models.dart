@@ -1589,6 +1589,11 @@ class AppSettings {
   String geminiApiKey;
   String openaiApiKey;
   String openaiBaseUrl;
+
+  /// Extra credentials keyed by model label. A model with an entry here uses
+  /// that key instead of the global provider key, so several endpoints can be
+  /// configured at once (one subscription per model, for example).
+  Map<String, String> modelApiKeys;
   String workspacePath;
   bool autoApproveTools;
   String defaultModelLabel;
@@ -1612,6 +1617,7 @@ class AppSettings {
     this.geminiApiKey = '',
     this.openaiApiKey = '',
     this.openaiBaseUrl = 'https://api.openai.com/v1',
+    Map<String, String>? modelApiKeys,
     this.workspacePath = '',
     this.autoApproveTools = false,
     this.defaultModelLabel = 'Gemini 3 Pro',
@@ -1631,12 +1637,14 @@ class AppSettings {
     this.workspaceDistro = '',
     this.workspaceContainer = '',
   })  : customModels = customModels ?? [],
-        mcpServers = mcpServers ?? [];
+        mcpServers = mcpServers ?? [],
+        modelApiKeys = modelApiKeys ?? {};
 
   Map<String, dynamic> toJson() => {
         'geminiApiKey': geminiApiKey,
         'openaiApiKey': openaiApiKey,
         'openaiBaseUrl': openaiBaseUrl,
+        'modelApiKeys': modelApiKeys,
         'workspacePath': workspacePath,
         'autoApproveTools': autoApproveTools,
         'defaultModelLabel': defaultModelLabel,
@@ -1662,6 +1670,10 @@ class AppSettings {
         openaiApiKey: json['openaiApiKey'] as String? ?? '',
         openaiBaseUrl:
             json['openaiBaseUrl'] as String? ?? 'https://api.openai.com/v1',
+        modelApiKeys: (json['modelApiKeys'] as Map?)?.map(
+              (key, value) => MapEntry('$key', '$value'),
+            ) ??
+            <String, String>{},
         workspacePath: json['workspacePath'] as String? ?? '',
         autoApproveTools: json['autoApproveTools'] as bool? ?? false,
         defaultModelLabel:

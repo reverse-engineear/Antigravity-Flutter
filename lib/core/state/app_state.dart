@@ -837,6 +837,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Credential used by [model]: its per-model key when set, else the
+  /// provider-wide key.
+  String apiKeyFor(ModelInfo model) {
+    final own = settings.modelApiKeys[model.label]?.trim() ?? '';
+    if (own.isNotEmpty) return own;
+    return model.provider == 'gemini'
+        ? settings.geminiApiKey
+        : settings.openaiApiKey;
+  }
+
+  bool hasApiKey(ModelInfo model) => apiKeyFor(model).isNotEmpty;
+
+  /// Stores a credential for one model without touching the provider default.
+  /// An empty value removes the override.
+  void setModelApiKey(String label, String key) {
+    if (key.trim().isEmpty) {
+      settings.modelApiKeys.remove(label);
+    } else {
+      settings.modelApiKeys[label] = key.trim();
+    }
+    _persist();
+    notifyListeners();
+  }
+
   void removeCustomModel(String label) {
     settings.customModels.removeWhere((m) => m.label == label);
     if (selectedModel.label == label) {

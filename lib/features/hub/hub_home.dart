@@ -884,11 +884,40 @@ class _HubComposerState extends State<HubComposer> {
                 widget.onOpenSettings?.call(3);
               }, trailing: const Icon(Icons.chevron_right,
                   size: 14, color: HubColors.textFaint)),
+              _menuItem(Icons.key_outlined, 'Set API key…', () {
+                setState(() => _modelOpen = false);
+                unawaited(_setApiKey());
+              }, trailing: _apiKeyMissing(state)
+                  ? Text('missing',
+                      style: hubText(11, color: const Color(0xFFD98A8A)))
+                  : null),
             ],
           ),
         ),
       ),
     );
+  }
+
+  bool _apiKeyMissing(AppState state) =>
+      !state.hasApiKey(state.selectedModel);
+
+  Future<void> _setApiKey() async {
+    final state = widget.state;
+    final gemini = state.selectedModel.provider == 'gemini';
+    final endpoint = state.selectedModel.baseUrl ?? state.settings.openaiBaseUrl;
+    final value = await HubApiKeyDialog.show(
+      context,
+      title: gemini ? 'Gemini API key' : 'OpenAI-compatible API key',
+      subtitle: gemini
+          ? 'Used for ${state.selectedModel.label}. Saved for this model only.'
+          : 'Used for ${state.selectedModel.label} at '
+              '${endpoint.isEmpty ? 'the configured base URL' : endpoint}. '
+              'Saved for this model only.',
+      current: state.settings.modelApiKeys[state.selectedModel.label] ?? '',
+    );
+    if (value == null) return;
+    state.setModelApiKey(state.selectedModel.label, value);
+    unawaited(state.refreshModels());
   }
 
   Widget _projectMenu() {

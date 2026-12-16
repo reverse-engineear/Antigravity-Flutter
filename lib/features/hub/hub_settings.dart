@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
@@ -551,6 +552,17 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   HubIconButton(
+                    icon: widget.state.settings.modelApiKeys[
+                                widget.state.settings.customModels[i].label] !=
+                            null
+                        ? Icons.key
+                        : Icons.key_outlined,
+                    tooltip: 'API key for this model',
+                    onTap: () =>
+                        _setModelKey(widget.state.settings.customModels[i]),
+                  ),
+                  const SizedBox(width: 2),
+                  HubIconButton(
                     icon: Icons.edit_outlined,
                     tooltip: 'Edit model',
                     onTap: () =>
@@ -578,7 +590,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
         ],
       ]),
-      _section('API Access'),
+      _section('API Access (defaults for models without their own key)'),
       HubCard(children: [
         _ApiField(
           label: 'Gemini API key',
@@ -607,6 +619,20 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     ];
   }
 
+  Future<void> _setModelKey(ModelInfo model) async {
+    final value = await HubApiKeyDialog.show(
+      context,
+      title: '${model.label} API key',
+      subtitle:
+          'Saved for this model only. Leave empty to fall back to the global '
+          'key in API Access.',
+      current: widget.state.settings.modelApiKeys[model.label] ?? '',
+    );
+    if (value == null) return;
+    widget.state.setModelApiKey(model.label, value);
+    setState(() {});
+  }
+
   String _modelDescription(ModelInfo model) {
     final provider =
         model.provider == 'gemini' ? 'Gemini' : 'OpenAI-compatible';
@@ -619,15 +645,23 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   }
 
   Future<void> _addModel({ModelInfo? existing}) async {
-    final model = await showDialog<ModelInfo>(
+    final result = await showDialog<(ModelInfo, String)>(
       context: context,
-      builder: (context) => _CustomModelDialog(existing: existing),
+      builder: (context) => _CustomModelDialog(
+        existing: existing,
+        existingKey: existing == null
+            ? ''
+            : widget.state.settings.modelApiKeys[existing.label] ?? '',
+      ),
     );
-    if (model == null) return;
+    if (result == null) return;
+    final (model, key) = result;
     if (existing != null && existing.label != model.label) {
       widget.state.removeCustomModel(existing.label);
+      widget.state.setModelApiKey(existing.label, '');
     }
     widget.state.addCustomModel(model);
+    widget.state.setModelApiKey(model.label, key);
     setState(() {});
   }
 
@@ -1063,7 +1097,11 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
 class _CustomModelDialog extends StatefulWidget {
   final ModelInfo? existing;
 
-  const _CustomModelDialog({this.existing});
+  /// Per-model credential already saved for [existing], shown prefilled so the
+  /// edit dialog reflects the stored key.
+  final String existingKey;
+
+  const _CustomModelDialog({this.existing, this.existingKey = ''});
 
   @override
   State<_CustomModelDialog> createState() => _CustomModelDialogState();
@@ -1078,6 +1116,9 @@ class _CustomModelDialogState extends State<_CustomModelDialog> {
       text: widget.existing?.baseUrl ?? '');
   late final TextEditingController _context = TextEditingController(
       text: (widget.existing?.contextTokens ?? 128000).toString());
+  late final TextEditingController _apiKey =
+      TextEditingController(text: widget.existingKey);
+  bool _obscureKey = true;
   late String _provider =
       widget.existing?.provider == 'gemini' ? 'gemini' : 'openai';
   String? _error;
@@ -1088,7 +1129,16 @@ class _CustomModelDialogState extends State<_CustomModelDialog> {
     _modelId.dispose();
     _baseUrl.dispose();
     _context.dispose();
+    _apiKey.dispose();
     super.dispose();
+  }
+
+  Future<void> _pasteKey() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = (data?.text ?? '').trim();
+    if (text.isEmpty) return;
+    _apiKey.text = text;
+    setState(() {});
   }
 
   void _save() {
@@ -1112,15 +1162,18 @@ class _CustomModelDialogState extends State<_CustomModelDialog> {
       setState(() => _error = 'An OpenAI-compatible endpoint is required.');
       return;
     }
-    Navigator.of(context).pop(ModelInfo(
-      label: label,
-      modelId: id,
-      provider: _provider,
-      group: 'Custom',
-      contextTokens: contextTokens,
-      maxTokensUntilCompaction: contextTokens,
-      isCustom: true,
-      baseUrl: _provider == 'openai' ? base : null,
+    Navigator.of(context).pop((
+      ModelInfo(
+        label: label,
+        modelId: id,
+        provider: _provider,
+        group: 'Custom',
+        contextTokens: contextTokens,
+        maxTokensUntilCompaction: contextTokens,
+        isCustom: true,
+        baseUrl: _provider == 'openai' ? base : null,
+      ),
+      _apiKey.text.trim(),
     ));
   }
 
@@ -1147,7 +1200,7 @@ class _CustomModelDialogState extends State<_CustomModelDialog> {
     return HubDialog(
       title: editing ? 'Edit custom model' : 'Add custom model',
       subtitle: 'Point the agent at any OpenAI-compatible endpoint or Gemini '
-          'model id. Keys from the API Access card are used.',
+          'model id. Leave the key empty to use the API Access default.',
       width: 560,
       children: [
         TextField(
@@ -1185,6 +1238,35 @@ class _CustomModelDialogState extends State<_CustomModelDialog> {
           style: hubText(13),
           keyboardType: TextInputType.number,
           decoration: _decoration('Context window in tokens'),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _apiKey,
+          style: hubText(13),
+          obscureText: _obscureKey,
+          cursorColor: HubColors.text,
+          decoration: _decoration(
+            'API key for this model (optional; defaults to API Access)',
+          ).copyWith(
+            suffixIcon: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HubIconButton(
+                  icon: _obscureKey
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  tooltip: _obscureKey ? 'Show key' : 'Hide key',
+                  onTap: () => setState(() => _obscureKey = !_obscureKey),
+                ),
+                HubIconButton(
+                  icon: Icons.content_paste,
+                  tooltip: 'Paste from clipboard',
+                  onTap: _pasteKey,
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
+          ),
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),
@@ -1250,6 +1332,18 @@ class _ApiFieldState extends State<_ApiField> {
           Row(
             children: [
               Expanded(child: Text(widget.label, style: hubText(13))),
+              HubIconButton(
+                icon: Icons.content_paste,
+                tooltip: 'Paste from clipboard',
+                onTap: () async {
+                  final data = await Clipboard.getData(Clipboard.kTextPlain);
+                  final text = (data?.text ?? '').trim();
+                  if (text.isEmpty) return;
+                  _controller.text = text;
+                  setState(() {});
+                  _save();
+                },
+              ),
               if (_dirty) HubGhostButton(label: 'Save', onTap: _save),
             ],
           ),
