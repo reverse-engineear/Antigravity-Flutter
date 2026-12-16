@@ -24,10 +24,14 @@ class HubHome extends StatelessWidget {
   final AppState state;
   final bool conversationMode;
 
+  /// Opens the settings modal on a tab; used by the composer's model menu.
+  final void Function(int tab)? onOpenSettings;
+
   const HubHome({
     super.key,
     required this.state,
     required this.conversationMode,
+    this.onOpenSettings,
   });
 
   @override
@@ -50,6 +54,7 @@ class HubHome extends StatelessWidget {
               child: HubComposer(
                 state: state,
                 showProjectChip: !hasMessages,
+                onOpenSettings: onOpenSettings,
               ),
             ),
           ),
@@ -401,11 +406,13 @@ class _ToolChipState extends State<_ToolChip> {
 class HubComposer extends StatefulWidget {
   final AppState state;
   final bool showProjectChip;
+  final void Function(int tab)? onOpenSettings;
 
   const HubComposer({
     super.key,
     required this.state,
     required this.showProjectChip,
+    this.onOpenSettings,
   });
 
   @override
@@ -847,24 +854,34 @@ class _HubComposerState extends State<HubComposer> {
                   onTap: () => state.refreshModels(),
                 ),
               ),
-              for (final model in models.take(6))
-                HubRow(
-                  label: model.label,
-                  height: 32,
-                  selected: state.selectedModel.label == model.label,
-                  trailingWidget: state.selectedModel.label == model.label
-                      ? const Icon(Icons.check,
-                          size: 14, color: HubColors.textBody)
-                      : null,
-                  onTap: () {
-                    state.selectModel(model);
-                    setMenu(() {});
-                    setState(() => _modelOpen = false);
-                  },
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 300),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: [
+                    for (final model in models)
+                      HubRow(
+                        label: model.label,
+                        height: 32,
+                        selected: state.selectedModel.label == model.label,
+                        trailingWidget: state.selectedModel.label == model.label
+                            ? const Icon(Icons.check,
+                                size: 14, color: HubColors.textBody)
+                            : null,
+                        onTap: () {
+                          state.selectModel(model);
+                          setMenu(() {});
+                          setState(() => _modelOpen = false);
+                        },
+                      ),
+                  ],
                 ),
+              ),
               const HubMenuDivider(),
               _menuItem(Icons.open_in_new, 'View Usage', () {
                 setState(() => _modelOpen = false);
+                widget.onOpenSettings?.call(3);
               }, trailing: const Icon(Icons.chevron_right,
                   size: 14, color: HubColors.textFaint)),
             ],

@@ -520,7 +520,115 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
         ],
       ]),
+      _section('Custom Models'),
+      HubCard(children: [
+        if (widget.state.settings.customModels.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'No custom models yet. Add any OpenAI-compatible endpoint '
+                    'or a Gemini model by id.',
+                    style: hubText(13, color: HubColors.textDim),
+                  ),
+                ),
+                HubGhostButton(label: 'Add model', onTap: _addModel),
+              ],
+            ),
+          )
+        else ...[
+          for (var i = 0;
+              i < widget.state.settings.customModels.length;
+              i++) ...[
+            if (i > 0) _divider(),
+            HubSettingRow(
+              label: widget.state.settings.customModels[i].label,
+              description: _modelDescription(
+                  widget.state.settings.customModels[i]),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  HubIconButton(
+                    icon: Icons.edit_outlined,
+                    tooltip: 'Edit model',
+                    onTap: () =>
+                        _addModel(existing: widget.state.settings.customModels[i]),
+                  ),
+                  const SizedBox(width: 2),
+                  HubIconButton(
+                    icon: Icons.delete_outline,
+                    tooltip: 'Remove model',
+                    onTap: () {
+                      widget.state.removeCustomModel(
+                          widget.state.settings.customModels[i].label);
+                      setState(() {});
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+          _divider(),
+          HubSettingRow(
+            label: 'Add model',
+            description: 'Register another endpoint or model id.',
+            trailing: HubGhostButton(label: 'Add', onTap: _addModel),
+          ),
+        ],
+      ]),
+      _section('API Access'),
+      HubCard(children: [
+        _ApiField(
+          label: 'Gemini API key',
+          value: widget.state.settings.geminiApiKey,
+          hint: 'AIza…',
+          secret: true,
+          onSave: (value) =>
+              widget.state.updateApiKeys(gemini: value.trim()),
+        ),
+        _divider(),
+        _ApiField(
+          label: 'OpenAI-compatible base URL',
+          value: widget.state.settings.openaiBaseUrl,
+          hint: 'https://api.openai.com/v1',
+          onSave: (value) => widget.state.updateApiKeys(baseUrl: value.trim()),
+        ),
+        _divider(),
+        _ApiField(
+          label: 'OpenAI-compatible API key',
+          value: widget.state.settings.openaiApiKey,
+          hint: 'sk-…',
+          secret: true,
+          onSave: (value) => widget.state.updateApiKeys(openai: value.trim()),
+        ),
+      ]),
     ];
+  }
+
+  String _modelDescription(ModelInfo model) {
+    final provider =
+        model.provider == 'gemini' ? 'Gemini' : 'OpenAI-compatible';
+    final endpoint =
+        model.provider == 'gemini' ? 'gemini-api:/models/${model.modelId}' : model.modelId;
+    final base = model.baseUrl == null || model.baseUrl!.isEmpty
+        ? ''
+        : ' · ${model.baseUrl}';
+    return '$provider · $endpoint$base';
+  }
+
+  Future<void> _addModel({ModelInfo? existing}) async {
+    final model = await showDialog<ModelInfo>(
+      context: context,
+      builder: (context) => _CustomModelDialog(existing: existing),
+    );
+    if (model == null) return;
+    if (existing != null && existing.label != model.label) {
+      widget.state.removeCustomModel(existing.label);
+    }
+    widget.state.addCustomModel(model);
+    setState(() {});
   }
 
   List<Widget> _plugins() {
@@ -948,5 +1056,231 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       widget.state.setBrowserExecutable(value.trim());
       setState(() {});
     }
+  }
+}
+
+/// Add/edit form for a BYOM model. Returns the [ModelInfo] to register.
+class _CustomModelDialog extends StatefulWidget {
+  final ModelInfo? existing;
+
+  const _CustomModelDialog({this.existing});
+
+  @override
+  State<_CustomModelDialog> createState() => _CustomModelDialogState();
+}
+
+class _CustomModelDialogState extends State<_CustomModelDialog> {
+  late final TextEditingController _label =
+      TextEditingController(text: widget.existing?.label ?? '');
+  late final TextEditingController _modelId = TextEditingController(
+      text: widget.existing?.modelId ?? '');
+  late final TextEditingController _baseUrl = TextEditingController(
+      text: widget.existing?.baseUrl ?? '');
+  late final TextEditingController _context = TextEditingController(
+      text: (widget.existing?.contextTokens ?? 128000).toString());
+  late String _provider =
+      widget.existing?.provider == 'gemini' ? 'gemini' : 'openai';
+  String? _error;
+
+  @override
+  void dispose() {
+    _label.dispose();
+    _modelId.dispose();
+    _baseUrl.dispose();
+    _context.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final label = _label.text.trim();
+    final id = _modelId.text.trim();
+    final base = _baseUrl.text.trim();
+    final contextTokens = int.tryParse(_context.text.trim());
+    if (label.isEmpty) {
+      setState(() => _error = 'A model name is required.');
+      return;
+    }
+    if (id.isEmpty) {
+      setState(() => _error = 'A model id is required.');
+      return;
+    }
+    if (contextTokens == null || contextTokens <= 0) {
+      setState(() => _error = 'Enter a positive context size.');
+      return;
+    }
+    if (_provider == 'openai' && base.isEmpty) {
+      setState(() => _error = 'An OpenAI-compatible endpoint is required.');
+      return;
+    }
+    Navigator.of(context).pop(ModelInfo(
+      label: label,
+      modelId: id,
+      provider: _provider,
+      group: 'Custom',
+      contextTokens: contextTokens,
+      maxTokensUntilCompaction: contextTokens,
+      isCustom: true,
+      baseUrl: _provider == 'openai' ? base : null,
+    ));
+  }
+
+  InputDecoration _decoration(String hint) => InputDecoration(
+        hintText: hint,
+        hintStyle: hubText(12.5, color: HubColors.textFaint),
+        filled: true,
+        fillColor: const Color(0xFF141416),
+        isDense: true,
+        contentPadding: const EdgeInsets.all(11),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: HubColors.accent),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.existing != null;
+    return HubDialog(
+      title: editing ? 'Edit custom model' : 'Add custom model',
+      subtitle: 'Point the agent at any OpenAI-compatible endpoint or Gemini '
+          'model id. Keys from the API Access card are used.',
+      width: 560,
+      children: [
+        TextField(
+          controller: _label,
+          autofocus: true,
+          style: hubText(13),
+          decoration: _decoration('Display name, e.g. DeepSeek V4 Flash'),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _modelId,
+          style: hubText(13),
+          decoration: _decoration('Model id, e.g. deepseek/deepseek-v4.1-flash'),
+        ),
+        const SizedBox(height: 10),
+        HubSegmented<String>(
+          options: const [
+            ('openai', 'OpenAI-compatible'),
+            ('gemini', 'Gemini'),
+          ],
+          value: _provider,
+          onChanged: (value) => setState(() => _provider = value),
+        ),
+        const SizedBox(height: 10),
+        if (_provider == 'openai') ...[
+          TextField(
+            controller: _baseUrl,
+            style: hubText(13),
+            decoration: _decoration('Base URL, e.g. https://api.openai.com/v1'),
+          ),
+          const SizedBox(height: 10),
+        ],
+        TextField(
+          controller: _context,
+          style: hubText(13),
+          keyboardType: TextInputType.number,
+          decoration: _decoration('Context window in tokens'),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(_error!, style: hubText(12.5, color: const Color(0xFFD98A8A))),
+        ],
+      ],
+      actions: [
+        HubGhostButton(
+          label: 'Cancel',
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        HubPrimaryButton(label: editing ? 'Save' : 'Add', onTap: _save),
+      ],
+    );
+  }
+}
+
+/// A settings row holding a credential or URL. Saves on submit or when the
+/// check button is pressed, and shows an indicator while the text is unsaved.
+class _ApiField extends StatefulWidget {
+  final String label;
+  final String value;
+  final String hint;
+  final bool secret;
+  final ValueChanged<String> onSave;
+
+  const _ApiField({
+    required this.label,
+    required this.value,
+    required this.hint,
+    required this.onSave,
+    this.secret = false,
+  });
+
+  @override
+  State<_ApiField> createState() => _ApiFieldState();
+}
+
+class _ApiFieldState extends State<_ApiField> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.value);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool get _dirty => _controller.text.trim() != widget.value;
+
+  void _save() {
+    widget.onSave(_controller.text.trim());
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(widget.label, style: hubText(13))),
+              if (_dirty) HubGhostButton(label: 'Save', onTap: _save),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _controller,
+            obscureText: widget.secret,
+            style: hubText(12.5),
+            cursorColor: HubColors.text,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _save(),
+            decoration: InputDecoration(
+              hintText: widget.hint,
+              hintStyle: hubText(12, color: HubColors.textFaint),
+              filled: true,
+              fillColor: const Color(0xFF141416),
+              isDense: true,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: HubColors.accent),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

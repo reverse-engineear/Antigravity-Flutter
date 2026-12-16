@@ -104,6 +104,7 @@ class _HubShellState extends State<HubShell> {
                                     : HubHome(
                                         state: state,
                                         conversationMode: true,
+                                        onOpenSettings: _openSettings,
                                       ),
                               ),
                               if (_rightPanelOpen) ...[
