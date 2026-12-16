@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
+import '../../core/services/git.dart';
 import '../browser/browser_panel.dart';
 import '../terminal/terminal_panel.dart';
 import 'hub_automations.dart';
@@ -543,7 +544,7 @@ class _TitleBar extends StatelessWidget {
   }
 }
 
-enum _SideTab { files, terminal, browser, plugins }
+enum _SideTab { review, files, terminal, browser, plugins }
 
 class _SidePanel extends StatefulWidget {
   final AppState state;
@@ -589,7 +590,7 @@ class _SidePanelState extends State<_SidePanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 34, 26, 6),
+          padding: const EdgeInsets.fromLTRB(8, 34, 18, 6),
           child: Row(
             children: [
               Expanded(
@@ -631,6 +632,39 @@ class _SidePanelState extends State<_SidePanel> {
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
+              PopupMenuButton<String>(
+                tooltip: 'Panel actions',
+                icon: const Icon(Icons.more_vert,
+                    size: 16, color: HubColors.textDim),
+                color: HubColors.menu,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: const BorderSide(color: Color(0xFF303034)),
+                ),
+                onSelected: (value) {
+                  switch (value) {
+                    case 'review':
+                      widget.onTab(_SideTab.review);
+                    case 'close':
+                      widget.onClose();
+                  }
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    value: 'review',
+                    height: 34,
+                    child: Text('Review changes',
+                        style: TextStyle(fontSize: 12.5)),
+                  ),
+                  PopupMenuItem(
+                    value: 'close',
+                    height: 34,
+                    child: Text('Close panel',
+                        style: TextStyle(fontSize: 12.5)),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -642,6 +676,7 @@ class _SidePanelState extends State<_SidePanel> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
               children: [
+                _row(Icons.edit_note_outlined, 'Review', _SideTab.review),
                 _row(Icons.description_outlined, 'Open File', _SideTab.files),
                 _row(Icons.terminal, 'Terminal', _SideTab.terminal),
                 _row(Icons.public, 'Browser', _SideTab.browser),
@@ -676,6 +711,8 @@ class _SidePanelState extends State<_SidePanel> {
 
   Widget _tabBody() {
     switch (widget.tab!) {
+      case _SideTab.review:
+        return _ReviewPane(state: widget.state);
       case _SideTab.terminal:
         return TerminalPanel(state: widget.state);
       case _SideTab.files:
@@ -687,6 +724,204 @@ class _SidePanelState extends State<_SidePanel> {
       case _SideTab.plugins:
         return const SizedBox.shrink();
     }
+  }
+}
+
+/// Review of the workspace's uncommitted changes: the same list the git panel
+/// shows, rendered inside the hub's side panel so a conversation can be checked
+/// without leaving the hub surface.
+class _ReviewPane extends StatefulWidget {
+  final AppState state;
+
+  const _ReviewPane({required this.state});
+
+  @override
+  State<_ReviewPane> createState() => _ReviewPaneState();
+}
+
+class _ReviewPaneState extends State<_ReviewPane> {
+  GitChange? _selected;
+  GitResult? _diff;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.state.gitStatus == null) {
+        widget.state.refreshGit();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _open(GitChange change) async {
+    final root = widget.state.settings.workspacePath.trim();
+    setState(() {
+      _selected = change;
+      _diff = null;
+      _loading = true;
+    });
+    final result = root.isEmpty
+        ? const GitResult(false, 'No workspace is open.')
+        : await readGitDiff(root, change.path, staged: change.staged);
+    if (!mounted) return;
+    setState(() {
+      _diff = result;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = widget.state.gitStatus;
+    if (_selected != null) return _diffView(_selected!);
+    final changes = status?.changes ?? const <GitChange>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  status == null || !status.isRepo
+                      ? 'No repository'
+                      : 'On ${status.branch.isEmpty ? 'HEAD' : status.branch}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: hubText(12, color: HubColors.textDim),
+                ),
+              ),
+              HubIconButton(
+                icon: Icons.refresh,
+                tooltip: 'Refresh changes',
+                onTap: () => widget.state.refreshGit(),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: changes.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Text(
+                      status == null
+                          ? 'Reading the workspace…'
+                          : status.isRepo
+                              ? 'Nothing to review'
+                              : status.error ?? 'Not a git repository',
+                      textAlign: TextAlign.center,
+                      style: hubText(12.5, color: HubColors.textDim),
+                    ),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
+                  children: [
+                    for (final change in changes)
+                      HubRow(
+                        leading: SizedBox(
+                          width: 16,
+                          child: Text(
+                            change.label,
+                            style: hubText(11.5,
+                                color: const Color(0xFF9BA0A8)),
+                          ),
+                        ),
+                        label: change.path,
+                        trailing: change.staged ? 'staged' : null,
+                        height: 30,
+                        onTap: () => _open(change),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _diffView(GitChange change) {
+    final text = _diff?.output ?? '';
+    final lines = text.split('\n');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
+          child: Row(
+            children: [
+              HubIconButton(
+                icon: Icons.arrow_back,
+                tooltip: 'Back to changes',
+                onTap: () => setState(() {
+                  _selected = null;
+                  _diff = null;
+                }),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  change.path,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: hubText(12.5),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1, thickness: 1, color: Color(0xFF1C1C1F)),
+        Expanded(
+          child: _loading
+              ? const Center(
+                  child: SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 1.6),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  itemCount: lines.length,
+                  itemBuilder: (context, index) {
+                    final line = lines[index];
+                    final color = line.startsWith('+')
+                        ? const Color(0xFF7BC08A)
+                        : line.startsWith('-')
+                            ? const Color(0xFFD98A8A)
+                            : line.startsWith('@@')
+                                ? HubColors.accent
+                                : HubColors.textBody;
+                    return Text(
+                      line,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.clip,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        height: 1.5,
+                        color: color,
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
   }
 }
 
