@@ -223,6 +223,11 @@ class _ThreadState extends State<_Thread> {
         }
       });
     }
+    // Actions belong under the newest reply that actually has text; a trailing
+    // empty message (the turn's closing placeholder) should not own them.
+    final lastText = messages.lastIndexWhere((message) =>
+        message.text.trim().isNotEmpty ||
+        message.toolCalls.any((call) => call.name == 'finish'));
     return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 22, 16, 6),
@@ -240,7 +245,7 @@ class _ThreadState extends State<_Thread> {
             child: _MessageView(
               message: messages[index],
               verbose: false,
-              isLast: index == messages.length - 1,
+              isLast: index == (lastText < 0 ? messages.length - 1 : lastText),
               workspace: widget.state.settings.workspacePath,
             ),
           ),
@@ -287,7 +292,7 @@ class _ThinkingRowState extends State<_ThinkingRow> {
   }
 }
 
-class _MessageView extends StatelessWidget {
+class _MessageView extends StatefulWidget {
   final ChatMessage message;
   final bool verbose;
   final bool isLast;
@@ -301,7 +306,20 @@ class _MessageView extends StatelessWidget {
   });
 
   @override
+  State<_MessageView> createState() => _MessageViewState();
+}
+
+class _MessageViewState extends State<_MessageView> {
+  bool _hover = false;
+
+  void _setHover(bool value) {
+    if (_hover == value) return;
+    setState(() => _hover = value);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final message = widget.message;
     if (message.role == ChatRole.user) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 32, top: 4),
@@ -322,54 +340,74 @@ class _MessageView extends StatelessWidget {
         ),
       );
     }
-    final calls = message.toolCalls;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (calls.isNotEmpty)
-            for (final call in calls)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: _ToolChip(
-                  call: call,
-                  verbose: verbose,
-                  workspace: workspace,
+    // A turn that ends with the finish tool carries the answer in that call's
+    // summary; showing it as the reply is what makes the last message readable
+    // (and copyable) instead of leaving it folded inside a tool chip.
+    var bodyText = message.text;
+    final finish = message.toolCalls.where((call) => call.name == 'finish');
+    final finished = finish.isNotEmpty;
+    if (bodyText.trim().isEmpty && finished) {
+      bodyText = (finish.first.args['summary'] ?? '').toString().trim();
+    }
+    final calls = finished && bodyText != message.text
+        ? message.toolCalls.where((call) => call.name != 'finish').toList()
+        : message.toolCalls;
+    // Like the desktop app: the reply actions live under the newest message and
+    // only appear on hover for older ones, instead of repeating on every turn.
+    final showActions = bodyText.trim().isNotEmpty && (widget.isLast || _hover);
+    return MouseRegion(
+      onEnter: (_) => _setHover(true),
+      onExit: (_) => _setHover(false),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (calls.isNotEmpty)
+              for (final call in calls)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _ToolChip(
+                    call: call,
+                    verbose: widget.verbose,
+                    workspace: widget.workspace,
+                  ),
                 ),
+            if (bodyText.trim().isNotEmpty)
+              _HubMarkdown(
+                text: bodyText,
+                color: message.isError ? HubColors.red : HubColors.textBody,
               ),
-          if (message.text.trim().isNotEmpty)
-            _HubMarkdown(
-              text: message.text,
-              color: message.isError ? HubColors.red : HubColors.textBody,
-            ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              HubIconButton(
-                icon: Icons.content_copy,
-                size: 13,
-                box: 24,
-                tooltip: 'Copy',
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: message.text));
-                },
-              ),
-              HubIconButton(
-                icon: Icons.thumb_up_alt_outlined,
-                size: 13,
-                box: 24,
-                tooltip: 'Good response',
-              ),
-              HubIconButton(
-                icon: Icons.thumb_down_alt_outlined,
-                size: 13,
-                box: 24,
-                tooltip: 'Bad response',
+            if (showActions) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  HubIconButton(
+                    icon: Icons.content_copy,
+                    size: 13,
+                    box: 24,
+                    tooltip: 'Copy',
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: bodyText));
+                    },
+                  ),
+                  HubIconButton(
+                    icon: Icons.thumb_up_alt_outlined,
+                    size: 13,
+                    box: 24,
+                    tooltip: 'Good response',
+                  ),
+                  HubIconButton(
+                    icon: Icons.thumb_down_alt_outlined,
+                    size: 13,
+                    box: 24,
+                    tooltip: 'Bad response',
+                  ),
+                ],
               ),
             ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
