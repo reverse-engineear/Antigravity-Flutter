@@ -4,11 +4,13 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
 import 'hub_ui.dart';
+import 'syntax.dart';
 
 /// Slash actions exposed by the shipped hub's composer menu.
 const _slashCommands = <(String, String, String)>[
@@ -426,6 +428,15 @@ const TextStyle _mono = TextStyle(
   color: HubColors.textDim,
 );
 
+/// Code shown in cards and fences: same mono face, editor text colour so the
+/// token colours sit on the background they were chosen for.
+const TextStyle _code = TextStyle(
+  fontFamily: 'Liberation Mono',
+  fontSize: 11.5,
+  height: 1.5,
+  color: SyntaxColors.text,
+);
+
 /// Model replies are markdown; rendering it keeps lists, code fences and bold
 /// readable instead of dumping asterisks into the thread.
 class _HubMarkdown extends StatelessWidget {
@@ -439,6 +450,7 @@ class _HubMarkdown extends StatelessWidget {
     return MarkdownBody(
       data: text,
       selectable: true,
+      builders: {'pre': _CodeFenceBuilder()},
       styleSheet: MarkdownStyleSheet(
         p: hubText(14, color: color, height: 1.6),
         h1: hubText(21, weight: FontWeight.w600, height: 1.4),
@@ -529,6 +541,12 @@ class _ToolChipState extends State<_ToolChip> {
     final source = file.readAsStringSync();
     final lines = source.split('\n');
     final head = lines.take(160).join('\n');
+    // Plain files come back from the tokenizer as a single span without
+    // children; fall back to uncoloured text so the preview is never empty.
+    final highlighted =
+        highlightCode(head, syntaxLanguageForPath(raw), base: _code);
+    final body = highlighted.children ??
+        <InlineSpan>[TextSpan(text: head, style: _code)];
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(10),
@@ -548,9 +566,18 @@ class _ToolChipState extends State<_ToolChip> {
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 260),
             child: SingleChildScrollView(
-              child: SelectableText(
-                lines.length > 160 ? '$head\n… truncated' : head,
-                style: _mono.copyWith(color: HubColors.textBody),
+              child: SelectableText.rich(
+                TextSpan(
+                  style: _code,
+                  children: [
+                    ...body,
+                    if (lines.length > 160)
+                      TextSpan(
+                        text: '\n… truncated',
+                        style: _mono.copyWith(color: HubColors.textFaint),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -735,10 +762,13 @@ class _ToolChipState extends State<_ToolChip> {
   /// that are not shell runs.
   Widget _commandBlock() {
     final call = widget.call;
-    final shell =
-        call.name == 'run_command' || call.name == 'terminal';
+    final shell = call.name == 'run_command' || call.name == 'terminal';
     final command = call.args['CommandLine']?.toString() ?? '';
     final cwd = call.args['Cwd']?.toString() ?? '';
+    // Edited text is source code; colour it as the file it belongs to.
+    final path = (call.args['path'] ?? call.args['file'])?.toString() ?? '';
+    final language =
+        path.isEmpty ? SyntaxLanguage.plain : syntaxLanguageForPath(path);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -756,9 +786,8 @@ class _ToolChipState extends State<_ToolChip> {
               children: [
                 Text(r'$ ', style: _mono.copyWith(color: HubColors.green)),
                 Expanded(
-                  child: SelectableText(
-                    command,
-                    style: _mono.copyWith(color: const Color(0xFFCFE3FF)),
+                  child: SelectableText.rich(
+                    highlightCode(command, SyntaxLanguage.shell, base: _code),
                   ),
                 ),
               ],
@@ -774,10 +803,7 @@ class _ToolChipState extends State<_ToolChip> {
                         text: '${entry.key}  ',
                         style: _mono.copyWith(color: HubColors.textFaint),
                       ),
-                      TextSpan(
-                        text: '${entry.value}',
-                        style: _mono.copyWith(color: HubColors.textBody),
-                      ),
+                      highlightCode('${entry.value}', language, base: _code),
                     ],
                   ),
                 ),
@@ -816,7 +842,12 @@ class _ToolChipState extends State<_ToolChip> {
             child: SingleChildScrollView(
               child: SelectableText(
                 widget.call.output!.trimRight(),
-                style: _mono.copyWith(color: HubColors.textBody),
+                style: _mono.copyWith(
+                  color: widget.call.status == ToolStatus.failed ||
+                          widget.call.status == ToolStatus.denied
+                      ? const Color(0xFFE0A8A8)
+                      : HubColors.textBody,
+                ),
               ),
             ),
           ),
@@ -1593,6 +1624,86 @@ class _FolderDialogState extends State<_FolderDialog> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Renders a fenced or indented markdown code block with a language label, a
+/// copy button and syntax colours, instead of one flat grey slab.
+class _CodeFenceBuilder extends MarkdownElementBuilder {
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? fallbackStyle,
+  ) {
+    String? className;
+    for (final child in element.children ?? const <md.Node>[]) {
+      if (child is md.Element && child.tag == 'code') {
+        className = child.attributes['class'];
+        break;
+      }
+    }
+    final code = element.textContent.replaceFirst(RegExp(r'\n$'), '');
+    if (code.trim().isEmpty) return null;
+    return _CodeFence(
+      code: code,
+      language: className == null
+          ? SyntaxLanguage.plain
+          : syntaxLanguageForName(className),
+    );
+  }
+}
+
+class _CodeFence extends StatelessWidget {
+  final String code;
+  final SyntaxLanguage language;
+
+  const _CodeFence({required this.code, required this.language});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xFF0D0E11),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFF232326)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: const Color(0xFF15151A),
+            padding: const EdgeInsets.fromLTRB(12, 3, 4, 3),
+            child: Row(
+              children: [
+                Text(
+                  language.label,
+                  style: hubText(10.5,
+                      color: HubColors.textFaint, letterSpacing: 0.6),
+                ),
+                const Spacer(),
+                HubIconButton(
+                  icon: Icons.content_copy,
+                  size: 12,
+                  box: 22,
+                  tooltip: 'Copy code',
+                  onTap: () => Clipboard.setData(ClipboardData(text: code)),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: SelectableText.rich(
+              highlightCode(code, language, base: _code),
+            ),
+          ),
+        ],
       ),
     );
   }
