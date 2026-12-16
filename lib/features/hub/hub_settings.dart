@@ -60,8 +60,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         ),
         Center(
           child: Container(
-            width: 1020,
-            height: 720,
+            width: 1016,
+            height: 760,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: const Color(0xFF0C0C0E),
@@ -117,6 +117,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             child: HubRow(
               label: 'Give Feedback',
               height: 32,
+              selected: _tab == 6,
               onTap: () => setState(() => _tab = 6),
             ),
           ),
@@ -168,7 +169,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       children: [
         Positioned.fill(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(100, 30, 100, 40),
+            padding: const EdgeInsets.fromLTRB(96, 30, 96, 40),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: _tabContent(),
@@ -207,24 +208,43 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     }
   }
 
-  Widget _title(String title, String subtitle) => Column(
+  Widget _title(String title, [String? subtitle, Widget? action]) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: hubText(20, weight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          Text(subtitle, style: hubText(13, color: HubColors.textDim)),
+          Row(
+            children: [
+              Text(title, style: hubText(20, weight: FontWeight.w600)),
+              if (action != null) ...[
+                const SizedBox(width: 8),
+                action,
+              ],
+            ],
+          ),
+          if (subtitle != null && subtitle.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(subtitle, style: hubText(13, color: HubColors.textDim)),
+          ],
           const SizedBox(height: 24),
         ],
       );
 
-  Widget _section(String label) => Padding(
+  Widget _section(String label, {Widget? trailing}) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: Text(label, style: hubText(13.5, weight: FontWeight.w500)),
+        child: Row(
+          children: [
+            Expanded(
+              child:
+                  Text(label, style: hubText(13.5, weight: FontWeight.w500)),
+            ),
+            if (trailing != null) trailing,
+          ],
+        ),
       );
 
   Widget _segmentedRow({
     required String label,
     String? description,
+    String? eyebrow,
     required List<(String, String)> options,
     required String value,
     required ValueChanged<String> onChanged,
@@ -232,6 +252,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       HubSettingRow(
         label: label,
         description: description,
+        eyebrow: eyebrow,
         trailing: HubSegmented<String>(
           options: options,
           value: value,
@@ -308,6 +329,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           _divider(),
           _segmentedRow(
             label: 'Keyboard shortcuts',
+            eyebrow: 'Send message',
             description:
                 'Choose which key sends a message in the chat composer.',
             options: const [('Enter', 'Enter'), ('Ctrl+Enter', 'Ctrl+Enter')],
@@ -317,18 +339,11 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           _divider(),
           HubSettingRow(
             label: 'Voice mode',
-            description: 'Microphone',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const HubValueChip(label: 'System default', chevron: false),
-                const SizedBox(width: 8),
-                HubGhostButton(
-                  label: 'Test',
-                  onTap: () => _info(
-                      'Voice mode', 'No microphone capture backend is enabled.'),
-                ),
-              ],
+            eyebrow: 'Microphone',
+            description: 'Input device for voice mode and dictation.',
+            trailing: const HubValueChip(
+              label: 'System default',
+              chevron: false,
             ),
           ),
         ]),
@@ -426,56 +441,169 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             onTap: () => _info('Code Preview',
                 'Inline code previews use the accent and mono font above.'),
           ),
+          _divider(),
+          HubSettingRow(
+            label: 'Advanced Settings',
+            trailing: const Icon(Icons.chevron_right,
+                size: 16, color: HubColors.textDim),
+            onTap: () => _info(
+              'Advanced Settings',
+              'Theme tokens are stored in settings.json under theme: '
+              'background #070708, foreground #FFFFFF, accent #2F71E3.',
+            ),
+          ),
         ]),
       ];
 
+  final _shortcutSearch = TextEditingController();
+  String _shortcutQuery = '';
+
+  /// The shipped shortcut table, section for section.
+  static const _shortcutGroups = <(String, List<(String, List<String>)>)>[
+    ('Navigation', [
+      ('Open Conversation Picker', ['Ctrl+K']),
+      ('Open File Search', ['Ctrl+P']),
+      ('Open Command Palette', ['Ctrl+Shift+P']),
+      ('New Conversation', ['Ctrl+Shift+O', 'Ctrl+Shift+L']),
+      ('Select Previous Conversation', ['Alt+Up']),
+      ('Select Next Conversation', ['Alt+Down']),
+      ('Move Conversation Up', ['Alt+Shift+Up']),
+      ('Move Conversation Down', ['Alt+Shift+Down']),
+      ('Previous Side Panel Tab', ['Ctrl+Shift+,']),
+      ('Next Side Panel Tab', ['Ctrl+Shift+.']),
+      ('Open Keyboard Shortcuts', ['Ctrl+Shift+/']),
+      ('Open Settings', ['Ctrl+,']),
+      ('Open Conversation in New Tab', ['Ctrl+Click', 'Middle Click']),
+    ]),
+    ('Conversation', [
+      ('Focus Input', ['Ctrl+I']),
+      ('Jump to Previous Prompt', ['Ctrl+Alt+[']),
+      ('Jump to Next Prompt', ['Ctrl+Alt+]']),
+      ('Cancel Generation', ['Ctrl+D']),
+      ('Toggle Model Selector', ['Ctrl+/']),
+      ('Toggle Project Selector', ['Ctrl+;']),
+      ('Toggle Environment Selector', ['Ctrl+.']),
+      ('Start Voice Recording', ['Ctrl+M']),
+      ('Find in Conversation', ['Ctrl+F']),
+      ('Find in Pane', ['Ctrl+F']),
+      ('Add to Chat/Quote', ['Ctrl+I']),
+      ('Comment on Selection', ['C', 'Ctrl+Alt+M']),
+      ('Split Conversation Horizontally', ['Ctrl+D']),
+      ('Split Conversation Vertically', ['Ctrl+Shift+D']),
+      ('Pin / Unpin Conversation', ['Alt+Shift+P']),
+      ('Archive This Conversation', ['Ctrl+Alt+A']),
+    ]),
+    ('Layout Controls', [
+      ('Toggle Sidebar', ['Ctrl+B']),
+      ('Toggle Side Panel', ['Ctrl+Alt+B']),
+      ('Toggle Overview Panel', ['Ctrl+Alt+O']),
+      ('Toggle Terminal', ['Ctrl+J', 'Ctrl+`']),
+      ('Split Terminal', ['Ctrl+Shift+5']),
+      ('New Terminal Tab', ['Ctrl+Shift+`']),
+      ('Terminal: Add to Chat', ['Ctrl+L']),
+      ('Terminal: Select All', ['Ctrl+Shift+A']),
+    ]),
+  ];
+
   List<Widget> _shortcuts() {
-    const groups = {
-      'Navigation': [
-        ('Open Conversation Picker', 'Ctrl+K'),
-        ('Open File Search', 'Ctrl+P'),
-        ('Open Command Palette', 'Ctrl+Shift+P'),
-        ('New Conversation', 'Ctrl+Shift+O'),
-        ('Select Previous Conversation', 'Alt+Up'),
-        ('Select Next Conversation', 'Alt+Down'),
-        ('Move Conversation Up', 'Alt+Shift+Up'),
-        ('Move Conversation Down', 'Alt+Shift+Down'),
-        ('Previous Side Panel Tab', 'Ctrl+Shift+,'),
-        ('Next Side Panel Tab', 'Ctrl+Shift+.'),
-        ('Open Keyboard Shortcuts', 'Ctrl+Shift+/'),
-        ('Open Settings', 'Ctrl+,'),
-        ('Open Conversation in New Tab', 'Ctrl+Click'),
-      ],
-      'Conversation': [
-        ('Focus Input', 'Ctrl+I'),
-        ('Jump to Previous Prompt', 'Ctrl+Alt+Up'),
-        ('Send Message', 'Enter'),
-        ('Newline', 'Shift+Enter'),
-        ('Stop Generation', 'Escape'),
-      ],
-    };
+    final query = _shortcutQuery.trim().toLowerCase();
+    bool matches((String, List<String>) row) =>
+        query.isEmpty ||
+        row.$1.toLowerCase().contains(query) ||
+        row.$2.any((keys) => keys.toLowerCase().contains(query));
+
+    final sections = <Widget>[];
+    for (final (section, rows) in _shortcutGroups) {
+      final visible = rows.where(matches).toList();
+      if (visible.isEmpty) continue;
+      sections.add(_section(section));
+      sections.add(HubCard(children: [
+        for (var i = 0; i < visible.length; i++) ...[
+          if (i > 0) _divider(),
+          HubSettingRow(
+            label: visible[i].$1,
+            trailing: _keycapStack(visible[i].$2),
+          ),
+        ],
+      ]));
+    }
     return [
       _title('Shortcuts', 'Keyboard shortcuts for quick navigation and control.'),
-      for (final entry in groups.entries) ...[
-        _section(entry.key),
-        HubCard(children: [
-          for (var i = 0; i < entry.value.length; i++) ...[
-            if (i > 0) _divider(),
-            HubSettingRow(
-              label: entry.value[i].$1,
-              trailing: _keycaps(entry.value[i].$2),
-            ),
-          ],
-        ]),
-      ],
+      _shortcutSearchField(),
+      const SizedBox(height: 20),
+      if (sections.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: Text('No shortcuts match "$_shortcutQuery".',
+              style: hubText(13, color: HubColors.textDim)),
+        )
+      else
+        ...sections,
     ];
+  }
+
+  Widget _shortcutSearchField() => SizedBox(
+        height: 34,
+        child: TextField(
+          controller: _shortcutSearch,
+          style: hubText(13),
+          cursorColor: HubColors.text,
+          onChanged: (value) => setState(() => _shortcutQuery = value),
+          decoration: InputDecoration(
+            hintText: 'Search shortcuts...',
+            hintStyle: hubText(13, color: HubColors.textFaint),
+            prefixIcon:
+                const Icon(Icons.search, size: 15, color: HubColors.textDim),
+            prefixIconConstraints: const BoxConstraints(minWidth: 36),
+            filled: true,
+            fillColor: const Color(0xFF0F0F11),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(vertical: 8),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: Color(0xFF242428)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: Color(0xFF242428)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: HubColors.accent),
+            ),
+          ),
+        ),
+      );
+
+  /// Rows bind more than one combination in the shipped app; stack them so the
+  /// card keeps a single row height rhythm.
+  Widget _keycapStack(List<String> bindings) {
+    if (bindings.length == 1) return _keycaps(bindings.first);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var i = 0; i < bindings.length; i++) ...[
+          if (i > 0) const SizedBox(height: 4),
+          _keycaps(bindings[i]),
+        ],
+      ],
+    );
   }
 
   List<Widget> _models() {
     final usage = widget.state.hub.usage;
     final models = widget.state.models;
     return [
-      _title('Models & Usage', 'Manage your model quota and credits.'),
+      _title('Models & Usage', 'Manage your model quota and credits.',
+          HubIconButton(
+            icon: Icons.refresh,
+            size: 14,
+            tooltip: 'Refresh usage',
+            onTap: () async {
+              await widget.state.reloadUsage();
+              if (mounted) setState(() {});
+            },
+          )),
       _section('Model Quota'),
       HubCard(children: [
         Padding(
@@ -486,20 +614,19 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               Text(
                 usage.total == 0
                     ? 'No quota information available.'
-                    : '${usage.total} tokens used this session',
+                    : '${_thousands(usage.total)} tokens used this session',
                 style: hubText(13, color: HubColors.textDim),
               ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
-                  value: usage.total == 0 ? 0 : 0.18,
-                  minHeight: 6,
-                  backgroundColor: const Color(0xFF242428),
-                  valueColor:
-                      const AlwaysStoppedAnimation<Color>(HubColors.accent),
+              if (usage.total > 0) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'input ${_thousands(usage.input)} · '
+                  'output ${_thousands(usage.output)} · '
+                  'cached ${_thousands(usage.cached)} · '
+                  '${usage.calls} calls',
+                  style: hubText(12, color: HubColors.textFaint),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -633,6 +760,17 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     setState(() {});
   }
 
+  /// Grouped digits, so a six-figure token count stays readable.
+  static String _thousands(int value) {
+    final digits = value.abs().toString();
+    final buffer = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
+      buffer.write(digits[i]);
+    }
+    return '${value < 0 ? '-' : ''}$buffer';
+  }
+
   String _modelDescription(ModelInfo model) {
     final provider =
         model.provider == 'gemini' ? 'Gemini' : 'OpenAI-compatible';
@@ -675,26 +813,54 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       HubCard(children: [
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Text(
-            usage.total == 0
-                ? 'There are no customizations enabled.'
-                : '${usage.total} tokens from rules, skills, and MCP.',
-            style: hubText(13, color: HubColors.textDim),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'The breakdown below shows token usage from customizations '
+                'like rules, skills, and MCP. If a budget is exceeded, large '
+                'rules are demoted to path pointers and large customizations '
+                'are excluded automatically.',
+                style: hubText(12.5, color: HubColors.textDim, height: 1.5),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                usage.total == 0
+                    ? 'There are no customizations enabled.'
+                    : '${usage.total} tokens from rules, skills, and MCP.',
+                style: hubText(13, color: HubColors.textBody),
+              ),
+            ],
           ),
         ),
       ]),
-      _section('Installed MCP Servers'),
+      _section(
+        'Installed MCP Servers',
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HubIconButton(
+              icon: Icons.refresh,
+              size: 14,
+              tooltip: 'Refresh MCP servers',
+              onTap: () => setState(() {}),
+            ),
+            const SizedBox(width: 4),
+            HubGhostButton(label: 'Add MCP  +', onTap: _addMcp),
+          ],
+        ),
+      ),
       HubCard(children: [
         if (servers.isEmpty)
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
+            padding: const EdgeInsets.symmetric(vertical: 26),
+            child: Column(
               children: [
-                Expanded(
-                  child: Text('No MCP servers installed',
-                      style: hubText(13, color: HubColors.textDim)),
-                ),
-                HubGhostButton(label: 'Add MCP', onTap: _addMcp),
+                Text('No MCP servers installed',
+                    style: hubText(13.5, color: HubColors.textBody)),
+                const SizedBox(height: 6),
+                Text('Use Add MCP to browse the store.',
+                    style: hubText(12.5, color: HubColors.textDim)),
               ],
             ),
           )
@@ -802,19 +968,21 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
 
   List<Widget> _feedbackTab() {
     final user = hubUser();
+    const types = [
+      'Bug Report',
+      'Feature Request',
+      'Auth and Billing',
+      'Remote Control Issue',
+      'General Feedback',
+    ];
     return [
-      _title('Give Feedback', ''),
+      _title('Give Feedback'),
       _section('Feedback Type'),
-      HubCard(children: [
-        for (final type in const [
-          'Bug Report',
-          'Feature Request',
-          'Auth and Billing',
-          'Remote Control Issue',
-          'General Feedback',
-        ])
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      for (final type in types)
+        InkWell(
+          onTap: () => setState(() => _feedbackType = type),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
               children: [
                 Icon(
@@ -831,28 +999,55 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               ],
             ),
           ),
-      ]),
-      _section('Description'),
-      HubCard(children: [
-        Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Please describe the issue in detail. The more actionable your feedback, the quicker our team can address your request.',
-                style: hubText(12.5, color: HubColors.textDim, height: 1.5),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                maxLines: 5,
-                style: hubText(13),
-                decoration: _fieldDecoration('Steps to reproduce, expected, actual'),
-              ),
-            ],
-          ),
         ),
-      ]),
+      const SizedBox(height: 26),
+      _section('Description'),
+      Text(
+        'Please describe the issue in detail. The more actionable your '
+        'feedback, the quicker our team can address your request. Some '
+        'helpful information includes:',
+        style: hubText(12.5, color: HubColors.textDim, height: 1.6),
+      ),
+      const SizedBox(height: 6),
+      for (final item in const [
+        'Steps to reproduce the issue',
+        'Expected behavior',
+        'Actual behavior',
+        'Any error messages',
+        'Any relevant information',
+      ])
+        Padding(
+          padding: const EdgeInsets.only(left: 6, bottom: 3),
+          child: Text('•  $item',
+              style: hubText(12.5, color: HubColors.textDim, height: 1.5)),
+        ),
+      const SizedBox(height: 12),
+      SizedBox(
+        height: 200,
+        child: TextField(
+          controller: _feedback,
+          maxLines: null,
+          expands: true,
+          textAlignVertical: TextAlignVertical.top,
+          style: hubText(13),
+          decoration: _fieldDecoration('Describe the bug you encountered...'),
+        ),
+      ),
+      const SizedBox(height: 26),
+      _section('Steps to Reproduce'),
+      SizedBox(
+        height: 140,
+        child: TextField(
+          controller: _stepsToReproduce,
+          maxLines: null,
+          expands: true,
+          textAlignVertical: TextAlignVertical.top,
+          style: hubText(13),
+          decoration:
+              _fieldDecoration('Step-by-step instructions to reproduce the bug...'),
+        ),
+      ),
+      const SizedBox(height: 18),
       Row(
         children: [
           Expanded(
@@ -864,7 +1059,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             onTap: () {
               widget.state.hub.inbox.add(
                 title: 'Feedback: $_feedbackType',
-                body: _feedback.text,
+                body: [_feedback.text, _stepsToReproduce.text]
+                    .where((text) => text.trim().isNotEmpty)
+                    .join('\n\n'),
                 kind: 'feedback',
                 source: hubUser().email,
               );
@@ -879,6 +1076,15 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
 
   String _feedbackType = 'Bug Report';
   final _feedback = TextEditingController();
+  final _stepsToReproduce = TextEditingController();
+
+  @override
+  void dispose() {
+    _shortcutSearch.dispose();
+    _feedback.dispose();
+    _stepsToReproduce.dispose();
+    super.dispose();
+  }
 
   Widget _dropdownRow(
     String label,
@@ -939,8 +1145,15 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         ),
       );
 
+  static const _keyGlyphs = {
+    'Up': '↑',
+    'Down': '↓',
+    'Left': '←',
+    'Right': '→',
+  };
+
   Widget _keycaps(String keys) {
-    final parts = keys.split('+');
+    final parts = [for (final key in keys.split('+')) _keyGlyphs[key] ?? key];
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

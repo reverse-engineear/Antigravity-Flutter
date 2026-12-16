@@ -416,6 +416,13 @@ class AppState extends ChangeNotifier {
 
   /// Refreshes the credentials the hub's image and web tools use after the
   /// settings dialog saves.
+  /// Re-reads usage.json so the Models & Usage page can be refreshed from the
+  /// ledger on disk instead of only showing what this session accumulated.
+  Future<void> reloadUsage() async {
+    await hub.load(settingsStore.storage);
+    notifyListeners();
+  }
+
   void refreshHubCredentials() {
     hub
       ..openAiKey = settings.openaiApiKey

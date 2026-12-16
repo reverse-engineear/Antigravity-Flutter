@@ -518,6 +518,11 @@ class HubValueChip extends StatelessWidget {
 class HubSettingRow extends StatelessWidget {
   final String label;
   final String? description;
+
+  /// A dimmer line between the label and the description, for rows that group
+  /// several settings under one heading (she shipped app does this on the
+  /// keyboard-shortcut row).
+  final String? eyebrow;
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -525,6 +530,7 @@ class HubSettingRow extends StatelessWidget {
     super.key,
     required this.label,
     this.description,
+    this.eyebrow,
     this.trailing,
     this.onTap,
   });
@@ -534,7 +540,7 @@ class HubSettingRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
             Expanded(
@@ -542,6 +548,11 @@ class HubSettingRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(label, style: hubText(13.5, color: HubColors.text)),
+                  if (eyebrow != null) ...[
+                    const SizedBox(height: 2),
+                    Text(eyebrow!,
+                        style: hubText(11.5, color: HubColors.textFaint)),
+                  ],
                   if (description != null) ...[
                     const SizedBox(height: 3),
                     Text(
@@ -576,13 +587,17 @@ class HubCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
       margin: margin,
       decoration: BoxDecoration(
         color: const Color(0xFF101012),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFF212124)),
       ),
-      child: Column(children: children),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
     );
   }
 }
@@ -684,10 +699,10 @@ class HubGhostButton extends StatelessWidget {
       onPressed: onTap,
       style: TextButton.styleFrom(
         foregroundColor: HubColors.textBody,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        backgroundColor: const Color(0xFF232327),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
-          side: const BorderSide(color: Color(0xFF2E2E33)),
         ),
         textStyle: hubText(12.5),
       ),
