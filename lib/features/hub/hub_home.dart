@@ -228,29 +228,35 @@ class _ThreadState extends State<_Thread> {
     final lastText = messages.lastIndexWhere((message) =>
         message.text.trim().isNotEmpty ||
         message.toolCalls.any((call) => call.name == 'finish'));
-    return ListView.builder(
-      controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(16, 22, 16, 6),
-      itemCount: messages.length + (widget.state.streaming ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index >= messages.length) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 10),
-            child: _ThinkingRow(),
-          );
-        }
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: _MessageView(
-              message: messages[index],
-              verbose: false,
-              isLast: index == (lastText < 0 ? messages.length - 1 : lastText),
-              workspace: widget.state.settings.workspacePath,
-            ),
+    // One centered thread column: every turn starts at the same left edge, so a
+    // message that is only a tool chip lines up with the replies instead of
+    // floating in the middle of the pane.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView.builder(
+            controller: _scroll,
+            padding: const EdgeInsets.fromLTRB(0, 22, 0, 6),
+            itemCount: messages.length + (widget.state.streaming ? 1 : 0),
+            itemBuilder: (context, index) {
+              if (index >= messages.length) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10),
+                  child: _ThinkingRow(),
+                );
+              }
+              return _MessageView(
+                message: messages[index],
+                verbose: false,
+                isLast: index == (lastText < 0 ? messages.length - 1 : lastText),
+                workspace: widget.state.settings.workspacePath,
+              );
+            },
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
