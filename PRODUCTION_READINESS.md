@@ -16,7 +16,8 @@ them is hidden behind a success claim.
 
 | Area | Level | Basis |
 | ---- | ----- | ----- |
-| Hub UI (home, composer, sidebar, settings, automations, right panel) | Runtime verified | Built, launched at 1440×900 under Xvfb, compared with the real 2.41.1 desktop agent |
+| Hub UI (home, composer, sidebar, settings, automations, right panel) | Runtime verified | Built, launched at 1440×900 under Xvfb, compared with the real 2.41.1 desktop agent; Review, Open File, Terminal, Browser (in-panel) and Plugins rows each clicked and captured |
+| Right-panel Browser (in-panel) | Runtime verified (layout + error path) | Browser opens inside the 574 px side panel with address bar and live frame; Chromium crashes after DevTools startup in this container, so the pane's error path was captured and page rendering is not claimed |
 | Hub chat thread + streaming bubbles | Runtime verified (UI), Automated-test verified (streaming) | Seeded conversation rendered; `test/streaming_test.dart` |
 | Composer menus (model, project, “+”, slash, @) | Runtime verified (UI) | Screenshots `w_model`, `w_proj`, `w_plus`; real model list loaded from settings |
 | Settings persistence | Runtime verified | `/root/.local/share/com.example.antigravity_flutter/antigravity_flutter/settings.json` survives restarts |

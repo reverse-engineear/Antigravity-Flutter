@@ -7,6 +7,7 @@ import '../../core/services/browser.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
+import '../hub/hub_ui.dart';
 
 /// Live view of the shared Chromium tab: a screenshot that accepts clicks, an
 /// address bar, tab switching and the download feed.
@@ -498,6 +499,315 @@ class _BrowserPanelState extends State<BrowserPanel> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The right-panel browser: the same live Chromium tab as [BrowserPanel],
+/// shown in place instead of in a dialog. The shipped hub opens Browser as a
+/// tab inside its side panel; the page itself is rendered by a native web
+/// view there, while this build paints the tab's live frame and forwards
+/// clicks, so the Flutter process still embeds no webview.
+class BrowserInline extends StatefulWidget {
+  final AppState state;
+
+  const BrowserInline({super.key, required this.state});
+
+  @override
+  State<BrowserInline> createState() => _BrowserInlineState();
+}
+
+class _BrowserInlineState extends State<BrowserInline> {
+  final TextEditingController _url = TextEditingController();
+  Timer? _timer;
+  Uint8List? _preview;
+  ({double width, double height}) _viewport = (width: 1280, height: 800);
+  String? _error;
+  int _tabCount = 0;
+  bool _loading = true;
+  bool _busy = false;
+
+  AppState get state => widget.state;
+  BrowserSession? get session => state.browserSession;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+    _timer = Timer.periodic(const Duration(milliseconds: 2000), (_) => _tick());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _url.dispose();
+    super.dispose();
+  }
+
+  Future<void> _tick() async {
+    final live = session;
+    if (!mounted || _busy || live == null) return;
+    try {
+      final bytes = await live.screenshotBytes();
+      if (!mounted) return;
+      setState(() => _preview = bytes);
+    } catch (_) {
+      // A navigation in flight can drop a frame; the next tick retries.
+    }
+  }
+
+  Future<void> _refresh() async {
+    final live = session;
+    if (live == null) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _preview = null;
+        _tabCount = 0;
+        _error = state.browserError;
+      });
+      return;
+    }
+    try {
+      final tabs = await live.tabs();
+      final url = await live.currentUrl();
+      final viewport = await live.viewportSize();
+      final bytes = await live.screenshotBytes();
+      if (!mounted) return;
+      setState(() {
+        _tabCount = tabs.length;
+        _preview = bytes;
+        _viewport = viewport;
+        _loading = false;
+        _error = null;
+      });
+      if (_url.text.isEmpty && url.isNotEmpty && url != 'about:blank') {
+        _url.text = url;
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '$error';
+      });
+    }
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      await _refresh();
+    }
+  }
+
+  Future<void> _go() async {
+    final raw = _url.text.trim();
+    if (raw.isEmpty) return;
+    final uri = Uri.tryParse(raw);
+    final target = uri != null && uri.hasScheme ? raw : 'https://$raw';
+    final live = session;
+    if (live == null) return;
+    await _run(() async {
+      await live.navigate(target);
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    });
+  }
+
+  Future<void> _tap(double x, double y, double width, double height) async {
+    final live = session;
+    if (live == null || width <= 0 || height <= 0) return;
+    try {
+      await live.clickAt(
+        x / width * _viewport.width,
+        y / height * _viewport.height,
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+    unawaited(_tick());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final live = session;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 7, 6, 7),
+          child: Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 32,
+                  child: TextField(
+                    controller: _url,
+                    style: hubText(12),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: 'Search or enter address',
+                      hintStyle: hubText(12, color: HubColors.textFaint),
+                      prefixIconConstraints:
+                          const BoxConstraints(minWidth: 30, minHeight: 30),
+                      prefixIcon: const Icon(
+                        Icons.public,
+                        size: 14,
+                        color: HubColors.textDim,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      filled: true,
+                      fillColor: HubColors.card,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        borderSide: const BorderSide(color: HubColors.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        borderSide: const BorderSide(color: HubColors.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        borderSide: const BorderSide(color: HubColors.accent),
+                      ),
+                    ),
+                    onSubmitted: (_) => _go(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 2),
+              HubIconButton(
+                icon: Icons.arrow_forward,
+                size: 14,
+                tooltip: 'Go',
+                onTap: _busy || live == null ? null : _go,
+              ),
+              HubIconButton(
+                icon: Icons.refresh,
+                size: 14,
+                tooltip: 'Refresh',
+                onTap: _busy || live == null ? null : _refresh,
+              ),
+              HubIconButton(
+                icon: Icons.open_in_full,
+                size: 14,
+                tooltip: _tabCount == 1
+                    ? 'Open full browser panel · 1 tab'
+                    : 'Open full browser panel · $_tabCount tabs',
+                onTap: () => showBrowserPanel(context, state),
+              ),
+            ],
+          ),
+        ),
+        if (_error != null)
+          Container(
+            padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+            color: HubColors.red.withValues(alpha: 0.12),
+            child: Text(
+              _error!,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: hubText(11, color: HubColors.red),
+            ),
+          ),
+        Expanded(
+          child: live == null ? _startState() : _frame(),
+        ),
+      ],
+    );
+  }
+
+  Widget _startState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.public, size: 28, color: HubColors.textFaint),
+            const SizedBox(height: 10),
+            Text('Browser session', style: hubText(13.5)),
+            const SizedBox(height: 5),
+            Text(
+              'Navigate a live Chromium tab without leaving the side panel.',
+              textAlign: TextAlign.center,
+              style: hubText(11.5, color: HubColors.textDim),
+            ),
+            const SizedBox(height: 12),
+            HubGhostButton(
+              label: _busy ? 'Starting…' : 'Start browser',
+              onTap: _busy ? null : () => _run(state.ensureBrowser),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _frame() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 9),
+      decoration: BoxDecoration(
+        color: HubColors.canvas,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: HubColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: _loading
+          ? const Center(
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          : _preview == null
+              ? Center(
+                  child: Text(
+                    'No frame yet.',
+                    style: hubText(11.5, color: HubColors.textFaint),
+                  ),
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final aspect = _viewport.width / _viewport.height;
+                    var width = constraints.maxWidth;
+                    var height = width / aspect;
+                    if (height > constraints.maxHeight) {
+                      height = constraints.maxHeight;
+                      width = height * aspect;
+                    }
+                    return Center(
+                      child: SizedBox(
+                        width: width,
+                        height: height,
+                        child: GestureDetector(
+                          onTapDown: (details) => _tap(
+                            details.localPosition.dx,
+                            details.localPosition.dy,
+                            width,
+                            height,
+                          ),
+                          child: Image.memory(
+                            _preview!,
+                            width: width,
+                            height: height,
+                            gaplessPlayback: true,
+                            fit: BoxFit.fill,
+                            filterQuality: FilterQuality.medium,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
     );
   }
 }

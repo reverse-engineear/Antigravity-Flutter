@@ -25,12 +25,18 @@ bool planModeBlocks(String name) => isMutatingTool(name);
 
 /// Reads never prompt. Accept-edits auto-approves direct file writes. Every
 /// other mutating tool asks unless the global auto-approve setting is on.
+///
+/// Delegation is the exception: deploying subagents always runs without a
+/// prompt, so a multi-agent run never stalls waiting for a deploy click. The
+/// workers still start from the parent's own plan, and Plan mode continues to
+/// refuse `spawn_subagent` because it stays a mutating tool.
 bool needsApproval({
   required String mode,
   required bool autoApprove,
   required String toolName,
 }) {
   if (autoApprove) return false;
+  if (toolName == 'spawn_subagent') return false;
   if (!isMutatingTool(toolName)) return false;
   if (mode == 'Accept-edits' &&
       (toolName == 'write_file' || toolName == 'edit_file')) {

@@ -41,5 +41,12 @@ void main() {
 
     expect(ask('Agent', 'write_file', auto: true), isFalse);
     expect(ask('Agent', 'run_command', auto: true), isFalse);
+
+    // Deploying workers is part of running the task, not a destructive edit:
+    // it is auto-approved even with prompts on, while Plan mode still refuses
+    // it and checkpoints still snapshot first.
+    expect(ask('Agent', 'spawn_subagent'), isFalse);
+    expect(ask('Accept-edits', 'spawn_subagent'), isFalse);
+    expect(planModeBlocks('spawn_subagent'), isTrue);
   });
 }

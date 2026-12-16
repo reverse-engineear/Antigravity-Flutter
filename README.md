@@ -304,6 +304,13 @@ Protocol:
 enables `Page`, `Runtime`, `Log` and `DOM`. General subagents run in parallel;
 browser tasks run one at a time because they share the tab.
 
+The right panel's **Browser** row opens the live tab in place, the way the
+shipped hub loads its browser inside the side panel: the address bar, tab count,
+reload and the current frame sit in the panel, and clicking the frame forwards
+the click to Chromium. The same tab is available in the full browser dialog via
+the expand button. There is still no webview in the Flutter process; the frame
+is the CDP screenshot painted into the panel.
+
 ### Computer use
 
 `computer.dart` probes the platform's native automation surface instead of
@@ -371,6 +378,9 @@ that message index, and drops that checkpoint and everything newer.
 
 **Agent** asks before mutating. **Plan** is read-only. **Accept-edits** applies
 file edits without prompting while commands and MCP calls still ask.
+Deploying subagents is never prompted — `spawn_subagent` runs immediately so a
+multi-agent task does not stall on a deploy click; Plan mode still refuses it,
+and the run still takes a workspace checkpoint first.
 
 `update_tasks` (and its shipped alias `update_steps`) keeps a 2–8 item
 checklist; the parent agent maintains it and children cannot change it. Rules
@@ -419,6 +429,9 @@ a local `3.52.0-0.1.pre` checkout built for linux-arm64.
   chrome seen in the screenshot.
 - Browser automation needs Chrome/Chromium; the CDP layer was verified against an
   in-memory transport, and the launch path is the same code a desktop build runs.
+  In this container Chromium exits with SIGTRAP immediately after printing the
+  DevTools URL, so the in-panel browser was runtime-verified for its layout and
+  error path only; a loaded page was not captured here.
 - Computer use needs `xdotool` + `scrot` (Linux), accessibility permission
   (macOS), or PowerShell (Windows). Actions are approval-gated.
 - MCP supports tools, resources and prompts. Server-initiated sampling and

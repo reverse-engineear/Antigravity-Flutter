@@ -702,9 +702,9 @@ class _SidePanelState extends State<_SidePanel> {
       onTap: () {
         if (tab == _SideTab.plugins) {
           widget.onPlugins();
-        } else if (tab == _SideTab.browser) {
-          showBrowserPanel(context, widget.state);
         } else {
+          // Browser opens in place, the way the shipped hub loads it inside the
+          // side panel rather than in a separate window.
           widget.onTab(tab);
         }
       },
@@ -720,9 +720,7 @@ class _SidePanelState extends State<_SidePanel> {
       case _SideTab.files:
         return _FilesPane(state: widget.state);
       case _SideTab.browser:
-        return _BrowserPane(onOpen: () {
-          showBrowserPanel(context, widget.state);
-        });
+        return BrowserInline(state: widget.state);
       case _SideTab.plugins:
         return const SizedBox.shrink();
     }
@@ -1135,31 +1133,6 @@ class _FilesPane extends StatelessWidget {
             label: 'Close',
             onTap: () => Navigator.of(context).pop(),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BrowserPane extends StatelessWidget {
-  final VoidCallback onOpen;
-
-  const _BrowserPane({required this.onOpen});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.public, size: 30, color: HubColors.textFaint),
-          const SizedBox(height: 12),
-          Text('Browser session', style: hubText(14)),
-          const SizedBox(height: 6),
-          Text('Open the live browser panel to navigate.',
-              style: hubText(12.5, color: HubColors.textDim)),
-          const SizedBox(height: 14),
-          HubGhostButton(label: 'Open browser', onTap: onOpen),
         ],
       ),
     );
