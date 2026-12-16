@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1002,12 +1003,15 @@ class _FolderDialog extends StatefulWidget {
 class _FolderDialogState extends State<_FolderDialog> {
   final _controller = TextEditingController();
   String _cwd = '';
+  List<String> _folders = const [];
 
   @override
   void initState() {
     super.initState();
-    _cwd = widget.state.settings.workspacePath;
+    _cwd = widget.state.settings.workspacePath.trim();
+    if (_cwd.isEmpty) _cwd = Directory.current.path;
     _controller.text = _cwd;
+    _list();
   }
 
   @override
@@ -1016,12 +1020,34 @@ class _FolderDialogState extends State<_FolderDialog> {
     super.dispose();
   }
 
+  void _list() {
+    final folders = <String>[];
+    try {
+      for (final entry in Directory(_cwd).listSync()) {
+        if (entry is Directory) folders.add(entry.path.split('/').last);
+      }
+    } catch (_) {}
+    folders.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    setState(() => _folders = folders);
+  }
+
   Future<void> _open(String path) async {
     if (path.trim().isEmpty) return;
     setState(() {
       _cwd = path.trim();
       _controller.text = _cwd;
     });
+    _list();
+  }
+
+  void _enter(String name) {
+    final base = _cwd.endsWith('/') ? _cwd : '$_cwd/';
+    _open('$base$name');
+  }
+
+  void _up() {
+    final parent = Directory(_cwd).parent.path;
+    if (parent != _cwd) _open(parent);
   }
 
   @override
@@ -1047,6 +1073,24 @@ class _FolderDialogState extends State<_FolderDialog> {
           ),
           onSubmitted: _open,
         ),
+        const SizedBox(height: 10),
+        Container(
+          height: 214,
+          decoration: BoxDecoration(
+            color: const Color(0xFF0C0C0E),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFF232326)),
+          ),
+          child: ListView(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            children: [
+              _folderRow(Icons.arrow_upward, '..', _up),
+              for (final folder in _folders)
+                _folderRow(Icons.folder_outlined, folder,
+                    () => _enter(folder)),
+            ],
+          ),
+        ),
       ],
       actions: [
         HubGhostButton(
@@ -1058,6 +1102,29 @@ class _FolderDialogState extends State<_FolderDialog> {
           onTap: () => Navigator.of(context).pop(_controller.text.trim()),
         ),
       ],
+    );
+  }
+
+  Widget _folderRow(IconData icon, String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, size: 14, color: HubColors.textDim),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: hubText(12.5),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
