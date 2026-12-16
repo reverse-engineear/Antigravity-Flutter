@@ -205,6 +205,42 @@ Future<GitStatus> readGitStatus(
 
 /// Unified diff for one path. `staged` shows the index diff; otherwise the
 /// worktree diff (falling back to a synthetic diff for untracked files).
+/// Added/removed line counts per path, for the review list. Combines the
+/// staged and unstaged diffs so a file shows its full change size.
+Future<Map<String, ({int added, int removed})>> readGitNumstat(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
+  final counts = <String, ({int added, int removed})>{};
+  void add(String path, int a, int r) {
+    final previous = counts[path];
+    counts[path] = previous == null
+        ? (added: a, removed: r)
+        : (added: previous.added + a, removed: previous.removed + r);
+  }
+
+  for (final args in [
+    ['diff', '--numstat'],
+    ['diff', '--cached', '--numstat'],
+  ]) {
+    try {
+      final result = await _git(workspace, args, fs: fs);
+      if (result.code != 0) continue;
+      for (final line in const LineSplitter().convert(result.out)) {
+        final parts = line.split('\t');
+        if (parts.length < 3) continue;
+        final added = int.tryParse(parts[0]);
+        final removed = int.tryParse(parts[1]);
+        if (added == null || removed == null) continue; // binary
+        add(parts[2], added, removed);
+      }
+    } catch (_) {
+      // No git, no counts; the list still works.
+    }
+  }
+  return counts;
+}
+
 Future<GitResult> readGitDiff(
   String workspace,
   String path, {

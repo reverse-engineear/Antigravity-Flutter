@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -744,16 +745,27 @@ class _ReviewPaneState extends State<_ReviewPane> {
   GitChange? _selected;
   GitResult? _diff;
   bool _loading = false;
+  Map<String, ({int added, int removed})> _counts = const {};
 
   @override
   void initState() {
     super.initState();
     widget.state.addListener(_changed);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.state.gitStatus == null) {
-        widget.state.refreshGit();
-      }
+      if (!mounted) return;
+      if (widget.state.gitStatus == null) widget.state.refreshGit();
+      _loadCounts();
     });
+  }
+
+  /// Per-file +/- counts shown next to each change, like the desktop review
+  /// list. Cheap (one git call) and refreshed with the status.
+  Future<void> _loadCounts() async {
+    final root = widget.state.settings.workspacePath.trim();
+    if (root.isEmpty) return;
+    final counts = await readGitNumstat(root);
+    if (!mounted) return;
+    setState(() => _counts = counts);
   }
 
   @override
@@ -839,11 +851,11 @@ class _ReviewPaneState extends State<_ReviewPane> {
                           child: Text(
                             change.label,
                             style: hubText(11.5,
-                                color: const Color(0xFF9BA0A8)),
+                                color: _statusColor(change.label)),
                           ),
                         ),
                         label: change.path,
-                        trailing: change.staged ? 'staged' : null,
+                        trailingWidget: _countsWidget(change),
                         height: 30,
                         onTap: () => _open(change),
                       ),
@@ -854,9 +866,126 @@ class _ReviewPaneState extends State<_ReviewPane> {
     );
   }
 
+  static Widget _gutter(int? number) => SizedBox(
+        width: 34,
+        child: Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: Text(
+            number?.toString() ?? '',
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 10.5,
+              height: 1.55,
+              color: Color(0xFF55575E),
+            ),
+          ),
+        ),
+      );
+
+  /// One diff line with its old/new line number and a tinted background for
+  /// additions and removals.
+  static Widget _diffRow(_DiffLine line) {
+    final added = line.text.startsWith('+') && !line.text.startsWith('+++');
+    final removed =
+        line.text.startsWith('-') && !line.text.startsWith('---');
+    final hunk = line.text.startsWith('@@');
+    final color = added
+        ? const Color(0xFF8FD19C)
+        : removed
+            ? const Color(0xFFE09A9A)
+            : hunk
+                ? HubColors.accent
+                : HubColors.textBody;
+    return Container(
+      color: added
+          ? const Color(0x1A4CAF50)
+          : removed
+              ? const Color(0x1AD32F2F)
+              : null,
+      child: Row(
+        children: [
+          _gutter(line.oldLine),
+          _gutter(line.newLine),
+          const SizedBox(width: 4),
+          Text(
+            line.text,
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 11,
+              height: 1.55,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Numbers the hunks so the gutter shows real file line numbers.
+  static List<_DiffLine> _numberDiff(String text) {
+    final out = <_DiffLine>[];
+    var oldLine = 0;
+    var newLine = 0;
+    final hunk = RegExp(r'^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@');
+    for (final line in text.split('\n')) {
+      final match = hunk.firstMatch(line);
+      if (match != null) {
+        oldLine = int.parse(match.group(1)!);
+        newLine = int.parse(match.group(2)!);
+        out.add(_DiffLine(line, null, null));
+        continue;
+      }
+      if (line.startsWith('+++') || line.startsWith('---')) {
+        // File headers, not content: no line numbers.
+        out.add(_DiffLine(line, null, null));
+      } else if (line.startsWith('+')) {
+        out.add(_DiffLine(line, null, newLine));
+        newLine++;
+      } else if (line.startsWith('-')) {
+        out.add(_DiffLine(line, oldLine, null));
+        oldLine++;
+      } else if (line.startsWith(' ')) {
+        out.add(_DiffLine(line, oldLine, newLine));
+        oldLine++;
+        newLine++;
+      } else {
+        out.add(_DiffLine(line, null, null));
+      }
+    }
+    return out;
+  }
+
+  Color _statusColor(String label) => switch (label) {
+        'A' || 'U' || '?' => const Color(0xFF7BC08A),
+        'D' => const Color(0xFFD98A8A),
+        '!' => const Color(0xFFD8A32A),
+        _ => const Color(0xFF9BA0A8),
+      };
+
+  Widget? _countsWidget(GitChange change) {
+    final counts = _counts[change.path];
+    if (counts == null) return null;
+    if (counts.added == 0 && counts.removed == 0) return null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (counts.added > 0)
+          Text('+${counts.added}',
+              style: hubText(11, color: const Color(0xFF7BC08A))),
+        if (counts.added > 0 && counts.removed > 0) const SizedBox(width: 5),
+        if (counts.removed > 0)
+          Text('−${counts.removed}',
+              style: hubText(11, color: const Color(0xFFD98A8A))),
+      ],
+    );
+  }
+
   Widget _diffView(GitChange change) {
     final text = _diff?.output ?? '';
-    final lines = text.split('\n');
+    final lines = _numberDiff(text);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -894,28 +1023,25 @@ class _ReviewPaneState extends State<_ReviewPane> {
                     child: CircularProgressIndicator(strokeWidth: 1.6),
                   ),
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  itemCount: lines.length,
-                  itemBuilder: (context, index) {
-                    final line = lines[index];
-                    final color = line.startsWith('+')
-                        ? const Color(0xFF7BC08A)
-                        : line.startsWith('-')
-                            ? const Color(0xFFD98A8A)
-                            : line.startsWith('@@')
-                                ? HubColors.accent
-                                : HubColors.textBody;
-                    return Text(
-                      line,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.clip,
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 11,
-                        height: 1.5,
-                        color: color,
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final longest = lines.fold<int>(
+                        1, (max, line) => math.max(max, line.text.length));
+                    // Diffs are code: keep them on one line and scroll, like
+                    // the editor the review panel mirrors.
+                    final width =
+                        math.max(constraints.maxWidth, 96 + longest * 6.9);
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SizedBox(
+                        width: width,
+                        height: constraints.maxHeight,
+                        child: ListView.builder(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          itemCount: lines.length,
+                          itemBuilder: (context, index) =>
+                              _diffRow(lines[index]),
+                        ),
                       ),
                     );
                   },
@@ -1038,4 +1164,13 @@ class _BrowserPane extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One rendered line of a unified diff, with the file line numbers it maps to.
+class _DiffLine {
+  final String text;
+  final int? oldLine;
+  final int? newLine;
+
+  const _DiffLine(this.text, this.oldLine, this.newLine);
 }
