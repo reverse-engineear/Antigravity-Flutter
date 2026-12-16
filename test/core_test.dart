@@ -110,6 +110,38 @@ void main() {
       expect(content, contains('three'));
     });
 
+    test('absolute paths inside the workspace are accepted', () async {
+      // The model often echoes the workspace root it was given, e.g. as Cwd.
+      final write = await runner.run('write_file', {
+        'path': '${temp.path}/note.txt',
+        'content': 'abs',
+      });
+      expect(write.failed, isFalse, reason: write.output);
+      expect(File('${temp.path}/note.txt').existsSync(), isTrue);
+
+      final read = await runner.run('read_file', {
+        'path': '${temp.path}/note.txt',
+      });
+      expect(read.failed, isFalse, reason: read.output);
+      expect(read.output, contains('1: abs'));
+
+      final run = await runner.run('run_command', {
+        'CommandLine': 'pwd',
+        'Cwd': temp.path,
+      });
+      expect(run.failed, isFalse, reason: run.output);
+      expect(run.output.trim(), temp.path);
+    });
+
+    test('paths outside the workspace are still rejected', () async {
+      final write = await runner.run('write_file', {
+        'path': '${temp.path}/../escape.txt',
+        'content': 'x',
+      });
+      expect(write.failed, isTrue);
+      expect(write.output, contains('escapes the workspace'));
+    });
+
     test('edit_file fails when the snippet is absent', () async {
       await runner.run('write_file', {'path': 'a.txt', 'content': 'hello'});
       final result = await runner.run('edit_file', {

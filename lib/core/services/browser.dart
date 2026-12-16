@@ -297,6 +297,21 @@ class BrowserSession {
     _subscription = transport.messages.listen(_onMessage);
   }
 
+  /// True when Chromium must be told to skip its sandbox: always as root on
+  /// Linux (Chrome aborts otherwise), or when the operator opts in explicitly.
+  static Future<bool> _needsNoSandbox() async {
+    if (Platform.environment['ANTIGRAVITY_BROWSER_NO_SANDBOX'] == '1') {
+      return true;
+    }
+    if (!Platform.isLinux) return false;
+    try {
+      final result = await Process.run('id', ['-u']);
+      return result.stdout.toString().trim() == '0';
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Launches Chromium with a loopback DevTools port and attaches to a page.
   static Future<BrowserSession> launch(BrowserConfig config) async {
     final executable = await findBrowserExecutable(config.executable) ??
@@ -316,6 +331,9 @@ class BrowserSession {
       '--disable-default-apps',
       '--disable-extensions',
       '--window-size=${config.width},${config.height}',
+      // Chrome refuses to start as root without this; containers and CI run as
+      // root, where the sandbox cannot be set up anyway.
+      if (await _needsNoSandbox()) '--no-sandbox',
       if (config.headless) '--headless=new',
       if (config.headless) '--hide-scrollbars',
       if (config.headless) '--mute-audio',

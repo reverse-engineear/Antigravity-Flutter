@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
@@ -46,6 +48,8 @@ class HubHome extends StatelessWidget {
               ? _Thread(state: state)
               : _EmptyState(state: state, conversationMode: conversationMode),
         ),
+        if (state.pendingApproval != null)
+          _ApprovalBar(state: state),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
           child: Center(
@@ -60,6 +64,67 @@ class HubHome extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Approve/deny strip for a tool call the agent is blocked on. Without it a
+/// gated tool waits forever, because the agent loop resolves its completer only
+/// from the UI.
+class _ApprovalBar extends StatelessWidget {
+  final AppState state;
+
+  const _ApprovalBar({required this.state});
+
+  String _toolName() {
+    final id = state.pendingApproval?.toolId;
+    if (id == null) return 'A tool call';
+    for (final message in state.current?.messages ?? const <ChatMessage>[]) {
+      for (final call in message.toolCalls) {
+        if (call.id == id) return call.name;
+      }
+    }
+    return 'A tool call';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 772),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF241E10),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF4A3A18)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.lock_clock, size: 15, color: Color(0xFFD8A32A)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${_toolName()} is waiting for approval.',
+                    style: hubText(12.5, color: const Color(0xFFE0C68A)),
+                  ),
+                ),
+                HubGhostButton(
+                  label: 'Deny',
+                  onTap: () => state.resolveApproval(false),
+                ),
+                const SizedBox(width: 6),
+                HubPrimaryButton(
+                  label: 'Approve',
+                  onTap: () => state.resolveApproval(true),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -139,8 +204,12 @@ class _ThreadState extends State<_Thread> {
 
   @override
   Widget build(BuildContext context) {
-    final messages = widget.state.current?.messages ?? const <ChatMessage>[];
-    final tail = messages.isEmpty ? '' : messages.last.text;
+    final all = widget.state.current?.messages ?? const <ChatMessage>[];
+    // Tool results are duplicated onto the call record, which renders them in
+    // the tool card; showing the raw transcript row as a message reads like the
+    // assistant is pasting command output into the chat.
+    final messages = all.where((m) => m.role != ChatRole.tool).toList();
+    final tail = all.isEmpty ? '' : all.last.text;
     if (messages.length != _lastCount || tail != _lastTail) {
       _lastCount = messages.length;
       _lastTail = tail;
@@ -172,6 +241,7 @@ class _ThreadState extends State<_Thread> {
               message: messages[index],
               verbose: false,
               isLast: index == messages.length - 1,
+              workspace: widget.state.settings.workspacePath,
             ),
           ),
         );
@@ -221,11 +291,13 @@ class _MessageView extends StatelessWidget {
   final ChatMessage message;
   final bool verbose;
   final bool isLast;
+  final String workspace;
 
   const _MessageView({
     required this.message,
     required this.verbose,
     required this.isLast,
+    this.workspace = '',
   });
 
   @override
@@ -260,16 +332,16 @@ class _MessageView extends StatelessWidget {
             for (final call in calls)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: _ToolChip(call: call, verbose: verbose),
+                child: _ToolChip(
+                  call: call,
+                  verbose: verbose,
+                  workspace: workspace,
+                ),
               ),
           if (message.text.trim().isNotEmpty)
-            SelectableText(
-              message.text,
-              style: hubText(
-                14,
-                color: message.isError ? HubColors.red : HubColors.textBody,
-                height: 1.6,
-              ),
+            _HubMarkdown(
+              text: message.text,
+              color: message.isError ? HubColors.red : HubColors.textBody,
             ),
           const SizedBox(height: 20),
           Row(
@@ -303,11 +375,74 @@ class _MessageView extends StatelessWidget {
   }
 }
 
+const TextStyle _mono = TextStyle(
+  fontFamily: 'Liberation Mono',
+  fontSize: 11.5,
+  height: 1.5,
+  color: HubColors.textDim,
+);
+
+/// Model replies are markdown; rendering it keeps lists, code fences and bold
+/// readable instead of dumping asterisks into the thread.
+class _HubMarkdown extends StatelessWidget {
+  final String text;
+  final Color color;
+
+  const _HubMarkdown({required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return MarkdownBody(
+      data: text,
+      selectable: true,
+      styleSheet: MarkdownStyleSheet(
+        p: hubText(14, color: color, height: 1.6),
+        h1: hubText(21, weight: FontWeight.w600, height: 1.4),
+        h2: hubText(18, weight: FontWeight.w600, height: 1.4),
+        h3: hubText(15.5, weight: FontWeight.w600, height: 1.4),
+        strong: hubText(14, color: HubColors.text, weight: FontWeight.w600),
+        em: hubText(14, color: color, height: 1.6)
+            .copyWith(fontStyle: FontStyle.italic),
+        listBullet: hubText(14, color: color, height: 1.6),
+        code: const TextStyle(
+          fontFamily: 'Liberation Mono',
+          fontSize: 12.5,
+          height: 1.5,
+          color: Color(0xFFC3CEE8),
+          backgroundColor: Color(0xFF181A1E),
+        ),
+        codeblockDecoration: BoxDecoration(
+          color: const Color(0xFF0D0E11),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFF232326)),
+        ),
+        codeblockPadding: const EdgeInsets.all(12),
+        blockquoteDecoration: const BoxDecoration(
+          border: Border(left: BorderSide(color: Color(0xFF3A3A40), width: 2)),
+        ),
+        blockquotePadding: const EdgeInsets.only(left: 12),
+        tableBorder: TableBorder.all(color: const Color(0xFF232326)),
+        tableCellsPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        tableHead: hubText(12.5, weight: FontWeight.w600),
+        tableBody: hubText(12.5, color: HubColors.textBody),
+        horizontalRuleDecoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Color(0xFF232326))),
+        ),
+      ),
+    );
+  }
+}
+
 class _ToolChip extends StatefulWidget {
   final ToolCallRecord call;
   final bool verbose;
+  final String workspace;
 
-  const _ToolChip({required this.call, required this.verbose});
+  const _ToolChip({
+    required this.call,
+    required this.verbose,
+    this.workspace = '',
+  });
 
   @override
   State<_ToolChip> createState() => _ToolChipState();
@@ -315,6 +450,70 @@ class _ToolChip extends StatefulWidget {
 
 class _ToolChipState extends State<_ToolChip> {
   bool _open = false;
+
+  String? _abs(String path) {
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('/')) return trimmed;
+    if (widget.workspace.trim().isEmpty) return null;
+    return '${widget.workspace.replaceAll(RegExp(r'/+$'), '')}/$trimmed';
+  }
+
+  /// What the call produced, when the text alone isn't enough: a screenshot
+  /// artifact renders as an image and a written file renders as source.
+  Widget? get _preview {
+    final output = widget.call.output ?? '';
+    final artifact =
+        RegExp(r'Artifact: (\S+\.(?:png|jpg|jpeg|gif))').firstMatch(output);
+    if (artifact != null) {
+      final path = _abs(artifact.group(1)!);
+      final file = path == null ? null : File(path);
+      if (file != null && file.existsSync()) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: Image.file(file, width: 420, fit: BoxFit.contain),
+        );
+      }
+    }
+    const writeTools = {'write_file', 'edit_file', 'replace_file', 'apply_patch'};
+    if (!writeTools.contains(widget.call.name)) return null;
+    final raw = (widget.call.args['path'] ?? widget.call.args['file'])?.toString();
+    if (raw == null) return null;
+    final path = _abs(raw);
+    final file = path == null ? null : File(path);
+    if (file == null || !file.existsSync()) return null;
+    final source = file.readAsStringSync();
+    final lines = source.split('\n');
+    final head = lines.take(160).join('\n');
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0B0B0D),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFF26262B)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$raw · ${lines.length} lines',
+            style: hubText(11, color: HubColors.textFaint),
+          ),
+          const SizedBox(height: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 260),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                lines.length > 160 ? '$head\n… truncated' : head,
+                style: _mono.copyWith(color: HubColors.textBody),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -342,42 +541,55 @@ class _ToolChipState extends State<_ToolChip> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        GestureDetector(
-          onTap: () => setState(() => _open = !_open),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: const Color(0xFF111113),
-              borderRadius: BorderRadius.circular(7),
-              border: Border.all(color: const Color(0xFF232326)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 13, color: HubColors.textDim),
-                const SizedBox(width: 7),
-                Text(call.name, style: hubText(12, color: HubColors.textBody)),
-                if (summary.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 460),
-                    child: Text(
-                      summary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: hubText(11.5, color: HubColors.textFaint),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 8),
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        // The chip hugs its content, so the argument summary has to shrink
+        // when the thread is narrowed by the side panel instead of overflowing.
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cap = math.max(
+              80.0,
+              math.min(460.0, constraints.maxWidth - 190),
+            );
+            return GestureDetector(
+              onTap: () => setState(() => _open = !_open),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF111113),
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: const Color(0xFF232326)),
                 ),
-              ],
-            ),
-          ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 13, color: HubColors.textDim),
+                    const SizedBox(width: 7),
+                    Text(call.name,
+                        style: hubText(12, color: HubColors.textBody)),
+                    if (summary.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: cap),
+                        child: Text(
+                          summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: hubText(11.5, color: HubColors.textFaint),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration:
+                          BoxDecoration(color: color, shape: BoxShape.circle),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
         if (_open)
           Container(
@@ -388,14 +600,32 @@ class _ToolChipState extends State<_ToolChip> {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: const Color(0xFF232326)),
             ),
-            child: Text(
-              call.args.entries.map((e) => '${e.key}: ${e.value}').join('\n'),
-              style: const TextStyle(
-                fontFamily: 'Liberation Mono',
-                fontSize: 11.5,
-                height: 1.5,
-                color: HubColors.textDim,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  call.args.entries.map((e) => '${e.key}: ${e.value}').join('\n'),
+                  style: _mono,
+                ),
+                if (_preview != null) ...[
+                  const SizedBox(height: 8),
+                  _preview!,
+                ],
+                if ((call.output ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(height: 1, color: const Color(0xFF232326)),
+                  const SizedBox(height: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 280),
+                    child: SingleChildScrollView(
+                      child: SelectableText(
+                        call.output!.trimRight(),
+                        style: _mono.copyWith(color: HubColors.textBody),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
       ],

@@ -234,6 +234,17 @@ class ToolRunner {
             : workspace)
         .replaceAll('\\', '/')
         .replaceAll(RegExp(r'/+$'), '');
+    // Absolute paths inside the workspace are legal here (the model often
+    // echoes the workspace root it was given, e.g. as Cwd). joinInside only
+    // handles relative paths, so resolve those first.
+    if (value.startsWith('/') || RegExp(r'^[a-zA-Z]:').hasMatch(value)) {
+      final absolute = _normalize(value);
+      if (absolute == root) return '.';
+      if (!absolute.startsWith('$root/')) {
+        throw StateError('Path escapes the workspace: $raw');
+      }
+      return absolute.substring(root.length + 1);
+    }
     final joined = joinInside(root, value);
     if (joined == null) {
       throw StateError('Path escapes the workspace: $raw');

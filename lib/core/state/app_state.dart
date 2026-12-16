@@ -1723,6 +1723,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
               hub.toolEnabled(spec.name),
         ),
         ...mcp.toolSpecs,
+        // The parent agent drives the same Chromium tab a browser subagent
+        // would; without these it can only delegate.
+        if (depth == 0 && settings.browserEnabled) ...kBrowserToolSpecs,
         if (depth == 0) kDevPipelineSpec,
         if (depth < settings.maxSubagentDepth) kSpawnSubagentSpec,
       ];
@@ -2430,10 +2433,12 @@ Workspace: $workspace
 
 You can inspect and modify files, run shell commands, call MCP tools,
 maintain a visible task list, and delegate independent investigations to
-subagents. A subagent spawned with
-kind "browser" drives a real Chromium tab (browser_open, browser_snapshot,
-browser_click, browser_type, browser_eval, browser_screenshot); use it for web
-research, local app checks, and anything that needs a rendered page.
+subagents. You can also drive a real Chromium tab yourself with browser_open,
+browser_snapshot, browser_click, browser_type, browser_press, browser_eval,
+browser_screenshot, browser_console and browser_wait; use those for web
+research, local app checks, and anything that needs a rendered page. Subagents
+spawned with kind "browser" get the same tools when you want the browsing kept
+out of this conversation.
 Generated or edited files appear in the Artifacts panel.
 $mcpLine
 $rulesText$modeLine$memoryBlock$scheduleLine

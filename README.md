@@ -33,6 +33,8 @@ the real glyph.
 | Hub shell (sidebar, greeting panel, composer menus, settings, automations, right panel) | done |
 | Side panel review: uncommitted changes, per-file diff, panel actions menu | done |
 | BYOM: custom models, per-model API keys, key rotation dialog and clipboard paste | done |
+| Chat: markdown replies, tool cards with output and file/image previews, tool approval bar | done |
+| Browser: Chromium over CDP, available to the agent and to browser subagents | done |
 | Autonomous pipeline: requirements → plan → tasks → code → build → test → repair → verify → report | done for Node, Python and Flutter on Linux; Android blocked by the missing SDK |
 | Riverpod state + Freezed domain models | done |
 | Streaming chat with Markdown, thought blocks, live cursor | done |
