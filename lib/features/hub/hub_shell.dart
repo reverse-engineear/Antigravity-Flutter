@@ -1,0 +1,805 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../../core/models/models.dart';
+import '../../core/state/app_state.dart';
+import '../browser/browser_panel.dart';
+import '../terminal/terminal_panel.dart';
+import 'hub_automations.dart';
+import 'hub_home.dart';
+import 'hub_settings.dart';
+import 'hub_ui.dart';
+
+class HubShell extends StatefulWidget {
+  final AppState state;
+
+  const HubShell({super.key, required this.state});
+
+  @override
+  State<HubShell> createState() => _HubShellState();
+}
+
+class _HubShellState extends State<HubShell> {
+  bool _settingsOpen = false;
+  int _settingsTab = 0;
+  bool _rightPanelOpen = false;
+  _SideTab? _sideTab;
+  bool _automationsOpen = false;
+
+  void _openSettings([int tab = 0]) {
+    setState(() {
+      _settingsOpen = true;
+      _settingsTab = tab;
+    });
+  }
+
+  void _newConversation(AppState state) {
+    state.newConversation();
+    setState(() {
+      _automationsOpen = false;
+      _rightPanelOpen = false;
+      _sideTab = null;
+    });
+  }
+
+  void _select(AppState state, Conversation conversation) {
+    state.selectConversation(conversation.id);
+    setState(() => _automationsOpen = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) => _buildBody(context, widget.state),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, AppState state) {
+    return Scaffold(
+      backgroundColor: HubColors.chrome,
+      body: Stack(
+        children: [
+          Row(
+            children: [
+              _Sidebar(
+                state: state,
+                automationsOpen: _automationsOpen,
+                onNewConversation: () => _newConversation(state),
+                onAutomations: () => setState(() {
+                  _automationsOpen = true;
+                  _settingsOpen = false;
+                }),
+                onPlugins: () => _openSettings(4),
+                onSettings: () => _openSettings(0),
+                onSelect: (c) => _select(state, c),
+              ),
+              Expanded(
+                child: Column(
+                  children: [
+                    _TitleBar(
+                      state: state,
+                      onTogglePanel: () => setState(() {
+                        _rightPanelOpen = !_rightPanelOpen;
+                        _sideTab = null;
+                      }),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(1, 0, 7, 8),
+                        child: Container(
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: HubColors.panel,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFF17171A)),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _automationsOpen
+                                    ? HubAutomations(state: state)
+                                    : HubHome(
+                                        state: state,
+                                        conversationMode: true,
+                                      ),
+                              ),
+                              if (_rightPanelOpen) ...[
+                                SizedBox(
+                                  width: 574,
+                                  child: _SidePanel(
+                                    state: state,
+                                    tab: _sideTab,
+                                    onTab: (tab) => setState(() {
+                                      _sideTab = _sideTab == tab ? null : tab;
+                                    }),
+                                    onPlugins: () => _openSettings(4),
+                                    onClose: () => setState(() {
+                                      _rightPanelOpen = false;
+                                      _sideTab = null;
+                                    }),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_settingsOpen)
+            HubSettingsModal(
+              state: state,
+              initialTab: _settingsTab,
+              onClose: () => setState(() => _settingsOpen = false),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Sidebar extends StatelessWidget {
+  final AppState state;
+  final bool automationsOpen;
+  final VoidCallback onNewConversation;
+  final VoidCallback onAutomations;
+  final VoidCallback onPlugins;
+  final VoidCallback onSettings;
+  final ValueChanged<Conversation> onSelect;
+
+  const _Sidebar({
+    required this.state,
+    required this.automationsOpen,
+    required this.onNewConversation,
+    required this.onAutomations,
+    required this.onPlugins,
+    required this.onSettings,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final conversations = state.conversations
+        .where((c) => c.messages.isNotEmpty)
+        .toList();
+    return Container(
+      width: 256,
+      color: HubColors.sidebar,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 40,
+            child: Row(
+              children: [
+                const SizedBox(width: 20),
+                Text(
+                  'Antigravity',
+                  style: hubText(13.5,
+                      color: const Color(0xFFE8E8EA), weight: FontWeight.w500),
+                ),
+                const SizedBox(width: 8),
+                const HubIconButton(
+                  icon: Icons.vertical_split_outlined,
+                  size: 15,
+                  box: 24,
+                  tooltip: 'Toggle sidebar',
+                ),
+                const Spacer(),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+            child: GestureDetector(
+              onTap: onNewConversation,
+              child: Container(
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: HubColors.hover,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.add, size: 15, color: HubColors.textBody),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'New Conversation',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: hubText(13.5, color: const Color(0xFFD0D0D0)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: HubRow(
+              leading: const Icon(Icons.schedule,
+                  size: 16, color: HubColors.textDim),
+              label: 'Automations',
+              selected: automationsOpen,
+              onTap: onAutomations,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: HubRow(
+              leading: const Icon(Icons.extension_outlined,
+                  size: 16, color: HubColors.textDim),
+              label: 'Plugins',
+              onTap: onPlugins,
+            ),
+          ),
+          const SizedBox(height: 15),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 10, 5),
+            child: Row(
+              children: [
+                Text('Projects', style: hubText(12.5, color: HubColors.textDim)),
+                const Spacer(),
+                _ProjectsMenu(state: state),
+              ],
+            ),
+          ),
+          if (conversations.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 10, 4),
+              child: Row(
+                children: [
+                  Text('Conversations',
+                      style: hubText(12.5, color: HubColors.textDim)),
+                  const Spacer(),
+                  HubIconButton(
+                    icon: Icons.add,
+                    size: 14,
+                    box: 24,
+                    tooltip: 'New conversation',
+                    onTap: onNewConversation,
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                itemCount: conversations.length,
+                itemBuilder: (context, index) {
+                  final conversation = conversations[index];
+                  return HubRow(
+                    label: conversation.title,
+                    height: 30,
+                    selected: conversation.id == state.current?.id,
+                    onTap: () => onSelect(conversation),
+                  );
+                },
+              ),
+            ),
+          ] else
+            const Spacer(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+            child: HubRow(
+              leading: const Icon(Icons.settings_outlined,
+                  size: 16, color: HubColors.textDim),
+              label: 'Settings',
+              onTap: onSettings,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProjectsMenu extends StatelessWidget {
+  final AppState state;
+
+  const _ProjectsMenu({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PopupMenuButton<String>(
+          tooltip: 'Sort and filter',
+          padding: EdgeInsets.zero,
+          splashRadius: 12,
+          icon: const Icon(Icons.filter_list, size: 15, color: HubColors.textDim),
+          iconSize: 15,
+          color: HubColors.menu,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: const BorderSide(color: Color(0xFF303034)),
+          ),
+          onSelected: (value) {},
+          itemBuilder: (context) => const [
+            PopupMenuItem(
+              height: 34,
+              child: Text('Group By Project', style: TextStyle(fontSize: 12.5)),
+            ),
+            PopupMenuItem(
+              height: 34,
+              child: Text('Sort Conversations: Last Updated',
+                  style: TextStyle(fontSize: 12.5)),
+            ),
+            PopupMenuItem(
+              height: 34,
+              child: Text('Sort Projects: Custom Order',
+                  style: TextStyle(fontSize: 12.5)),
+            ),
+            PopupMenuDivider(),
+            PopupMenuItem(
+              height: 34,
+              child: Text('Filter', style: TextStyle(fontSize: 12.5)),
+            ),
+            PopupMenuItem(
+              height: 34,
+              child: Text('Display', style: TextStyle(fontSize: 12.5)),
+            ),
+            PopupMenuItem(
+              height: 34,
+              child: Text('Auto Pin', style: TextStyle(fontSize: 12.5)),
+            ),
+            PopupMenuItem(
+              height: 34,
+              child: Text('Archived Only', style: TextStyle(fontSize: 12.5)),
+            ),
+            PopupMenuItem(
+              height: 34,
+              child: Text('Mark All as Read', style: TextStyle(fontSize: 12.5)),
+            ),
+          ],
+        ),
+        HubIconButton(
+          icon: Icons.create_new_folder_outlined,
+          size: 15,
+          box: 26,
+          tooltip: 'New project',
+          onTap: () => _newProject(context),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _newProject(BuildContext context) async {
+    final controller =
+        TextEditingController(text: state.settings.workspacePath);
+    final path = await showDialog<String>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'New project',
+        subtitle: 'Choose the folder this project lives in.',
+        children: [
+          TextField(
+            controller: controller,
+            autofocus: true,
+            style: hubText(13),
+            decoration: InputDecoration(
+              hintText: '/home/you/project',
+              hintStyle: hubText(12.5, color: HubColors.textFaint),
+              filled: true,
+              fillColor: const Color(0xFF141416),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+              ),
+            ),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+          HubPrimaryButton(
+            label: 'Create',
+            onTap: () => Navigator.of(context).pop(controller.text),
+          ),
+        ],
+      ),
+    );
+    if (path != null && path.trim().isNotEmpty) {
+      state.updateWorkspace(path.trim());
+    }
+  }
+}
+
+class _TitleBar extends StatelessWidget {
+  final AppState state;
+  final VoidCallback onTogglePanel;
+
+  const _TitleBar({
+    required this.state,
+    required this.onTogglePanel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final conversation = state.current;
+    final title =
+        conversation != null && conversation.messages.isNotEmpty
+            ? conversation.title
+            : '';
+    return SizedBox(
+      height: 40,
+      child: Row(
+        children: [
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: hubText(14, color: const Color(0xFFC9C9CF)),
+            ),
+          ),
+          if (title.isNotEmpty)
+            PopupMenuButton<String>(
+              tooltip: 'Conversation actions',
+              icon: const Icon(Icons.more_vert,
+                  size: 16, color: HubColors.textDim),
+              color: HubColors.menu,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: const BorderSide(color: Color(0xFF303034)),
+              ),
+              onSelected: (value) {
+                final current = state.current;
+                if (current == null) return;
+                switch (value) {
+                  case 'rename':
+                    _rename(context, current);
+                  case 'duplicate':
+                    state.duplicateConversation(current.id);
+                  case 'delete':
+                    state.deleteConversation(current.id);
+                }
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: 'rename',
+                  height: 34,
+                  child: Text('Rename', style: TextStyle(fontSize: 12.5)),
+                ),
+                PopupMenuItem(
+                  value: 'duplicate',
+                  height: 34,
+                  child: Text('Duplicate', style: TextStyle(fontSize: 12.5)),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  height: 34,
+                  child: Text('Delete',
+                      style: TextStyle(fontSize: 12.5, color: HubColors.red)),
+                ),
+              ],
+            ),
+          HubIconButton(
+            icon: Icons.vertical_split_outlined,
+            size: 16,
+            box: 26,
+            tooltip: 'Toggle side panel',
+            onTap: onTogglePanel,
+          ),
+          HubIconButton(
+            icon: Icons.crop_square,
+            size: 14,
+            box: 26,
+            tooltip: 'Compact window',
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _rename(BuildContext context, Conversation conversation) async {
+    final controller = TextEditingController(text: conversation.title);
+    final title = await showDialog<String>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Rename conversation',
+        children: [
+          TextField(
+            controller: controller,
+            autofocus: true,
+            style: hubText(13),
+            decoration: const InputDecoration(
+              hintText: 'Title',
+              border: OutlineInputBorder(),
+            ),
+            onSubmitted: (value) => Navigator.of(context).pop(value),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+          HubPrimaryButton(
+            label: 'Rename',
+            onTap: () => Navigator.of(context).pop(controller.text),
+          ),
+        ],
+      ),
+    );
+    if (title != null && title.trim().isNotEmpty) {
+      state.renameConversation(conversation.id, title.trim());
+    }
+  }
+}
+
+enum _SideTab { files, terminal, browser, plugins }
+
+class _SidePanel extends StatefulWidget {
+  final AppState state;
+  final _SideTab? tab;
+  final ValueChanged<_SideTab> onTab;
+  final VoidCallback onPlugins;
+  final VoidCallback onClose;
+
+  const _SidePanel({
+    required this.state,
+    required this.tab,
+    required this.onTab,
+    required this.onPlugins,
+    required this.onClose,
+  });
+
+  @override
+  State<_SidePanel> createState() => _SidePanelState();
+}
+
+class _SidePanelState extends State<_SidePanel> {
+  final _search = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 34, 26, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0C0C0E),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: _focus.hasFocus
+                          ? HubColors.accent
+                          : const Color(0xFF2E2E33),
+                      width: _focus.hasFocus ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 10),
+                      const Icon(Icons.search,
+                          size: 15, color: HubColors.textDim),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: TextField(
+                          controller: _search,
+                          focusNode: _focus,
+                          style: hubText(13),
+                          cursorColor: HubColors.text,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            border: InputBorder.none,
+                            hintText: 'Search tabs, files and more',
+                            hintStyle:
+                                hubText(13, color: const Color(0xFF74747A)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (widget.tab != null) ...[
+          Divider(height: 1, thickness: 1, color: const Color(0xFF1C1C1F)),
+          Expanded(child: _tabBody()),
+        ] else
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              children: [
+                _row(Icons.description_outlined, 'Open File', _SideTab.files),
+                _row(Icons.terminal, 'Terminal', _SideTab.terminal),
+                _row(Icons.public, 'Browser', _SideTab.browser),
+                _row(Icons.extension_outlined, 'Plugins', _SideTab.plugins),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _row(IconData icon, String label, _SideTab tab) {
+    final query = _search.text.trim().toLowerCase();
+    if (query.isNotEmpty && !label.toLowerCase().contains(query)) {
+      return const SizedBox.shrink();
+    }
+    return HubRow(
+      leading: Icon(icon, size: 15, color: HubColors.textDim),
+      label: label,
+      height: 32,
+      onTap: () {
+        if (tab == _SideTab.plugins) {
+          widget.onPlugins();
+        } else if (tab == _SideTab.browser) {
+          showBrowserPanel(context, widget.state);
+        } else {
+          widget.onTab(tab);
+        }
+      },
+    );
+  }
+
+  Widget _tabBody() {
+    switch (widget.tab!) {
+      case _SideTab.terminal:
+        return TerminalPanel(state: widget.state);
+      case _SideTab.files:
+        return _FilesPane(state: widget.state);
+      case _SideTab.browser:
+        return _BrowserPane(onOpen: () {
+          showBrowserPanel(context, widget.state);
+        });
+      case _SideTab.plugins:
+        return const SizedBox.shrink();
+    }
+  }
+}
+
+class _FilesPane extends StatelessWidget {
+  final AppState state;
+
+  const _FilesPane({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final root = state.settings.workspacePath.trim().isEmpty
+        ? Directory.current.path
+        : state.settings.workspacePath;
+    final entries = <FileSystemEntity>[];
+    try {
+      entries.addAll(Directory(root).listSync().take(40));
+    } catch (_) {}
+    entries.sort((a, b) => a.path.compareTo(b.path));
+    return ListView(
+      padding: const EdgeInsets.all(10),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+          child: Text(root,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: hubText(11.5, color: HubColors.textFaint)),
+        ),
+        for (final entry in entries)
+          HubRow(
+            leading: Icon(
+              entry is Directory ? Icons.folder_outlined : Icons.description_outlined,
+              size: 15,
+              color: HubColors.textDim,
+            ),
+            label: entry.path.split('/').last,
+            height: 32,
+            onTap: entry is File ? () => _preview(context, entry) : null,
+          ),
+      ],
+    );
+  }
+
+  Future<void> _preview(BuildContext context, File file) async {
+    String text;
+    try {
+      final raw = await file.readAsString();
+      text = raw.length > 20000 ? '${raw.substring(0, 20000)}\n…' : raw;
+    } catch (e) {
+      text = 'Cannot read file: $e';
+    }
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: file.path.split('/').last,
+        subtitle: file.path,
+        width: 760,
+        children: [
+          Container(
+            constraints: const BoxConstraints(maxHeight: 460),
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0B0B0D),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFF232326)),
+            ),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                text,
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 11.5,
+                  height: 1.55,
+                  color: HubColors.textBody,
+                ),
+              ),
+            ),
+          ),
+        ],
+        actions: [
+          HubPrimaryButton(
+            label: 'Close',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BrowserPane extends StatelessWidget {
+  final VoidCallback onOpen;
+
+  const _BrowserPane({required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.public, size: 30, color: HubColors.textFaint),
+          const SizedBox(height: 12),
+          Text('Browser session', style: hubText(14)),
+          const SizedBox(height: 6),
+          Text('Open the live browser panel to navigate.',
+              style: hubText(12.5, color: HubColors.textDim)),
+          const SizedBox(height: 14),
+          HubGhostButton(label: 'Open browser', onTap: onOpen),
+        ],
+      ),
+    );
+  }
+}

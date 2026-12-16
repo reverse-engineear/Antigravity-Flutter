@@ -1,0 +1,1063 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/models/models.dart';
+import '../../core/state/app_state.dart';
+import 'hub_ui.dart';
+
+/// Slash actions exposed by the shipped hub's composer menu.
+const _slashCommands = <(String, String, String)>[
+  ('debug', 'Investigate and fix a failing test or error.', 'bug_report'),
+  ('deploy', 'Ship the current changes to production.', 'rocket_launch'),
+  ('teamwork-preview', 'Preview the multi-agent teamwork workflow.', 'groups'),
+  ('review-code', 'Request an automated review of your changes.', 'rate_review'),
+  ('call-hierarchy', 'Show pinned hierarchy panels for a symbol.', 'account_tree'),
+  ('cider-lsp', 'Navigate a symbol graph with CiderLSP.', 'hub'),
+  ('profiler', 'Attach a profiler to debug slow frames and memory churn.', 'speed'),
+  ('flamegraph', 'Draw event bars under graphs to spot slow spans.', 'local_fire_department'),
+];
+
+class HubHome extends StatelessWidget {
+  final AppState state;
+  final bool conversationMode;
+
+  const HubHome({
+    super.key,
+    required this.state,
+    required this.conversationMode,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final conversation = state.current;
+    final hasMessages =
+        conversation != null && conversation.messages.isNotEmpty;
+    return Column(
+      children: [
+        Expanded(
+          child: hasMessages
+              ? _Thread(state: state)
+              : _EmptyState(state: state, conversationMode: conversationMode),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 772),
+              child: HubComposer(
+                state: state,
+                showProjectChip: !hasMessages,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  final AppState state;
+  final bool conversationMode;
+
+  const _EmptyState({required this.state, required this.conversationMode});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = hubUser();
+    final first = user.name.split(' ').first;
+    final returning = conversationMode &&
+        state.conversations.any((c) => c.messages.isNotEmpty);
+    final greeting = returning
+        ? 'Welcome back, $first. Where should we pick up?'
+        : 'Hey $first, what should we build today?';
+    return Stack(
+      children: [
+        const Positioned.fill(child: StarField()),
+        Align(
+          alignment: const Alignment(0, -0.04),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const HubMark(size: 80, color: Color(0xFF2C2C2D)),
+              const SizedBox(height: 43),
+              Text(
+                greeting,
+                textAlign: TextAlign.center,
+                style: hubText(
+                  25,
+                  color: const Color(0xFFEDEDEE),
+                  letterSpacing: -0.2,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Thread extends StatefulWidget {
+  final AppState state;
+
+  const _Thread({required this.state});
+
+  @override
+  State<_Thread> createState() => _ThreadState();
+}
+
+class _ThreadState extends State<_Thread> {
+  final _scroll = ScrollController();
+  int _lastCount = 0;
+  String _lastTail = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jump());
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _jump() {
+    if (!_scroll.hasClients) return;
+    _scroll.jumpTo(_scroll.position.maxScrollExtent);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = widget.state.current?.messages ?? const <ChatMessage>[];
+    final tail = messages.isEmpty ? '' : messages.last.text;
+    if (messages.length != _lastCount || tail != _lastTail) {
+      _lastCount = messages.length;
+      _lastTail = tail;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) {
+          _scroll.animateTo(
+            _scroll.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+          );
+        }
+      });
+    }
+    return ListView.builder(
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(16, 22, 16, 6),
+      itemCount: messages.length + (widget.state.streaming ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index >= messages.length) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: _ThinkingRow(),
+          );
+        }
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: _MessageView(
+              message: messages[index],
+              verbose: false,
+              isLast: index == messages.length - 1,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ThinkingRow extends StatefulWidget {
+  const _ThinkingRow();
+
+  @override
+  State<_ThinkingRow> createState() => _ThinkingRowState();
+}
+
+class _ThinkingRowState extends State<_ThinkingRow> {
+  int _dot = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(milliseconds: 420), (_) {
+      if (mounted) setState(() => _dot = (_dot + 1) % 3);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('Working', style: hubText(13.5, color: HubColors.textDim)),
+        Text('.' * (_dot + 1), style: hubText(13.5, color: HubColors.textDim)),
+      ],
+    );
+  }
+}
+
+class _MessageView extends StatelessWidget {
+  final ChatMessage message;
+  final bool verbose;
+  final bool isLast;
+
+  const _MessageView({
+    required this.message,
+    required this.verbose,
+    required this.isLast,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (message.role == ChatRole.user) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 32, top: 4),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 520),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE7E7E9),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Text(
+              message.text,
+              style: hubText(14, color: const Color(0xFF17171A), height: 1.45),
+            ),
+          ),
+        ),
+      );
+    }
+    final calls = message.toolCalls;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (calls.isNotEmpty)
+            for (final call in calls)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _ToolChip(call: call, verbose: verbose),
+              ),
+          if (message.text.trim().isNotEmpty)
+            SelectableText(
+              message.text,
+              style: hubText(
+                14,
+                color: message.isError ? HubColors.red : HubColors.textBody,
+                height: 1.6,
+              ),
+            ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              HubIconButton(
+                icon: Icons.content_copy,
+                size: 13,
+                box: 24,
+                tooltip: 'Copy',
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: message.text));
+                },
+              ),
+              HubIconButton(
+                icon: Icons.thumb_up_alt_outlined,
+                size: 13,
+                box: 24,
+                tooltip: 'Good response',
+              ),
+              HubIconButton(
+                icon: Icons.thumb_down_alt_outlined,
+                size: 13,
+                box: 24,
+                tooltip: 'Bad response',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ToolChip extends StatefulWidget {
+  final ToolCallRecord call;
+  final bool verbose;
+
+  const _ToolChip({required this.call, required this.verbose});
+
+  @override
+  State<_ToolChip> createState() => _ToolChipState();
+}
+
+class _ToolChipState extends State<_ToolChip> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final call = widget.call;
+    final color = switch (call.status) {
+      ToolStatus.done => HubColors.green,
+      ToolStatus.failed || ToolStatus.denied => HubColors.red,
+      ToolStatus.running => HubColors.amber,
+      ToolStatus.proposed => HubColors.textFaint,
+    };
+    final icon = switch (call.name) {
+      'run_command' || 'terminal' => Icons.terminal,
+      'write_file' || 'replace_file' => Icons.edit_document,
+      'read_file' => Icons.description_outlined,
+      'search_web' => Icons.public,
+      'spawn_subagent' => Icons.hub_outlined,
+      'update_tasks' => Icons.checklist,
+      _ => Icons.build_outlined,
+    };
+    final summary = call.args.entries
+        .where((e) => e.value is String && (e.value as String).isNotEmpty)
+        .take(1)
+        .map((e) => '${e.key}: ${e.value}')
+        .join(' ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GestureDetector(
+          onTap: () => setState(() => _open = !_open),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFF111113),
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: const Color(0xFF232326)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 13, color: HubColors.textDim),
+                const SizedBox(width: 7),
+                Text(call.name, style: hubText(12, color: HubColors.textBody)),
+                if (summary.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: Text(
+                      summary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: hubText(11.5, color: HubColors.textFaint),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 8),
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_open)
+          Container(
+            margin: const EdgeInsets.only(top: 6, left: 10),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0E0E10),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFF232326)),
+            ),
+            child: Text(
+              call.args.entries.map((e) => '${e.key}: ${e.value}').join('\n'),
+              style: const TextStyle(
+                fontFamily: 'Liberation Mono',
+                fontSize: 11.5,
+                height: 1.5,
+                color: HubColors.textDim,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class HubComposer extends StatefulWidget {
+  final AppState state;
+  final bool showProjectChip;
+
+  const HubComposer({
+    super.key,
+    required this.state,
+    required this.showProjectChip,
+  });
+
+  @override
+  State<HubComposer> createState() => _HubComposerState();
+}
+
+class _HubComposerState extends State<HubComposer> {
+  final _controller = TextEditingController();
+  final _focus = FocusNode();
+  bool _plusOpen = false;
+  bool _modelOpen = false;
+  bool _projectOpen = false;
+  String _attached = '';
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  bool get _slashOpen =>
+      _controller.text.startsWith('/') && !_controller.text.contains(' ');
+
+  bool get _mentionOpen {
+    final text = _controller.text;
+    if (text.isEmpty) return false;
+    final at = text.lastIndexOf('@');
+    if (at < 0) return false;
+    return !text.substring(at).contains(' ') || text.endsWith('@');
+  }
+
+  String get _slashQuery =>
+      _slashOpen ? _controller.text.substring(1).toLowerCase() : '';
+
+  String get _mentionQuery {
+    final at = _controller.text.lastIndexOf('@');
+    return at < 0 ? '' : _controller.text.substring(at + 1).toLowerCase();
+  }
+
+  double get _menuBottom => 33;
+
+  void _send() {
+    final text = _controller.text.trim();
+    if (text.isEmpty || widget.state.streaming) return;
+    _controller.clear();
+    _attached = '';
+    setState(() {});
+    unawaited(widget.state.send(text));
+  }
+
+  void _closeMenus() {
+    setState(() {
+      _plusOpen = false;
+      _modelOpen = false;
+      _projectOpen = false;
+    });
+  }
+
+  Future<void> _pickFiles() async {
+    final path = await showDialog<String>(
+      context: context,
+      builder: (context) => _AttachDialog(state: widget.state),
+    );
+    if (path != null && path.isNotEmpty) {
+      setState(() => _attached = path.split('/').last);
+    }
+  }
+
+  void _insertCommand(String name) {
+    _controller.text = '/$name ';
+    _controller.selection =
+        TextSelection.collapsed(offset: _controller.text.length);
+    _focus.requestFocus();
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final inner = _inputBox(state);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        widget.showProjectChip
+              ? Container(
+                  padding: const EdgeInsets.fromLTRB(9, 15, 9, 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0D0D11),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFF1F1F23)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(7, 0, 7, 14),
+                        child: Row(
+                          children: [
+                            _projectChip(
+                              _projectLabel(state),
+                              onTap: () {
+                                final open = !_projectOpen;
+                                _closeMenus();
+                                setState(() => _projectOpen = open);
+                              },
+                            ),
+                            if (_attached.isNotEmpty) ...[
+                              const SizedBox(width: 10),
+                              _projectChip(_attached, onTap: () {
+                                setState(() => _attached = '');
+                              }),
+                            ],
+                          ],
+                        ),
+                      ),
+                      inner,
+                    ],
+                  ),
+                )
+              : inner,
+        if (_plusOpen || _modelOpen || _projectOpen)
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _closeMenus,
+            ),
+          ),
+        if (_slashOpen) _slashMenu(),
+        if (_mentionOpen && !_slashOpen) _mentionMenu(),
+        if (_plusOpen) _plusMenu(),
+        if (_modelOpen) _modelMenu(),
+        if (_projectOpen) _projectMenu(),
+      ],
+    );
+  }
+
+  String _projectLabel(AppState state) {
+    final path = state.settings.workspacePath.trim();
+    return path.isEmpty ? 'No Project' : path.split('/').last;
+  }
+
+  Widget _inputBox(AppState state) {
+    final text = _controller.text;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 10, 2, 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF15151A),
+        borderRadius: BorderRadius.circular(widget.showProjectChip ? 12 : 16),
+        border: Border.all(color: const Color(0xFF24242A)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Shortcuts(
+            shortcuts: const {
+              SingleActivator(LogicalKeyboardKey.enter): _SendIntent(),
+            },
+            child: Actions(
+              actions: {
+                _SendIntent: CallbackAction<_SendIntent>(
+                  onInvoke: (_) {
+                    _send();
+                    return null;
+                  },
+                ),
+              },
+              child: TextField(
+                controller: _controller,
+                focusNode: _focus,
+                maxLines: 8,
+                minLines: 1,
+                style: hubText(14, color: HubColors.textBody),
+                cursorColor: HubColors.text,
+                cursorWidth: 1.5,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _send(),
+                decoration: InputDecoration(
+              isDense: true,
+              filled: false,
+              hintText: _attached.isEmpty
+                  ? 'Ask anything, @ to mention, / for actions'
+                  : 'Ask about $_attached',
+              hintStyle: hubText(14, color: const Color(0xFF7B7B82)),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 5),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              HubIconButton(
+                icon: Icons.add,
+                box: 24,
+                size: 16,
+                color: HubColors.textDim,
+                tooltip: 'Add context',
+                onTap: () {
+                  final open = !_plusOpen;
+                  _closeMenus();
+                  setState(() => _plusOpen = open);
+                },
+              ),
+              const SizedBox(width: 2),
+              _modelChip(state),
+              const Spacer(),
+              if (state.streaming)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: GestureDetector(
+                    onTap: state.stop,
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF2A2A2F),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.stop,
+                          size: 13, color: HubColors.textBody),
+                    ),
+                  ),
+                )
+              else
+                GestureDetector(
+                  onTap: _send,
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: text.trim().isEmpty
+                          ? const Color(0xFF2A2A2F)
+                          : HubColors.accent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.arrow_forward,
+                      size: 15,
+                      color: text.trim().isEmpty
+                          ? const Color(0xFF8A8A90)
+                          : Colors.white,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _projectChip(String label, {required VoidCallback onTap}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: hubText(13, color: const Color(0xFFC6C6CC))),
+            const SizedBox(width: 4),
+            const Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _modelChip(AppState state) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () {
+          final open = !_modelOpen;
+          _closeMenus();
+          setState(() => _modelOpen = open);
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                state.selectedModel.label,
+                style: hubText(13, color: HubColors.textDim),
+              ),
+              const SizedBox(width: 5),
+              const Icon(Icons.expand_more,
+                  size: 14, color: HubColors.textFaint),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _menuItem(
+    IconData? icon,
+    String label,
+    VoidCallback onTap, {
+    Widget? trailing,
+    bool selected = false,
+    bool disabled = false,
+    Color? color,
+  }) {
+    return HubRow(
+      icon: icon,
+      label: label,
+      height: 32,
+      disabled: disabled,
+      color: color,
+      selected: selected,
+      onTap: disabled ? null : onTap,
+      trailingWidget: trailing,
+    );
+  }
+
+  Widget _slashMenu() {
+    final items = _slashCommands
+        .where((c) =>
+            _slashQuery.isEmpty ||
+            c.$1.contains(_slashQuery) ||
+            c.$2.toLowerCase().contains(_slashQuery))
+        .toList();
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: _menuBottom,
+      child: HubMenu(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 292),
+          child: ListView(
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            children: [
+              for (final item in items)
+                _menuItem(_iconFor(item.$3), item.$1, () => _insertCommand(item.$1),
+                    trailing: Text(
+                      item.$2,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: hubText(12, color: HubColors.textFaint),
+                    )),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _mentionMenu() {
+    final options = <(IconData, String, String)>[
+      (Icons.rule, 'Rules', 'Browse rules'),
+      (Icons.forum_outlined, 'Conversation', 'Search conversations'),
+    ];
+    final filtered = options
+        .where((o) =>
+            _mentionQuery.isEmpty || o.$2.toLowerCase().contains(_mentionQuery))
+        .toList();
+    if (filtered.isEmpty) return const SizedBox.shrink();
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: _menuBottom,
+      child: HubMenu(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final option in filtered)
+              _menuItem(option.$1, option.$2, () {
+                _focus.requestFocus();
+              },
+                  trailing: Text(option.$3,
+                      style: hubText(12, color: HubColors.textFaint))),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _plusMenu() {
+    return Positioned(
+      left: 6,
+      bottom: _menuBottom,
+      child: HubMenu(
+        width: 158,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const HubMenuHeader('Add Context'),
+            _menuItem(Icons.attach_file, 'Files', _pickFiles),
+            _menuItem(Icons.folder_outlined, 'Folder', _pickFiles),
+            _menuItem(Icons.alternate_email, 'Mentions', () {
+              _controller.text = '@';
+              _controller.selection =
+                  const TextSelection.collapsed(offset: 1);
+              _focus.requestFocus();
+              setState(() => _plusOpen = false);
+            }),
+            _menuItem(Icons.bolt_outlined, 'Actions', () {
+              _controller.text = '/';
+              _controller.selection =
+                  const TextSelection.collapsed(offset: 1);
+              _focus.requestFocus();
+              setState(() => _plusOpen = false);
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _modelMenu() {
+    final state = widget.state;
+    final models = state.models;
+    return Positioned(
+      left: 34,
+      bottom: _menuBottom,
+      child: HubMenu(
+        width: 208,
+        child: StatefulBuilder(
+          builder: (context, setMenu) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              HubMenuHeader(
+                'Model',
+                trailing: HubIconButton(
+                  icon: Icons.refresh,
+                  size: 13,
+                  box: 22,
+                  tooltip: 'Refresh models',
+                  onTap: () => state.refreshModels(),
+                ),
+              ),
+              for (final model in models.take(6))
+                HubRow(
+                  label: model.label,
+                  height: 32,
+                  selected: state.selectedModel.label == model.label,
+                  trailingWidget: state.selectedModel.label == model.label
+                      ? const Icon(Icons.check,
+                          size: 14, color: HubColors.textBody)
+                      : null,
+                  onTap: () {
+                    state.selectModel(model);
+                    setMenu(() {});
+                    setState(() => _modelOpen = false);
+                  },
+                ),
+              const HubMenuDivider(),
+              _menuItem(Icons.open_in_new, 'View Usage', () {
+                setState(() => _modelOpen = false);
+              }, trailing: const Icon(Icons.chevron_right,
+                  size: 14, color: HubColors.textFaint)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _projectMenu() {
+    final state = widget.state;
+    final path = state.settings.workspacePath;
+    return Positioned(
+      left: 6,
+      bottom: _menuBottom,
+      child: HubMenu(
+        width: 272,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const HubMenuHeader('Project'),
+            _menuItem(
+              Icons.computer,
+              'This Computer',
+              () {
+                state.updateWorkspace('');
+                setState(() => _projectOpen = false);
+              },
+              selected: path.isEmpty,
+            ),
+            if (path.isNotEmpty)
+              _menuItem(
+                Icons.folder_outlined,
+                path.split('/').last,
+                () {},
+                selected: true,
+              ),
+            const HubMenuDivider(),
+            _menuItem(Icons.add, 'Open folder…', () async {
+              setState(() => _projectOpen = false);
+              final folder = await showDialog<String>(
+                context: context,
+                builder: (context) => _FolderDialog(state: state),
+              );
+              if (folder != null && folder.trim().isNotEmpty) {
+                state.updateWorkspace(folder.trim());
+              }
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  IconData _iconFor(String materialName) => switch (materialName) {
+        'bug_report' => Icons.bug_report_outlined,
+        'rocket_launch' => Icons.rocket_launch_outlined,
+        'groups' => Icons.groups_outlined,
+        'rate_review' => Icons.rate_review_outlined,
+        'account_tree' => Icons.account_tree_outlined,
+        'hub' => Icons.hub_outlined,
+        'speed' => Icons.speed_outlined,
+        'local_fire_department' => Icons.local_fire_department_outlined,
+        _ => Icons.bolt_outlined,
+      };
+}
+
+class _SendIntent extends Intent {
+  const _SendIntent();
+}
+
+class _AttachDialog extends StatefulWidget {
+  final AppState state;
+
+  const _AttachDialog({required this.state});
+
+  @override
+  State<_AttachDialog> createState() => _AttachDialogState();
+}
+
+class _AttachDialogState extends State<_AttachDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return HubDialog(
+      title: 'Add context',
+      subtitle: 'Reference a file inside the working folder.',
+      children: [
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          style: hubText(13),
+          decoration: InputDecoration(
+            hintText: 'path/to/file',
+            hintStyle: hubText(12.5, color: HubColors.textFaint),
+            filled: true,
+            fillColor: const Color(0xFF141416),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+            ),
+          ),
+          onSubmitted: (value) => Navigator.of(context).pop(value),
+        ),
+      ],
+      actions: [
+        HubGhostButton(
+          label: 'Cancel',
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        HubPrimaryButton(
+          label: 'Add',
+          onTap: () => Navigator.of(context).pop(_controller.text),
+        ),
+      ],
+    );
+  }
+}
+
+class _FolderDialog extends StatefulWidget {
+  final AppState state;
+
+  const _FolderDialog({required this.state});
+
+  @override
+  State<_FolderDialog> createState() => _FolderDialogState();
+}
+
+class _FolderDialogState extends State<_FolderDialog> {
+  final _controller = TextEditingController();
+  String _cwd = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _cwd = widget.state.settings.workspacePath;
+    _controller.text = _cwd;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _open(String path) async {
+    if (path.trim().isEmpty) return;
+    setState(() {
+      _cwd = path.trim();
+      _controller.text = _cwd;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return HubDialog(
+      title: 'Open folder',
+      subtitle: 'The agent reads and writes inside this folder.',
+      width: 620,
+      children: [
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          style: hubText(13),
+          decoration: InputDecoration(
+            hintText: '/home/you/project',
+            hintStyle: hubText(12.5, color: HubColors.textFaint),
+            filled: true,
+            fillColor: const Color(0xFF141416),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+            ),
+          ),
+          onSubmitted: _open,
+        ),
+      ],
+      actions: [
+        HubGhostButton(
+          label: 'Cancel',
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        HubPrimaryButton(
+          label: 'Open',
+          onTap: () => Navigator.of(context).pop(_controller.text.trim()),
+        ),
+      ],
+    );
+  }
+}

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'app/shell.dart';
+import 'features/hub/hub_shell.dart';
 import 'core/services/launch.dart';
 import 'core/state/app_state.dart';
 import 'core/state/providers.dart';
@@ -36,7 +36,7 @@ class AntigravityApp extends ConsumerWidget {
       title: 'Antigravity',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      home: AppScope(notifier: state, child: const Shell()),
+      home: AppScope(notifier: state, child: HubShell(state: state)),
     );
   }
 }
