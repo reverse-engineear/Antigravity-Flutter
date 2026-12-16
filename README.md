@@ -187,9 +187,21 @@ Discovered tools are namespaced `mcp__<server>__<tool>`, go through the same
 Allow/Deny gate, and can be listed/read from the palette or the agent through
 `list_resources`, `read_resource` and `get_prompt`.
 
-Servers are configured in **Settings → MCP servers**: name, transport,
-command/args/env or URL/headers, timeout, enabled. A disabled or malformed
-server becomes a visible state (`disabled` / `invalid`) instead of an exception.
+Servers are configured in **Settings → Plugins → Installed MCP Servers**. The
+**Add MCP** form takes a name, the command and an argument string (`-y
+@modelcontextprotocol/server-filesystem /tmp`, quotes honoured). Every row
+carries a switch and a live state read from the running manager:
+
+- `Connected · N tools` (green) — handshake finished, tools are advertised;
+- `Connecting` (amber) — process spawned, waiting on `initialize`;
+- `Error` / `Invalid` (red, tooltip carries the reason);
+- `Disabled` (grey) — the switch is off, the child process is closed and the
+  tools disappear from the model's tool list.
+
+Toggling a switch reconciles connections in the background; a toggle that
+arrives while a reconcile is running is coalesced instead of dropped.
+`test/fixtures/mcp_stdio_server.dart` is a self-contained stdio server
+(`echo`, `add`, `fail`) you can add to exercise all of the above.
 
 Remote servers that require sign-in use OAuth 2.1 (`mcp_oauth.dart`). The client
 fetches `/.well-known/oauth-protected-resource` (RFC 9728), then the

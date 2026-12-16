@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
+import '../../core/services/mcp.dart';
 import '../../core/state/app_state.dart';
 import 'hub_ui.dart';
 
@@ -827,7 +828,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               Text(
                 usage.total == 0
                     ? 'There are no customizations enabled.'
-                    : '${usage.total} tokens from rules, skills, and MCP.',
+                    : '${_thousands(usage.total)} tokens from rules, skills, '
+                        'and MCP.',
                 style: hubText(13, color: HubColors.textBody),
               ),
             ],
@@ -842,8 +844,11 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             HubIconButton(
               icon: Icons.refresh,
               size: 14,
-              tooltip: 'Refresh MCP servers',
-              onTap: () => setState(() {}),
+              tooltip: 'Reconnect MCP servers',
+              onTap: () async {
+                await widget.state.refreshMcp();
+                if (mounted) setState(() {});
+              },
             ),
             const SizedBox(width: 4),
             HubGhostButton(label: 'Add MCP  +', onTap: _addMcp),
@@ -869,16 +874,30 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             if (i > 0) _divider(),
             HubSettingRow(
               label: servers[i].name,
-              description: servers[i].command.isEmpty
-                  ? 'MCP server'
-                  : '${servers[i].command} ${servers[i].args.join(' ')}',
-              trailing: HubIconButton(
-                icon: Icons.delete_outline,
-                tooltip: 'Remove server',
-                onTap: () {
-                  widget.state.removeMcpServer(servers[i].name);
-                  setState(() {});
-                },
+              description: _mcpCommand(servers[i]),
+              descriptionMaxLines: 1,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _mcpStatus(servers[i]),
+                  const SizedBox(width: 14),
+                  HubSwitch(
+                    value: servers[i].enabled,
+                    onChanged: (enabled) {
+                      widget.state.setMcpEnabled(servers[i].name, enabled);
+                      setState(() {});
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                  HubIconButton(
+                    icon: Icons.delete_outline,
+                    tooltip: 'Remove server',
+                    onTap: () {
+                      widget.state.removeMcpServer(servers[i].name);
+                      setState(() {});
+                    },
+                  ),
+                ],
               ),
             ),
           ],
@@ -897,6 +916,54 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         ),
       ]),
     ];
+  }
+
+  /// `command args` for stdio servers, the URL for HTTP ones.
+  String _mcpCommand(McpServerConfig config) {
+    if (config.isHttp) return config.url.trim();
+    if (config.command.isEmpty) return 'MCP server';
+    final args = config.args.isEmpty ? '' : ' ${config.args.join(' ')}';
+    return '${config.command}$args';
+  }
+
+  /// Live connection state, straight from the running `McpManager`, so the row
+  /// flips to Connected the moment the handshake finishes.
+  Widget _mcpStatus(McpServerConfig config) {
+    McpServerState? live;
+    for (final state in widget.state.mcp.servers) {
+      if (state.config.name == config.name) live = state;
+    }
+    final status = live?.status ?? (config.enabled ? 'connecting' : 'disabled');
+    switch (status) {
+      case 'ready':
+        final tools = live?.tools.length ?? 0;
+        return HubStatusDot(
+          color: const Color(0xFF4ADE80),
+          label: tools == 0 ? 'Connected' : 'Connected · $tools tools',
+        );
+      case 'connecting':
+        return const HubStatusDot(
+          color: Color(0xFFE5C07B),
+          label: 'Connecting',
+        );
+      case 'error':
+        return HubStatusDot(
+          color: const Color(0xFFF07C6B),
+          label: 'Error',
+          tooltip: live?.error ?? 'The server could not be started.',
+        );
+      case 'invalid':
+        return HubStatusDot(
+          color: const Color(0xFFF07C6B),
+          label: 'Invalid',
+          tooltip: live?.error ?? 'The server configuration is incomplete.',
+        );
+      default:
+        return const HubStatusDot(
+          color: Color(0xFF5A5A60),
+          label: 'Disabled',
+        );
+    }
   }
 
   List<Widget> _browser() => [
@@ -1229,6 +1296,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   Future<void> _addMcp() async {
     final name = TextEditingController();
     final command = TextEditingController();
+    final args = TextEditingController();
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => HubDialog(
@@ -1246,6 +1314,13 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             controller: command,
             style: hubText(13),
             decoration: _fieldDecoration('Command, e.g. npx'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: args,
+            style: hubText(13),
+            decoration: _fieldDecoration(
+                'Arguments, e.g. -y @modelcontextprotocol/server-filesystem'),
           ),
         ],
         actions: [
@@ -1265,6 +1340,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         McpServerConfig(
           name: name.text.trim(),
           command: command.text.trim(),
+          args: splitCommandLine(args.text),
         ),
       );
       setState(() {});

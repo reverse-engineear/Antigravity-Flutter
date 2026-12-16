@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -229,6 +230,43 @@ void main() {
         'invalid');
     expect(manager.servers.firstWhere((s) => s.config.name == 'off').status,
         'disabled');
+    await manager.dispose();
+  });
+
+  test('splitCommandLine honours quotes and collapse spaces', () {
+    expect(splitCommandLine(''), isEmpty);
+    expect(splitCommandLine('-y  @scope/pkg'), ['-y', '@scope/pkg']);
+    expect(splitCommandLine(r'-p "/tmp/my docs" --flag'), [
+      '-p',
+      '/tmp/my docs',
+      '--flag',
+    ]);
+    expect(splitCommandLine("'one two' three"), ['one two', 'three']);
+    expect(splitCommandLine('  spaced   out  '), ['spaced', 'out']);
+  });
+
+  test('a sync requested mid-flight is not dropped', () async {
+    // Reproduces the Plugins switch race: disable a server and immediately
+    // re-enable it before the first reconcile has finished. The second request
+    // must still be applied.
+    final manager = McpManager();
+    final config = McpServerConfig(
+      name: 'flip',
+      command: _dartExecutable,
+      args: [
+        '${Directory.current.path}/test/fixtures/mcp_stdio_server.dart',
+      ],
+      timeoutMs: 20000,
+    );
+    unawaited(manager.sync([config]));
+    config.enabled = false;
+    unawaited(manager.sync([config]));
+    config.enabled = true;
+    await manager.sync([config]);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final state = manager.servers.firstWhere((s) => s.config.name == 'flip');
+    expect(state.status, 'ready', reason: state.error);
+    expect(state.tools, isNotEmpty);
     await manager.dispose();
   });
 

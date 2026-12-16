@@ -170,6 +170,47 @@ $ python3 -m calc.cli divide 1 0             → Error: cannot divide by zero (e
 
 Details and the cancellation check are in `MULTI_AGENT_VALIDATION.md`.
 
+## 6. MCP stdio server — verified
+
+A stdio MCP server was added through **Settings → Plugins → Add MCP**, the agent
+used it in a live turn, and the connection state was driven from the same page.
+
+Handshake with the repo fixture (`test/fixtures/mcp_stdio_server.dart`, run by
+the app as `dart …/mcp_stdio_server.dart`):
+
+```text
+initialize  → {"protocolVersion":"2025-06-18","serverInfo":{"name":"test-mcp"}}
+tools/list  → echo, add, fail
+```
+
+The Plugins page reported `demo-mcp · Connected · 3 tools`; toggling the switch
+showed `Connecting` (amber) and then `Disabled` (grey), and reconnecting the
+slow fixture (`initialize` delayed 4 s) rendered `Connecting` for the duration
+of the handshake:
+
+```text
+hello-mcp  /tmp/opencode/mcp-hello          ● Connected · 1 tools   [on]
+demo-mcp   dart …/mcp_stdio_server.dart      ● Connected · 3 tools   [on]
+slow-mcp   /tmp/opencode/mcp-slow           ● Connecting → Connected [on]
+```
+
+Live model turn (`deepseek/deepseek-v4.1-flash`), two MCP tools in parallel:
+
+```text
+mcp__demo-mcp__add   a: 2     → 5.5
+mcp__demo-mcp__echo  text: parity → echo: parity
+```
+
+Both chips rendered with their arguments, green status dots and expandable
+cards; the reply summarised the results in a table. No exceptions or layout
+overflows were logged during the run. Turning the switch off removed the
+server's tools from the tool list on the next reconcile; turning it back on
+restored them. Rapidly toggling off→on exposed a race where the second sync
+request was dropped (the row stayed `Disabled`); `McpManager.sync` now coalesces
+requests that arrive mid-reconcile and `test/mcp_test.dart` covers it.
+
+`flutter test` — 184 tests pass.
+
 ## Notes on the model gateway
 
 The only reachable endpoint is a free-tier OpenAI-compatible gateway. During

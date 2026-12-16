@@ -604,10 +604,19 @@ class _ToolChipState extends State<_ToolChip> {
       'update_tasks' => Icons.checklist,
       _ => Icons.build_outlined,
     };
+    // Numbers and flags are worth showing too: `a: 2` tells you more about an
+    // MCP arithmetic call than an empty chip does.
+    String text(Object? value) {
+      if (value is String) return value.trim();
+      if (value is num || value is bool) return '$value';
+      return '';
+    }
+
     final summary = call.args.entries
-        .where((e) => e.value is String && (e.value as String).isNotEmpty)
+        .map((e) => (e.key, text(e.value)))
+        .where((e) => e.$2.isNotEmpty)
         .take(1)
-        .map((e) => '${e.key}: ${e.value}')
+        .map((e) => '${e.$1}: ${e.$2}')
         .join(' ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

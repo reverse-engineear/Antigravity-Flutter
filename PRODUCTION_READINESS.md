@@ -26,8 +26,10 @@ them is hidden behind a success claim.
 | Autonomous repair loop | Runtime verified | Flutter package-name repair, rebuild and retest green |
 | Multi-agent delegation | Runtime verified | 4 agents, exclusive ownership, 22 tests pass |
 | Subagent cancellation | Runtime verified | Cancelled a live run at 3 s, reported `cancelled`, exit 2 |
-| Test suite | Runtime verified | 172 tests pass (`flutter test`) |
-| Local workspace/git/terminal/LSP/MCP | Automated-test verified | 20+ test files; not re-exercised against live services here |
+| Test suite | Runtime verified | 184 tests pass (`flutter test`) |
+| MCP stdio (live model) | Runtime verified | Server added in Plugins, tools advertised, model called `mcp__…` tools, results rendered; enable switch and Connecting→Connected states captured |
+| Local workspace/git/terminal/LSP | Automated-test verified | 20+ test files; not re-exercised against live services here |
+| MCP streamable HTTP + OAuth | Automated-test verified | `test/mcp_test.dart`, `test/mcp_oauth_test.dart`; no live remote server reachable from this image |
 | macOS / Windows builds | Implemented | Runners committed, never built in this image |
 | Authentication | **Not implemented** | No Google sign-in; reference UI captured with `-use_mocked_data` |
 | Installer / signing / auto-update | **Not implemented** | Raw bundle only |

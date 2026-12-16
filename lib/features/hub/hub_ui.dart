@@ -418,6 +418,84 @@ class HubMenuDivider extends StatelessWidget {
 }
 
 /// Two-state segmented control used in settings.
+/// Compact on/off switch used by the MCP server rows. The shipped app draws a
+/// 34x20 pill rather than Material's 52px switch, which is too wide for the
+/// inline settings rows.
+class HubSwitch extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  const HubSwitch({super.key, required this.value, this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onChanged != null;
+    return Semantics(
+      toggled: value,
+      child: GestureDetector(
+        onTap: enabled ? () => onChanged!(!value) : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          width: 34,
+          height: 20,
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: value
+                ? (enabled ? HubColors.accent : HubColors.accent.withValues(alpha: 0.5))
+                : const Color(0xFF2A2A2E),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: AnimatedAlign(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOut,
+            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+            child: Container(
+              width: 16,
+              height: 16,
+              decoration: const BoxDecoration(
+                color: Color(0xFFF4F4F6),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small status dot with a label, driven by the live MCP connection state.
+class HubStatusDot extends StatelessWidget {
+  final Color color;
+  final String label;
+  final String? tooltip;
+
+  const HubStatusDot({
+    super.key,
+    required this.color,
+    required this.label,
+    this.tooltip,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(label, style: hubText(11.5, color: HubColors.textDim)),
+      ],
+    );
+    return tooltip == null ? row : Tooltip(message: tooltip!, child: row);
+  }
+}
+
 class HubSegmented<T> extends StatelessWidget {
   final List<(T, String)> options;
   final T value;
@@ -526,6 +604,10 @@ class HubSettingRow extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
 
+  /// Long command lines are clipped instead of wrapped; the tooltip carries the
+  /// full text.
+  final int? descriptionMaxLines;
+
   const HubSettingRow({
     super.key,
     required this.label,
@@ -533,6 +615,7 @@ class HubSettingRow extends StatelessWidget {
     this.eyebrow,
     this.trailing,
     this.onTap,
+    this.descriptionMaxLines,
   });
 
   @override
@@ -555,9 +638,17 @@ class HubSettingRow extends StatelessWidget {
                   ],
                   if (description != null) ...[
                     const SizedBox(height: 3),
-                    Text(
-                      description!,
-                      style: hubText(12.5, color: HubColors.textDim),
+                    Tooltip(
+                      message: description!,
+                      waitDuration: const Duration(milliseconds: 600),
+                      child: Text(
+                        description!,
+                        maxLines: descriptionMaxLines,
+                        overflow: descriptionMaxLines == null
+                            ? TextOverflow.clip
+                            : TextOverflow.ellipsis,
+                        style: hubText(12.5, color: HubColors.textDim),
+                      ),
                     ),
                   ],
                 ],

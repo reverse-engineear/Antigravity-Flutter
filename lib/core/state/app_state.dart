@@ -1126,6 +1126,18 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     unawaited(restartMcp());
   }
 
+  /// Enables or disables one configured server. Disabling closes its stdio
+  /// child process so the app stops advertising its tools, which is what the
+  /// switch in Plugins is for.
+  void setMcpEnabled(String name, bool enabled) {
+    final config = _mcpConfig(name);
+    if (config == null || config.enabled == enabled) return;
+    config.enabled = enabled;
+    _persist();
+    notifyListeners();
+    unawaited(restartMcp());
+  }
+
   void removeMcpServer(String name) {
     settings.mcpServers.removeWhere((s) => s.name == name);
     _persist();

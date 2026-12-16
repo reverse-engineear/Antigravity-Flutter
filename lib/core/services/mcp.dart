@@ -7,6 +7,43 @@ import 'package:http/http.dart' as http;
 import '../models/models.dart';
 import './tools.dart';
 
+/// Splits a command line into arguments, honouring single and double quotes so
+/// a path with spaces survives the Add MCP form.
+List<String> splitCommandLine(String input) {
+  final parts = <String>[];
+  final buffer = StringBuffer();
+  String? quote;
+  var started = false;
+  for (final rune in input.runes) {
+    final char = String.fromCharCode(rune);
+    if (quote != null) {
+      if (char == quote) {
+        quote = null;
+      } else {
+        buffer.write(char);
+      }
+      continue;
+    }
+    if (char == '"' || char == "'") {
+      quote = char;
+      started = true;
+      continue;
+    }
+    if (char == ' ' || char == '\t') {
+      if (started) {
+        parts.add(buffer.toString());
+        buffer.clear();
+        started = false;
+      }
+      continue;
+    }
+    buffer.write(char);
+    started = true;
+  }
+  if (started) parts.add(buffer.toString());
+  return parts;
+}
+
 /// Raised for protocol, transport and server-side MCP failures.
 class McpException implements Exception {
   final String message;
@@ -522,6 +559,7 @@ class McpManager {
 
   bool _syncing = false;
   Future<void>? _syncFuture;
+  List<McpServerConfig>? _requested;
 
   /// Called after a connect attempt finishes so the UI can refresh.
   void Function()? onChanged;
@@ -556,44 +594,51 @@ class McpManager {
 
   /// Reconciles the live connections with the configured server list. Cheap
   /// when nothing changed; otherwise closes stale connections and reconnects.
+  ///
+  /// Requests that arrive while a reconcile is running are coalesced into one
+  /// follow-up pass. Without that, toggling two servers quickly used to drop
+  /// the second change and leave the row stuck on its previous status.
   Future<void> sync(List<McpServerConfig> configs) {
-    final active = configs.where((c) => c.enabled && c.isValid).toList();
-    final signature = active.map((c) => c.signature).join('\u0003');
-    if (signature == _signature && _states.length == configs.length) {
-      return _syncFuture ?? Future.value();
-    }
-    _signature = signature;
-    _syncFuture = _sync(configs, active);
-    return _syncFuture!;
+    _requested = List.of(configs);
+    if (_syncing) return _syncFuture ?? Future.value();
+    final future = _drain();
+    _syncFuture = future;
+    return future;
   }
 
-  Future<void> _sync(
-    List<McpServerConfig> configs,
-    List<McpServerConfig> active,
-  ) async {
-    if (_syncing) return;
+  Future<void> _drain() async {
     _syncing = true;
     try {
-      await _disposeConnections();
-      _states.clear();
-      _toolsByName.clear();
-      for (final config in configs) {
-        final state = McpServerState(config);
-        if (!config.enabled) {
-          state.status = 'disabled';
-        } else if (!config.isValid) {
-          state.status = 'invalid';
-          state.error =
-              config.isHttp ? 'Missing server URL.' : 'Missing command.';
-        } else {
-          state.status = 'connecting';
+      while (_requested != null) {
+        final configs = _requested!;
+        _requested = null;
+        final active = configs.where((c) => c.enabled && c.isValid).toList();
+        final signature = active.map((c) => c.signature).join('\u0003');
+        if (signature == _signature && _states.length == configs.length) {
+          continue;
         }
-        _states[config.name] = state;
+        _signature = signature;
+        await _disposeConnections();
+        _states.clear();
+        _toolsByName.clear();
+        for (final config in configs) {
+          final state = McpServerState(config);
+          if (!config.enabled) {
+            state.status = 'disabled';
+          } else if (!config.isValid) {
+            state.status = 'invalid';
+            state.error =
+                config.isHttp ? 'Missing server URL.' : 'Missing command.';
+          } else {
+            state.status = 'connecting';
+          }
+          _states[config.name] = state;
+        }
+        onChanged?.call();
+        await Future.wait(
+          active.map((config) => _connect(_states[config.name]!)),
+        );
       }
-      onChanged?.call();
-      await Future.wait(
-        active.map((config) => _connect(_states[config.name]!)),
-      );
     } finally {
       _syncing = false;
       onChanged?.call();
