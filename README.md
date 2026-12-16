@@ -1,11 +1,13 @@
 # Antigravity, remade in Flutter
 
 A Flutter desktop client that reimplements the Antigravity 2.x agent workspace:
-streaming chat with visible tool calls, approvals, a workspace sandbox, MCP
-servers, parallel and browser subagents, restorable checkpoints, artifacts, a
-code editor, a real terminal, source control, automation (schedules, memory,
-inbox, permissions), computer use, remote SSH hosts, a command palette, and a
-model picker with BYOM-style custom models.
+the hub shell (256 px sidebar, greeting panel, two-tier composer, settings,
+automations, right-hand search panel), streaming chat with visible tool calls,
+approvals, a workspace sandbox, MCP servers, parallel and browser subagents,
+restorable checkpoints, artifacts, a code editor, a real terminal, source
+control, automation (schedules, memory, inbox, permissions), computer use,
+remote SSH hosts, a command palette, and a model picker with BYOM-style custom
+models.
 
 The UI is a from-scratch Flutter implementation — no VS Code, no Electron, no
 webviews. The agent runtime is a real client for the Gemini API and any
@@ -15,14 +17,21 @@ desktop, and snapshot the workspace before changing it.
 
 ![The Antigravity shell at launch](docs/screenshot.png)
 
-*Captured on this machine: aarch64 Linux under PRoot, Flutter 3.52 on the
-`stable` channel, Xvfb and software OpenGL.*
+*The hub at launch, captured on this machine: aarch64 Linux under PRoot,
+Flutter 3.52 on the `stable` channel, Xvfb and software OpenGL.*
+
+The home surface — mark, greeting, starfield, composer and menus — was measured
+against the shipped Antigravity 2.41.1 desktop agent at 1440×900: 256 px
+sidebar, 40 px title strip, rounded content panel, 772 px two-tier composer
+(inner `#15151A` in `#0D0D11`), right panel 574 px wide. The mark is traced from
+the real glyph.
 
 ## What is implemented
 
 | Area | Status |
 | --- | --- |
-| Desktop shell (nav rail, conversation sidebar, chat, right panel) | done |
+| Hub shell (sidebar, greeting panel, composer menus, settings, automations, right panel) | done |
+| Autonomous pipeline: requirements → plan → tasks → code → build → test → repair → verify → report | done for Node, Python and Flutter on Linux; Android blocked by the missing SDK |
 | Riverpod state + Freezed domain models | done |
 | Streaming chat with Markdown, thought blocks, live cursor | done |
 | Tool-call cards: args, status, duration, output, diffs, Allow/Deny | done |
@@ -59,6 +68,23 @@ desktop, and snapshot the workspace before changing it.
 | Inline completion, context meter, summarizing compaction | done |
 | Persistence: conversations, settings, grants, schedules, memory, inbox, usage | done |
 | OS tray, deep-link registration, passkeys, WSL / Dev Containers | not implemented (platform hooks) |
+
+## Verify it
+
+The claims above are backed by five reports with per-capability evidence
+levels (Implemented / Automated-test verified / Runtime verified / Production
+ready):
+
+- [`AUTONOMOUS_CAPABILITY_REPORT.md`](AUTONOMOUS_CAPABILITY_REPORT.md) — what the
+  agent loop can do unattended, stage by stage.
+- [`E2E_TEST_RESULTS.md`](E2E_TEST_RESULTS.md) — five scenarios (Android, React +
+  Node, Flutter, Python, multi-agent) with commands, durations and reports.
+- [`BUILD_VERIFICATION_REPORT.md`](BUILD_VERIFICATION_REPORT.md) — clone build,
+  172 tests, launch, screenshots, generated-project builds.
+- [`MULTI_AGENT_VALIDATION.md`](MULTI_AGENT_VALIDATION.md) — four concurrent
+  agents, file ownership, cancellation, independent test run.
+- [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md) — readiness matrix and
+  the blockers that remain.
 
 ## Run it
 
@@ -109,6 +135,7 @@ lib/
     ui/common.dart              shared widgets (SectionLabel, StatusPill, …)
     theme.dart                  Antigravity dark palette
   features/
+    hub/                        hub shell, home, settings, automations, mark
     chat/                       messages, composer, tool cards, context panel
     workspace/right_panel.dart  activity, model, MCP, rules, automation, context
     automation/                 automation center, permission gate, battle,

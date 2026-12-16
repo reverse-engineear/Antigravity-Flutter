@@ -408,6 +408,7 @@ void main() {
       expect(usage.cached, 8);
       final sent = jsonDecode(server.bodies.single) as Map<String, dynamic>;
       expect(sent['stream_options'], {'include_usage': true});
+      expect(sent['max_tokens'], 8192);
       await server.close();
     });
 
