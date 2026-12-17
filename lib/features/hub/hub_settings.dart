@@ -64,6 +64,8 @@ class HubSettingsModal extends StatefulWidget {
     (1, 'Scan files for secrets', 'redaction read_file tokens keys'),
     (1, 'Support bundle', 'diagnostics zip bug report'),
     (1, 'Crash reports', 'crash log unexpected close diagnostics'),
+    (1, 'Restore terminal tabs', 'shell session cwd profiles'),
+    (1, 'Terminal bypasses sandbox', 'shell approval security'),
     (1, 'Workspace health', 'folder write git shell'),
     (1, 'Credential storage', 'keyring vault rotate migrate'),
     (1, 'Gateway retry attempts', 'backoff network model'),
@@ -1035,6 +1037,33 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
           
 
+          _divider(),
+          HubSettingRow(
+            label: 'Restore terminal tabs',
+            description: 'Recreate terminal tabs (profile and starting '
+                'directory, not the running process) on the next launch.',
+            trailing: HubSwitch(
+              value: widget.state.settings.restoreTerminalTabs,
+              onChanged: (v) {
+                widget.state.setRestoreTerminalTabs(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Terminal bypasses sandbox',
+            description:
+                'Terminal tabs run commands directly in your shell. Agent '
+                'sandboxing, dangerous-command approval and output redaction do '
+                'not apply there; use the agent run_command tool when those '
+                'matter.',
+            trailing: const Icon(
+              Icons.warning_amber_outlined,
+              size: 15,
+              color: HubColors.textDim,
+            ),
+          ),
           _divider(),
           HubSettingRow(
             label: 'Self-check before done',

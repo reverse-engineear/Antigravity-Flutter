@@ -1617,6 +1617,111 @@ class ProjectInfo {
   ProjectInfo copy() => ProjectInfo.fromJson(toJson());
 }
 
+
+/// A named shell configuration for the terminal panel. An empty [shell] uses
+/// the process `$SHELL` (or `COMSPEC` on Windows); an empty [cwd] starts in the
+/// active workspace.
+class TerminalProfile {
+  String id;
+  String name;
+  String shell;
+  String cwd;
+  Map<String, String> env;
+
+  TerminalProfile({
+    required this.id,
+    required this.name,
+    this.shell = '',
+    this.cwd = '',
+    Map<String, String>? env,
+  }) : env = env ?? {};
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'shell': shell,
+        'cwd': cwd,
+        'env': env,
+      };
+
+  factory TerminalProfile.fromJson(Map<String, dynamic> json) {
+    final raw = json['env'];
+    final env = <String, String>{};
+    if (raw is Map) {
+      for (final entry in raw.entries) {
+        final key = entry.key.toString().trim();
+        if (key.isEmpty) continue;
+        env[key] = entry.value?.toString() ?? '';
+      }
+    }
+    return TerminalProfile(
+      id: json['id'] as String? ?? uniqueId(),
+      name: json['name'] as String? ?? 'Profile',
+      shell: json['shell'] as String? ?? '',
+      cwd: json['cwd'] as String? ?? '',
+      env: env,
+    );
+  }
+
+  TerminalProfile copy() => TerminalProfile.fromJson(toJson());
+
+  /// Parses `KEY=value` lines for the profile editor. Blank lines, comments
+  /// and entries without `=` are ignored; surrounding quotes are removed.
+  static Map<String, String> parseEnv(String text) {
+    final result = <String, String>{};
+    for (final rawLine in text.split('\n')) {
+      final line = rawLine.trim();
+      if (line.isEmpty || line.startsWith('#')) continue;
+      final split = line.indexOf('=');
+      if (split <= 0) continue;
+      final key = line.substring(0, split).trim();
+      if (key.isEmpty) continue;
+      var value = line.substring(split + 1).trim();
+      if (value.length >= 2 &&
+          ((value.startsWith('"') && value.endsWith('"')) ||
+              (value.startsWith("'") && value.endsWith("'")))) {
+        value = value.substring(1, value.length - 1);
+      }
+      result[key] = value;
+    }
+    return result;
+  }
+
+  String get envText {
+    final lines =
+        env.entries.map((entry) => '${entry.key}=${entry.value}').toList()
+          ..sort();
+    return lines.join('\n');
+  }
+}
+
+/// A terminal tab remembered across launches. The shell itself is not
+/// restored; the tab is recreated with its profile and starting directory.
+class TerminalTabSnapshot {
+  final String title;
+  final String profileId;
+  final String cwd;
+
+  const TerminalTabSnapshot({
+    required this.title,
+    this.profileId = '',
+    this.cwd = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'profileId': profileId,
+        'cwd': cwd,
+      };
+
+  factory TerminalTabSnapshot.fromJson(Map<String, dynamic> json) =>
+      TerminalTabSnapshot(
+        title: json['title'] as String? ?? 'shell',
+        profileId: json['profileId'] as String? ?? '',
+        cwd: json['cwd'] as String? ?? '',
+      );
+}
+
 class AppSettings {
   String geminiApiKey;
   String openaiApiKey;
@@ -1651,6 +1756,13 @@ class AppSettings {
 
   /// Settings > General > Interface Layout.
   String interfaceLayout;
+
+  /// Terminal profiles and the last used one. Empty id means the built-in
+  /// shell. `restoreTerminalTabs` recreates tabs (not sessions) next launch.
+  List<TerminalProfile> terminalProfiles;
+  String terminalProfileId;
+  bool restoreTerminalTabs;
+  List<TerminalTabSnapshot> terminalTabSnapshots;
 
   /// Settings > Application.
   bool automaticUpdates;
@@ -1730,6 +1842,10 @@ class AppSettings {
     List<ProjectInfo>? projects,
     this.activeProjectId = '',
     this.interfaceLayout = 'Software Engineering',
+    List<TerminalProfile>? terminalProfiles,
+    this.terminalProfileId = '',
+    this.restoreTerminalTabs = true,
+    List<TerminalTabSnapshot>? terminalTabSnapshots,
     this.automaticUpdates = true,
     this.keepInMenuBar = false,
     this.preventSleep = false,
@@ -1758,6 +1874,8 @@ class AppSettings {
   })  : customModels = customModels ?? [],
         mcpServers = mcpServers ?? [],
         modelApiKeys = modelApiKeys ?? {},
+        terminalProfiles = terminalProfiles ?? [],
+        terminalTabSnapshots = terminalTabSnapshots ?? [],
         projects = projects ?? [];
 
   Map<String, dynamic> toJson() => {
@@ -1786,6 +1904,11 @@ class AppSettings {
         'projects': projects.map((p) => p.toJson()).toList(),
         'activeProjectId': activeProjectId,
         'interfaceLayout': interfaceLayout,
+        'terminalProfiles': terminalProfiles.map((p) => p.toJson()).toList(),
+        'terminalProfileId': terminalProfileId,
+        'restoreTerminalTabs': restoreTerminalTabs,
+        'terminalTabSnapshots':
+            terminalTabSnapshots.map((t) => t.toJson()).toList(),
         'automaticUpdates': automaticUpdates,
         'keepInMenuBar': keepInMenuBar,
         'preventSleep': preventSleep,
@@ -1856,6 +1979,19 @@ class AppSettings {
         activeProjectId: json['activeProjectId'] as String? ?? '',
         interfaceLayout:
             json['interfaceLayout'] as String? ?? 'Software Engineering',
+        terminalProfiles: [
+          for (final item in (json['terminalProfiles'] as List? ?? const []))
+            if (item is Map)
+              TerminalProfile.fromJson(item.cast<String, dynamic>()),
+        ],
+        terminalProfileId: json['terminalProfileId'] as String? ?? '',
+        restoreTerminalTabs: json['restoreTerminalTabs'] as bool? ?? true,
+        terminalTabSnapshots: [
+          for (final item
+              in (json['terminalTabSnapshots'] as List? ?? const []))
+            if (item is Map)
+              TerminalTabSnapshot.fromJson(item.cast<String, dynamic>()),
+        ],
         automaticUpdates: json['automaticUpdates'] as bool? ?? true,
         keepInMenuBar: json['keepInMenuBar'] as bool? ?? false,
         preventSleep: json['preventSleep'] as bool? ?? false,

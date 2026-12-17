@@ -51,7 +51,17 @@ class TerminalTab {
   TerminalSession? session;
   StreamSubscription<String>? subscription;
 
-  TerminalTab({required this.id, required this.title});
+  /// Profile used to start this tab ('' is the built-in shell) and the
+  /// directory it was started in, kept so the tab can be restored.
+  String profileId;
+  String cwd;
+
+  TerminalTab({
+    required this.id,
+    required this.title,
+    this.profileId = '',
+    this.cwd = '',
+  });
 
   bool get running => session?.running ?? false;
 }
@@ -434,6 +444,7 @@ class AppState extends ChangeNotifier {
       appVersion: kAppVersion,
     );
     pendingCrash = CrashReporter.latest;
+    _restoreTerminalTabs();
 
     gatewayPolicy = GatewayPolicy(
       maxAttempts: settings.gatewayMaxAttempts.clamp(1, 8).toInt(),
@@ -1306,6 +1317,107 @@ class AppState extends ChangeNotifier {
   // Terminal
   // -------------------------------------------------------------------------
 
+  List<TerminalProfile> get terminalProfiles => settings.terminalProfiles;
+
+  TerminalProfile? terminalProfile(String id) {
+    if (id.isEmpty) return null;
+    for (final profile in settings.terminalProfiles) {
+      if (profile.id == id) return profile;
+    }
+    return null;
+  }
+
+  /// The profile a new tab uses. `null` means the built-in shell.
+  TerminalProfile? get activeTerminalProfile =>
+      terminalProfile(settings.terminalProfileId);
+
+  /// The directory a profile starts in: its own value when absolute (or `~`),
+  /// otherwise relative to the workspace, and the workspace by default.
+  String resolveTerminalCwd(TerminalProfile? profile) {
+    var cwd = profile?.cwd.trim() ?? '';
+    if (cwd.isEmpty) return settings.workspacePath;
+    final home = Platform.environment['HOME'] ?? '';
+    if (cwd == '~') return home;
+    if (cwd.startsWith('~/')) {
+      cwd = '${home.isEmpty ? '.' : home}/${cwd.substring(2)}';
+    }
+    final absolute = cwd.startsWith('/') ||
+        RegExp(r'^[A-Za-z]:[\\/]').hasMatch(cwd);
+    if (absolute || settings.workspacePath.trim().isEmpty) return cwd;
+    return '${settings.workspacePath.replaceAll(RegExp(r'/+$'), '')}/$cwd';
+  }
+
+  /// Adds or updates a profile. Tabs already running keep their session; the
+  /// next start (or an explicit switch) uses the new values.
+  void saveTerminalProfile(TerminalProfile profile) {
+    final index = settings.terminalProfiles
+        .indexWhere((item) => item.id == profile.id);
+    if (index >= 0) {
+      settings.terminalProfiles[index] = profile;
+    } else {
+      settings.terminalProfiles.add(profile);
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void deleteTerminalProfile(String id) {
+    settings.terminalProfiles.removeWhere((profile) => profile.id == id);
+    if (settings.terminalProfileId == id) settings.terminalProfileId = '';
+    for (final tab in terminalTabs) {
+      if (tab.profileId == id) tab.profileId = '';
+    }
+    _persistTerminalTabs();
+    notifyListeners();
+  }
+
+  /// Switches the active tab (and the default for new tabs) to [id] and
+  /// restarts that tab's shell so the profile takes effect immediately.
+  Future<void> setTerminalProfile(String id) async {
+    settings.terminalProfileId = id;
+    final tab = terminalTab;
+    if (tab != null) {
+      tab.profileId = id;
+      await tab.subscription?.cancel();
+      await tab.session?.close();
+      tab.session = null;
+      tab.log.clear();
+      _persistTerminalTabs();
+      notifyListeners();
+      if (terminalTabs.isNotEmpty) await _ensureTerminal();
+      return;
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void _restoreTerminalTabs() {
+    if (!settings.restoreTerminalTabs) return;
+    for (final snapshot in settings.terminalTabSnapshots) {
+      terminalTabs.add(
+        TerminalTab(
+          id: 'term_${++_terminalSerial}',
+          title: snapshot.title,
+          profileId: snapshot.profileId,
+          cwd: snapshot.cwd,
+        ),
+      );
+    }
+    if (terminalTabs.isNotEmpty) activeTerminal = 0;
+  }
+
+  void _persistTerminalTabs() {
+    settings.terminalTabSnapshots = [
+      for (final tab in terminalTabs)
+        TerminalTabSnapshot(
+          title: tab.title,
+          profileId: tab.profileId,
+          cwd: tab.cwd,
+        ),
+    ];
+    _persist();
+  }
+
   Future<void> toggleTerminal() async {
     terminalOpen = !terminalOpen;
     notifyListeners();
@@ -1314,20 +1426,39 @@ class AppState extends ChangeNotifier {
 
   Future<void> _ensureTerminal() async {
     if (terminalTabs.isEmpty) {
-      terminalTabs.add(TerminalTab(id: 'term_${++_terminalSerial}', title: _shellTitle()));
+      final profile = activeTerminalProfile;
+      terminalTabs.add(
+        TerminalTab(
+          id: 'term_${++_terminalSerial}',
+          title: profile?.name ?? _shellTitle(),
+          profileId: profile?.id ?? '',
+        ),
+      );
       activeTerminal = 0;
+      _persistTerminalTabs();
     }
     final tab = terminalTab;
     if (tab == null || tab.running) return;
     try {
       final target = workspaceTarget;
+      final profile = terminalProfile(tab.profileId);
+      final cwd = resolveTerminalCwd(profile);
+      final env = profile?.env ?? const <String, String>{};
       final session = target.isRemote
-          ? await TerminalSession.startRemote(remoteShellCommand(target))
-          : await TerminalSession.start(cwd: settings.workspacePath);
+          ? await TerminalSession.startRemote(
+              remoteShellCommand(target),
+              env: env,
+            )
+          : await TerminalSession.start(
+              cwd: cwd,
+              shell: profile?.shell ?? '',
+              env: env,
+            );
       tab.session = session;
+      tab.cwd = cwd;
       tab.log.add(
         '\$ ${tab.title} · '
-        '${settings.workspacePath.isEmpty ? Directory.current.path : fs.label}',
+        '${cwd.isEmpty ? Directory.current.path : fs.label}',
       );
       tab.subscription = session.lines.listen((line) {
         tab.log.add(
@@ -1346,6 +1477,12 @@ class AppState extends ChangeNotifier {
   }
 
   String _shellTitle() {
+    final profile = activeTerminalProfile;
+    if (profile != null && profile.name.trim().isNotEmpty) {
+      return terminalTabs.isEmpty
+          ? profile.name
+          : '${profile.name} ${terminalTabs.length + 1}';
+    }
     final target = workspaceTarget;
     final shell = switch (target.kind) {
       WorkspaceKind.ssh => 'ssh',
@@ -1371,12 +1508,15 @@ class AppState extends ChangeNotifier {
   /// Opens another shell and makes it active.
   Future<void> newTerminal() async {
     terminalOpen = true;
+    final profile = activeTerminalProfile;
     final tab = TerminalTab(
       id: 'term_${++_terminalSerial}',
       title: _shellTitle(),
+      profileId: profile?.id ?? '',
     );
     terminalTabs.add(tab);
     activeTerminal = terminalTabs.length - 1;
+    _persistTerminalTabs();
     notifyListeners();
     await _ensureTerminal();
   }
@@ -1398,6 +1538,7 @@ class AppState extends ChangeNotifier {
     }
     if (activeTerminal < 0) activeTerminal = 0;
     if (terminalTabs.isEmpty) terminalOpen = false;
+    _persistTerminalTabs();
     notifyListeners();
   }
 
@@ -1409,6 +1550,7 @@ class AppState extends ChangeNotifier {
     terminalTabs.clear();
     activeTerminal = 0;
     terminalOpen = false;
+    _persistTerminalTabs();
     notifyListeners();
   }
 
@@ -3241,6 +3383,10 @@ Guidelines:
   }
 
   void _persist() {
+    // dispose() closes panels/sessions and their code may still ask to save.
+    // Writing now would race the test/app teardown after the directory is gone
+    // and cannot help: the app is shutting down.
+    if (_disposed) return;
     _persistDebounce.run(() {
       settingsStore.save();
       conversationStore.save();
@@ -3449,6 +3595,12 @@ Guidelines:
   void setResumeInterruptedRuns(bool value) {
     settings.resumeInterruptedRuns = value;
     if (!value) interruptedRun = null;
+    _persist();
+    notifyListeners();
+  }
+
+  void setRestoreTerminalTabs(bool value) {
+    settings.restoreTerminalTabs = value;
     _persist();
     notifyListeners();
   }

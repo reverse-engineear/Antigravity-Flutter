@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
@@ -70,6 +71,269 @@ class _TerminalPanelState extends State<TerminalPanel> {
     _input.selection = TextSelection.collapsed(offset: _input.text.length);
   }
 
+  String _profileName(String id) {
+    if (id.isEmpty) return 'Default shell';
+    return widget.state.terminalProfile(id)?.name ?? 'Missing profile';
+  }
+
+  Future<TerminalProfile?> _editProfile(TerminalProfile? existing) async {
+    final name = TextEditingController(text: existing?.name ?? '');
+    final shell = TextEditingController(text: existing?.shell ?? '');
+    final cwd = TextEditingController(text: existing?.cwd ?? '');
+    final env = TextEditingController(text: existing?.envText ?? '');
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AgColors.surface,
+        title: Text(existing == null ? 'New terminal profile' : 'Edit profile'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: name,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Name',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: shell,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  decoration: const InputDecoration(
+                    labelText: 'Shell (optional)',
+                    hintText: r'/bin/bash or /usr/bin/fish',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: cwd,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  decoration: const InputDecoration(
+                    labelText: 'Starting directory',
+                    hintText: 'empty = workspace, ~ or a relative path',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: env,
+                  minLines: 3,
+                  maxLines: 6,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  decoration: const InputDecoration(
+                    labelText: 'Environment (KEY=value per line)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    final profile = saved == true
+        ? TerminalProfile(
+            id: existing?.id ??
+                'term_profile_${DateTime.now().microsecondsSinceEpoch}',
+            name: name.text.trim().isEmpty ? 'Profile' : name.text.trim(),
+            shell: shell.text.trim(),
+            cwd: cwd.text.trim(),
+            env: TerminalProfile.parseEnv(env.text),
+          )
+        : null;
+    name.dispose();
+    shell.dispose();
+    cwd.dispose();
+    env.dispose();
+    return profile;
+  }
+
+  Future<void> _manageProfiles() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final profiles = widget.state.terminalProfiles;
+          return AlertDialog(
+            backgroundColor: AgColors.surface,
+            title: const Text('Terminal profiles'),
+            content: SizedBox(
+              width: 520,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'A profile chooses the shell, starting directory and '
+                    'environment for a tab. The built-in shell is always '
+                    'available.',
+                    style: TextStyle(fontSize: 11.5, height: 1.45),
+                  ),
+                  const SizedBox(height: 8),
+                  if (profiles.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'No custom profiles yet.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AgColors.textDim,
+                        ),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          for (final profile in profiles)
+                            ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                profile.name,
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
+                              subtitle: Text(
+                                [
+                                  profile.shell.isEmpty
+                                      ? 'default shell'
+                                      : profile.shell,
+                                  profile.cwd.isEmpty
+                                      ? 'workspace'
+                                      : profile.cwd,
+                                  if (profile.env.isNotEmpty)
+                                    '${profile.env.length} env var'
+                                        '${profile.env.length == 1 ? '' : 's'}',
+                                ].join(' · '),
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Edit',
+                                    iconSize: 16,
+                                    onPressed: () async {
+                                      final updated =
+                                          await _editProfile(profile);
+                                      if (updated == null) return;
+                                      widget.state
+                                          .saveTerminalProfile(updated);
+                                      setDialogState(() {});
+                                    },
+                                    icon: const Icon(Icons.edit_outlined),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Delete',
+                                    iconSize: 16,
+                                    onPressed: () {
+                                      widget.state
+                                          .deleteTerminalProfile(profile.id);
+                                      setDialogState(() {});
+                                    },
+                                    icon: const Icon(Icons.delete_outline),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  final created = await _editProfile(null);
+                  if (created == null) return;
+                  widget.state.saveTerminalProfile(created);
+                  setDialogState(() {});
+                },
+                child: const Text('New profile'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _profileMenu() {
+    final tab = widget.state.terminalTab;
+    final currentId = tab?.profileId ?? '';
+    return PopupMenuButton<String>(
+      tooltip: 'Terminal profile',
+      onSelected: (value) {
+        if (value == '__manage') {
+          _manageProfiles();
+        } else {
+          widget.state.setTerminalProfile(value);
+        }
+      },
+      itemBuilder: (context) => [
+        CheckedPopupMenuItem(
+          value: '',
+          checked: currentId.isEmpty,
+          child: const Text('Default shell', style: TextStyle(fontSize: 12)),
+        ),
+        for (final profile in widget.state.terminalProfiles)
+          CheckedPopupMenuItem(
+            value: profile.id,
+            checked: currentId == profile.id,
+            child: Text(profile.name, style: const TextStyle(fontSize: 12)),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: '__manage',
+          child: Text('Manage profiles…', style: TextStyle(fontSize: 12)),
+        ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: AgColors.surfaceHi,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.account_tree_outlined,
+                size: 12, color: AgColors.textDim),
+            const SizedBox(width: 5),
+            Text(
+              _profileName(currentId),
+              style: const TextStyle(fontSize: 11, color: AgColors.textDim),
+            ),
+            const Icon(Icons.arrow_drop_down, size: 14, color: AgColors.textDim),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _tabStrip() {
     final tabs = widget.state.terminalTabs;
     if (tabs.isEmpty) return const SizedBox.shrink();
@@ -120,6 +384,8 @@ class _TerminalPanelState extends State<TerminalPanel> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  const SizedBox(width: 10),
+                  _profileMenu(),
                   const Spacer(),
                   IconSquareButton(
                     icon: Icons.add,
@@ -141,6 +407,16 @@ class _TerminalPanelState extends State<TerminalPanel> {
             ),
           ),
           _tabStrip(),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            color: AgColors.amber.withValues(alpha: 0.08),
+            child: const Text(
+              'Commands here run directly in your shell and bypass the agent '
+              'sandbox, tool approvals and output redaction.',
+              style: TextStyle(fontSize: 10.5, color: AgColors.amber),
+            ),
+          ),
           const Divider(height: 1, thickness: 1, color: AgColors.border),
           Expanded(
             child: Container(

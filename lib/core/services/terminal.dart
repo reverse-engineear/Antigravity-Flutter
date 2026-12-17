@@ -40,13 +40,21 @@ class TerminalSession {
     }
   }
 
-  static Future<TerminalSession> start({String cwd = ''}) async {
-    final shellPath = Platform.isWindows
-        ? (Platform.environment['COMSPEC'] ?? 'cmd.exe')
-        : (Platform.environment['SHELL'] ?? '/bin/bash');
+  static Future<TerminalSession> start({
+    String cwd = '',
+    String shell = '',
+    Map<String, String> env = const {},
+  }) async {
+    final requested = shell.trim();
+    final shellPath = requested.isNotEmpty
+        ? requested
+        : Platform.isWindows
+            ? (Platform.environment['COMSPEC'] ?? 'cmd.exe')
+            : (Platform.environment['SHELL'] ?? '/bin/bash');
     final directory = cwd.trim().isEmpty ? null : cwd;
     final environment = {
       ...Platform.environment,
+      ...env,
       'TERM': 'xterm-256color',
       'CLICOLOR': '1',
     };
@@ -88,6 +96,7 @@ class TerminalSession {
   static Future<TerminalSession> startRemote(
     List<String> command, {
     String? cwd,
+    Map<String, String> env = const {},
   }) async {
     final process = await Process.start(
       command.first,
@@ -95,6 +104,7 @@ class TerminalSession {
       workingDirectory: cwd,
       environment: {
         ...Platform.environment,
+        ...env,
         'TERM': 'xterm-256color',
         'CLICOLOR': '1',
       },
