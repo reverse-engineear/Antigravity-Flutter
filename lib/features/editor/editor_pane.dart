@@ -113,6 +113,7 @@ class _EditorTab {
   final String path;
   final _DiagnosticsController controller;
   final FocusNode focusNode;
+  final UndoHistoryController undo = UndoHistoryController();
   String saved;
   bool preview;
 
@@ -141,6 +142,7 @@ class _EditorTab {
   void dispose() {
     controller.dispose();
     focusNode.dispose();
+    undo.dispose();
   }
 
   /// Offset of the first character of 1-based [line].
@@ -1156,6 +1158,23 @@ class _EditorPaneState extends State<EditorPane> {
             active: tab.dirty,
             onPressed: _showChanges,
           ),
+          ListenableBuilder(
+            listenable: tab.undo,
+            builder: (context, _) => Row(
+              children: [
+                IconSquareButton(
+                  icon: Icons.undo_outlined,
+                  tooltip: 'Undo (Ctrl/Cmd+Z)',
+                  onPressed: tab.undo.value.canUndo ? tab.undo.undo : null,
+                ),
+                IconSquareButton(
+                  icon: Icons.redo_outlined,
+                  tooltip: 'Redo (Ctrl/Cmd+Shift+Z)',
+                  onPressed: tab.undo.value.canRedo ? tab.undo.redo : null,
+                ),
+              ],
+            ),
+          ),
           IconSquareButton(
             icon: Icons.save_outlined,
             tooltip: 'Save (Ctrl/Cmd+S)',
@@ -1309,9 +1328,12 @@ class _EditorPaneState extends State<EditorPane> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
+              // One undo controller per tab: switching tabs keeps each file's
+              // stack, so Ctrl+Z never undoes another file's edit.
               child: TextField(
                 controller: tab.controller,
                 focusNode: tab.focusNode,
+                undoController: tab.undo,
                 maxLines: null,
                 expands: true,
                 style: const TextStyle(

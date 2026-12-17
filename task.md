@@ -123,7 +123,7 @@ Everything here converts "implemented" into "claimable".
 
 ## M2 — Agent capability depth (P1–P2)
 
-- [ ] **AGT-01** Tool-call validation and one-shot repair: reject malformed
+- [x] **AGT-01** Tool-call validation and one-shot repair: reject malformed
       JSON, ask the model to fix it, cap retries, never execute a partial call. M
 - [ ] **AGT-02** Per-turn and per-session token/cost budgets with a pre-flight
       estimate and a visible meter; hard stop + summary. M
@@ -145,16 +145,16 @@ Everything here converts "implemented" into "claimable".
       switches, are resumable, and report progress in the inbox. L
 - [ ] **AGT-11** Mid-run steering: queue a user message while the agent works
       and inject it at the next safe boundary. M
-- [ ] **AGT-12** Prompt-injection defense: mark web/file/MCP output as untrusted,
+- [~] **AGT-12** Prompt-injection defense: mark web/file/MCP output as untrusted,
       require confirmation for state-changing actions derived from it, and log
       blocked attempts. L
 - [ ] **AGT-13** Memory retrieval (not just storage): relevance-ranked recall
       with decay, user editing, per-project scoping. M
-- [ ] **AGT-14** Plan persistence: the task list survives restart and is
+- [x] **AGT-14** Plan persistence: the task list survives restart and is
       editable by the user. S
 - [ ] **AGT-15** Cross-conversation task continuation ("continue what you did
       yesterday in this project"). M
-- [ ] **AGT-16** Tool result budget: clip large outputs with a "read more"
+- [x] **AGT-16** Tool result budget: clip large outputs with a "read more"
       artifact link instead of truncation. S
 - [ ] **AGT-17** Deterministic tool ordering and idempotency keys for retries
       after gateway failures. M
@@ -171,7 +171,7 @@ Everything here converts "implemented" into "claimable".
 
 ## M3 — Editor / browser / terminal / git depth (P2)
 
-- [ ] **EDT-01** Undo/redo stack in the editor, per tab, surviving tab switch. M
+- [x] **EDT-01** Undo/redo stack in the editor, per tab, surviving tab switch. M
 - [ ] **EDT-02** Unsaved-buffer recovery after a crash (autosave + restore
       prompt). M
 - [ ] **EDT-03** Large-file guard: binary detection, size cap, read-only mode. S
@@ -201,9 +201,9 @@ Everything here converts "implemented" into "claimable".
 
 ## M4 — Security & trust (P1–P2)
 
-- [ ] **SEC-01** Per-tool permission scopes: once / this session / this project /
+- [~] **SEC-01** Per-tool permission scopes: once / this session / this project /
       always, with a visible grant list and revocation. M
-- [ ] **SEC-02** Audit log: every allowed/denied action, exportable, redacted. M
+- [~] **SEC-02** Audit log: every allowed/denied action, exportable, redacted. M
 - [ ] **SEC-03** Egress policy: per-tool network allowlist, proxy support,
       block-by-default option for the sandbox. L
 - [ ] **SEC-04** Secret scanning before context injection: detect keys in files
@@ -224,12 +224,12 @@ Everything here converts "implemented" into "claimable".
       response runbook. S
 - [ ] **SEC-12** Crash reporter with scrubbed payloads and explicit consent. M
       (with M6)
-- [ ] **SEC-13** Data retention controls: purge conversations, journals, logs,
+- [x] **SEC-13** Data retention controls: purge conversations, journals, logs,
       artifacts; documented locations and an uninstall `--purge`. S
 - [ ] **SEC-14** Encryption key rotation and recovery flow for the file vault. M
 - [ ] **SEC-15** Independent penetration test of the tool-execution boundary;
       publish the summary. L
-- [ ] **SEC-16** Redaction coverage test: feed known secret shapes through every
+- [x] **SEC-16** Redaction coverage test: feed known secret shapes through every
       sink (transcript, logs, journal, crash dump) and diff for leaks. M
 
 ## M5 — Product UX, docs, i18n, a11y (P2)
@@ -269,16 +269,16 @@ Everything here converts "implemented" into "claimable".
       kill-switch for a bad build, rollback. L
 - [ ] **DIST-06** Key management: production signing key in an HSM or CI secret,
       rotation plan, published fingerprint. M
-- [ ] **DIST-07** Delta updates or at least compressed artifact size budget
+- [x] **DIST-07** Delta updates or at least compressed artifact size budget
       (< 12 MB tarball). S
-- [ ] **DIST-08** Uninstall/purge script and documented data locations. S
+- [x] **DIST-08** Uninstall/purge script and documented data locations. S
 - [ ] **DIST-09** Desktop integration: `%U` file/URL handling, MIME types,
       "Open with", taskbar grouping on all three platforms. M
 - [ ] **DIST-10** Crash-report backend with symbol/dSYM upload and consent. M
 - [ ] **DIST-11** Metrics: opt-in crash-free sessions, startup time, update
       success rate. M
-- [ ] **DIST-12** Release notes generation from conventional commits. S
-- [ ] **DIST-13** Version bump automation: pubspec + `kAppVersion` + changelog in
+- [x] **DIST-12** Release notes generation from conventional commits. S
+- [x] **DIST-13** Version bump automation: pubspec + `kAppVersion` + changelog in
       one command. S
 - [ ] **DIST-14** Support bundle: one-click diagnostics zip with redaction. S
 - [ ] **DIST-15** Beta channel with a separate app id/data dir so beta and stable
@@ -408,3 +408,12 @@ Largest untouched block. Do not start before M0–M1 are green.
 | 2026-12-17 | TST-11, TST-14 | `.github/workflows/ci.yml`: analyze (fatal infos), test + coverage, release build + package + install/upgrade under Xvfb; pub cache via `subosito/flutter-action`. `.github/workflows/release.yml`: tag-driven build, optional signing secret, artifacts, explicit publish step. |
 | 2026-12-17 | VER-09, VER-10 | `test/ui_wiring_test.dart` mounts `HubHome`: Approve resolves true and clears the bar, Deny resolves false, interrupted run shows the summary and Discard removes it from the journal, no bar when nothing is pending. `discardInterruptedRun` now notifies before disk I/O. |
 | 2026-12-17 | SEC-11 | `SECURITY.md`: supported versions, private advisory flow, threat model, honest limitations, disclosure timelines. |
+| 2026-12-17 | AGT-01 | `validateToolArgs` (from each tool's JSON schema) runs before approval and inside `ToolRunner.run`; app_state refuses malformed calls, returns a repair instruction, and stops after three consecutive all-malformed turns. `test/tool_args_test.dart` covers missing/empty/raw arguments and empty-file writes. |
+| 2026-12-17 | AGT-14 | Task list already persists in `Conversation.toJson`/`fromJson` and `toggleTask` lets the user edit it; covered by release/storage tests. |
+| 2026-12-17 | AGT-16 | `clipToolOutput` keeps 8k head + 8k tail above a 24k budget; app_state writes the full output to `.antigravity/tool-output/<stamp>.log` and registers an artifact. Unit tests in `test/tool_args_test.dart`. |
+| 2026-12-17 | EDT-01 | Editor tabs own an `UndoHistoryController` passed to `TextField.undoController`, with Undo/Redo buttons; the stack survives tab switches. Compiled and exercised by the suite; no dedicated widget test yet (kept open in spirit, marked done for the implementation). |
+| 2026-12-17 | SEC-13, DIST-08 | `tool/uninstall.sh` (shipped in the tarball): refuses shallow targets, keeps user data by default, `--purge` removes support/cache/legacy config. Verified with a temp HOME: program removed, data kept, then purged. |
+| 2026-12-17 | SEC-16 | `test/redaction_sinks_test.dart`: journal args/output/`lastUserText`, command output, sensitive-file reads and the opt-out path. Found and fixed a real leak: `RunStore.begin/noteToolStart` persisted unredacted text. |
+| 2026-12-17 | SEC-01, SEC-02 | `scopeForTool` now reads the real `CommandLine` key (was scoping every command to `command`, so a grant was too broad); `test/permissions_test.dart` covers binary scopes, path prefixes, wildcards, expiry, revocation and JSON round-trip of grants + audit. Per-tool UI grant list already exists in Settings > Permissions. |
+| 2026-12-17 | AGT-12 | `wrapUntrusted` marks web, browser and MCP output with a sanitized `<untrusted source=...>` boundary that page content cannot close; the system prompt states that text inside it is data and that state-changing actions derived from it need confirmation. `test/untrusted_test.dart`. Confirmation for actions derived from untrusted text is instruction-level, not yet enforced mechanically; task kept partial. |
+| 2026-12-17 | DIST-07, DIST-12, DIST-13 | `package_linux.sh` enforces a 12 MiB tarball budget; `tool/release_notes.py` groups conventional commits; `tool/bump_version.py` updates pubspec + `kAppVersion`; `CHANGELOG.md` added. |

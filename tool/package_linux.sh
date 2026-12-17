@@ -91,6 +91,7 @@ mkdir -p "${stage}/${name}/share/applications" \
   "${stage}/${name}/share/icons/hicolor/scalable/apps"
 cp -a "${bundle}/." "${stage}/${name}/"
 install -m 755 packaging/install.sh "${stage}/${name}/install.sh"
+install -m 755 tool/uninstall.sh "${stage}/${name}/uninstall.sh"
 install -m 644 packaging/antigravity.desktop \
   "${stage}/${name}/share/applications/antigravity.desktop"
 install -m 644 packaging/antigravity.svg \
@@ -98,7 +99,14 @@ install -m 644 packaging/antigravity.svg \
 printf '%s\n' "${version}" > "${stage}/${name}/VERSION"
 
 tar -C "${stage}" -czf "${dist}/${name}.tar.gz" "${name}"
-echo "==> ${dist}/${name}.tar.gz"
+size_bytes="$(stat -c %s "${dist}/${name}.tar.gz")"
+budget_bytes=$((12 * 1024 * 1024))
+echo "==> ${dist}/${name}.tar.gz ($((size_bytes / 1024 / 1024)) MiB)"
+if [ "${size_bytes}" -gt "${budget_bytes}" ]; then
+  echo "package_linux.sh: tarball is larger than the 12 MiB budget" >&2
+  echo "  ${size_bytes} bytes; check new assets before shipping." >&2
+  exit 70
+fi
 
 if [ "${make_deb}" = "1" ]; then
   if ! command -v dpkg-deb >/dev/null 2>&1; then

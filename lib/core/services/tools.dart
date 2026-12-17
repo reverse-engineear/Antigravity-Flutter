@@ -2,13 +2,93 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../models/models.dart';
 import 'command_policy.dart';
 import 'diff.dart';
 import 'policy.dart';
 import 'redact.dart';
 import 'sandbox.dart';
+import 'untrusted.dart';
 import 'workspace.dart';
 import 'workspace_fs.dart';
+
+/// Returns a repair instruction when a tool call omits required arguments or
+/// carries the raw string left by a failed JSON parse. The check runs before
+/// approval, so a malformed call can never hold the UI on a prompt.
+String? validateToolArgs(
+  Iterable<ToolSpec> specs,
+  String name,
+  Map<String, dynamic> args,
+) {
+  ToolSpec? spec;
+  for (final candidate in specs) {
+    if (candidate.name == name) {
+      spec = candidate;
+      break;
+    }
+  }
+  if (spec == null) return null;
+  final schema = spec.parameters;
+  final required = (schema['required'] as List?)
+          ?.map((entry) => entry.toString())
+          .toList() ??
+      const <String>[];
+  if (required.isEmpty) return null;
+
+  // Keys whose empty string is meaningless; `content` is intentionally not
+  // listed because writing an empty file is a legitimate operation.
+  const nonEmpty = {
+    'CommandLine',
+    'path',
+    'pattern',
+    'url',
+    'question',
+    'old_text',
+    'new_text',
+    'action',
+  };
+  final missing = <String>[];
+  for (final key in required) {
+    final value = args[key];
+    if (value == null) {
+      missing.add(key);
+      continue;
+    }
+    if (nonEmpty.contains(key) && value.toString().trim().isEmpty) {
+      missing.add(key);
+    }
+  }
+  if (missing.isEmpty) return null;
+
+  final needed = 'Required arguments: ${required.join(', ')}.';
+  if (args['raw'] != null) {
+    return 'The JSON arguments for $name could not be parsed. Re-issue the '
+        'call with a complete JSON object. $needed';
+  }
+  return 'Missing required argument${missing.length == 1 ? '' : 's'} '
+      '${missing.join(', ')} for $name. Re-issue the call with a complete JSON '
+      'object. $needed';
+}
+
+/// Clips a long tool output for the transcript, keeping both ends. Returns the
+/// original text when it fits, so callers never pay for a copy on the common
+/// small-output path.
+({String text, bool clipped, int omitted}) clipToolOutput(
+  String output, {
+  int budget = 24000,
+}) {
+  if (output.length <= budget) {
+    return (text: output, clipped: false, omitted: 0);
+  }
+  const keep = 8000;
+  final omitted = output.length - keep * 2;
+  return (
+    text: '${output.substring(0, keep)}\n\n… $omitted characters omitted …'
+        '\n\n${output.substring(output.length - keep)}',
+    clipped: true,
+    omitted: omitted,
+  );
+}
 
 class ToolResult {
   final String output;
@@ -136,6 +216,11 @@ class ToolRunner {
     bool dangerousApproved = false,
   }) async {
     try {
+      // Argument validation is part of the execution contract: a malformed
+      // call is refused here too, so a subagent or pipeline cannot run a tool
+      // with a half-parsed argument map.
+      final invalid = validateToolArgs(kToolSpecs, name, args);
+      if (invalid != null) return ToolResult(invalid, failed: true);
       // Execution-layer policy. The agent loop already filters, but a subagent
       // or a pipeline stage can call a runner directly, so the guard lives
       // here too.
@@ -168,7 +253,7 @@ class ToolRunner {
         case 'sed':
           return await _sed(args);
         case 'web_fetch':
-          return await _webFetch(args);
+          return _markUntrusted('web', await _webFetch(args));
         default:
           return ToolResult('Unknown tool "$name".', failed: true);
       }
@@ -176,6 +261,15 @@ class ToolRunner {
       return ToolResult('Tool "$name" failed: $e', failed: true);
     }
   }
+
+  /// External tool output is wrapped before it enters the transcript. The
+  /// failed flag, exit code and diff are preserved.
+  ToolResult _markUntrusted(String source, ToolResult result) => ToolResult(
+        wrapUntrusted(source, result.output),
+        exitCode: result.exitCode,
+        diff: result.diff,
+        failed: result.failed,
+      );
 
   String _root() => workspace.isEmpty ? Directory.current.path : workspace;
 

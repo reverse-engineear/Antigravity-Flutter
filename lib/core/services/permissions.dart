@@ -19,7 +19,11 @@ String scopeForTool(String tool, Map<String, dynamic> args) {
       final path = args['path']?.toString() ?? args['file']?.toString() ?? '';
       return path.isEmpty ? 'fs.read' : 'fs.read:$path';
     case 'run_command':
-      final command = args['command']?.toString().trim() ?? '';
+      // The tool schema names this `CommandLine`; older callers used
+      // `command`. Both map to the same per-binary scope so a stored grant for
+      // `git` covers `git status` but not `npm`.
+      final command = (args['CommandLine'] ?? args['command'])?.toString().trim() ??
+          '';
       final head = command.isEmpty ? '' : command.split(RegExp(r'\s+')).first;
       return head.isEmpty ? 'command' : 'command:$head';
     case 'spawn_subagent':

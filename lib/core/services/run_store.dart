@@ -232,7 +232,7 @@ class RunStore {
       conversationId: conversationId,
       workspace: workspace,
       modelLabel: modelLabel,
-      lastUserText: _clip(lastUserText, 4000),
+      lastUserText: _redact(_clip(lastUserText, 4000)),
       messageIndex: messageIndex,
       startedAt: now,
     );
@@ -250,7 +250,7 @@ class RunStore {
     final record = RunToolRecord(
       id: callId,
       name: name,
-      argsSummary: _clip(_json(args), 400),
+      argsSummary: _redact(_clip(_json(args), 400)),
       status: 'running',
       startedAt: DateTime.now(),
     );
