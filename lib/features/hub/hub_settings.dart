@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/models/models.dart';
 import '../../core/services/mcp.dart';
 import '../../core/services/model_profile.dart';
+import '../help/help_dialog.dart';
 import '../../core/services/cost.dart';
 import '../../core/services/support_bundle.dart';
 import '../../core/services/updates.dart';
@@ -550,6 +551,19 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   List<Widget> _general() => [
         _title('General',
             'Configure agent execution, queued message delivery, and permissions.'),
+        HubCard(children: [
+          HubSettingRow(
+            label: 'Help and shortcuts',
+            description: 'Slash commands, every agent tool, and how Agent, '
+                'Plan and Accept-edits modes, approvals, the sandbox and '
+                'redaction actually behave.',
+            trailing: HubGhostButton(
+              label: 'Open',
+              onTap: () => showHelpDialog(context),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 14),
         _section('Interface Layout'),
         _layoutCards(),
         const SizedBox(height: 22),

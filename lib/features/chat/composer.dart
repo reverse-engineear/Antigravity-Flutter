@@ -10,6 +10,7 @@ import '../../core/services/workspace_fs.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
+import '../help/help_dialog.dart';
 import '../models/model_picker.dart';
 import '../settings/settings_dialog.dart';
 
@@ -107,68 +108,7 @@ class _ComposerState extends State<Composer> {
   }
 
   void _showCommands() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
-        backgroundColor: AgColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: const BorderSide(color: AgColors.border),
-        ),
-        child: SizedBox(
-          width: 420,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Composer commands',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                const Text(
-                  'Type a command at the start of the message. @ mentions a '
-                  'workspace file.',
-                  style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
-                ),
-                const SizedBox(height: 10),
-                for (final spec in kSlashCommands)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: 88,
-                          child: Text(
-                            '/${spec.name}',
-                            style: const TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 11.5,
-                              color: AgColors.accent,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            spec.hint,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AgColors.textDim,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    showHelpDialog(context);
   }
 
   /// Opens the `@` picker and inserts the chosen workspace path at the cursor.

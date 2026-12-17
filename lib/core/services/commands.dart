@@ -18,7 +18,7 @@ const List<SlashCommandSpec> kSlashCommands = [
   SlashCommandSpec('panel', 'Toggle the agent panel'),
   SlashCommandSpec('rules', 'Reload workspace rules'),
   SlashCommandSpec('mcp', 'Reconnect MCP servers'),
-  SlashCommandSpec('help', 'List composer commands'),
+  SlashCommandSpec('help', 'Commands, tools and permissions'),
 ];
 
 class SlashCommandMatch {

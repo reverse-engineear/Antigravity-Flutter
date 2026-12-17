@@ -9,6 +9,7 @@ import '../agents/agent_manager.dart';
 import '../automation/automation_panels.dart';
 import '../browser/browser_panel.dart';
 import '../computer/computer_panel.dart';
+import '../help/help_dialog.dart';
 import '../search/search_panel.dart';
 import '../models/model_picker.dart';
 import '../settings/settings_dialog.dart';
@@ -76,6 +77,15 @@ class _CommandPaletteState extends State<_CommandPalette> {
       run: () async {
         Navigator.of(context).pop();
         await showSettingsDialog(context, widget.state);
+      },
+    ),
+    _PaletteAction(
+      label: 'Help',
+      hint: 'Commands, tools and permission rules',
+      icon: Icons.help_outline,
+      run: () async {
+        Navigator.of(context).pop();
+        await showHelpDialog(context);
       },
     ),
     _PaletteAction(
