@@ -46,8 +46,8 @@ There is no `integration_test/` yet. Until it exists, the host scripts in
 
 `tool/check_coverage.py` reads `coverage/lcov.info` and enforces two floors:
 
-- **total** line coverage for `lib/` — currently **47 %**;
-- **core** line coverage for `lib/core/services/` — currently **72 %**.
+- **total** line coverage for `lib/` — currently **51 %**;
+- **core** line coverage for `lib/core/services/` — currently **74 %**.
 
 The floors are a **ratchet**: raise them when coverage rises, never lower them
 to make a change pass. The whole-app number is lower than the core number
@@ -55,7 +55,7 @@ because the hub widgets are expensive to mount and mostly delegate to tested
 services; the security, storage, gateway and policy code lives in
 `core/services` and is held to the higher floor.
 
-Measured on 2026-12-17: total 48.0 % (6491/13519), core 73.5 % (5389/7327).
+Measured on 2026-12-17: total 52.0 % (7153/13747), core 75.1 % (5593/7448).
 
 ## Quarantine policy
 
@@ -92,7 +92,7 @@ safe default.
 export PUB_CACHE=/root/.pub-cache CI=true
 flutter analyze --no-pub
 flutter test --coverage
-python3 tool/check_coverage.py coverage/lcov.info --total 47 --core 72
+python3 tool/check_coverage.py coverage/lcov.info --total 51 --core 74
 flutter build linux --release --no-pub
 tool/package_linux.sh --skip-build
 xvfb-run -a tool/test_install.sh dist/antigravity-*-linux-*.tar.gz

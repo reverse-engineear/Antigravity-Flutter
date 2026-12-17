@@ -39,5 +39,5 @@ All notable changes to this project. The version is mirrored in
 
 ### Tests
 
-- 321 tests at this version: unit, contract (loopback HTTP), widget wiring,
+- 371 tests at this version: unit, contract (loopback HTTP), widget wiring,
   parser fuzz, path containment, concurrency, release metadata.

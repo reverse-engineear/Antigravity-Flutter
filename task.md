@@ -99,7 +99,7 @@ Everything here converts "implemented" into "claimable".
       including symlink loops and `..` sequences. S
 - [x] **TST-06** Concurrency tests for `RunStore`, storage atomic writes and
       checkpoint snapshots (parallel agents). M
-- [ ] **TST-07** Agent evaluation harness: scripted tool-call trajectories,
+- [~] **TST-07** Agent evaluation harness: scripted tool-call trajectories,
       replayable against a fake provider, with pass/fail per scenario. L
 - [ ] **TST-08** Regression corpus for real provider failure bodies (429, 503,
       context overflow, truncated streams). S
@@ -116,7 +116,7 @@ Everything here converts "implemented" into "claimable".
 - [x] **TST-14** Cache Flutter/pub artifacts in CI; target < 10 min per job. S
 - [x] **TST-15** Make `flutter analyze` usable again (it hangs here) and gate on
       it. S
-- [ ] **TST-16** Screenshot/smoke job under Xvfb for every PR. S
+- [x] **TST-16** Screenshot/smoke job under Xvfb for every PR. S
 - [ ] **TST-17** Deterministic clock/network fakes for gateway and scheduler
       tests. S
 - [x] **TST-18** Document the test pyramid and how to add a test with evidence. S
@@ -212,7 +212,7 @@ Everything here converts "implemented" into "claimable".
       macOS sandbox profile; verify with the same canary methodology. L (with M7)
 - [ ] **SEC-06** TOCTOU-safe path handling via a native helper
       (`openat2(RESOLVE_BENEATH)` on Linux, `O_NOFOLLOW` walks elsewhere). L
-- [ ] **SEC-07** Supply chain: pinned dependency versions, `pub deps` audit,
+- [~] **SEC-07** Supply chain: pinned dependency versions, `pub deps` audit,
       SBOM (SPDX/CycloneDX), dependency-update policy. M
 - [ ] **SEC-08** Reproducible release builds or a documented, verified build
       recipe. L
@@ -226,7 +226,7 @@ Everything here converts "implemented" into "claimable".
       (with M6)
 - [x] **SEC-13** Data retention controls: purge conversations, journals, logs,
       artifacts; documented locations and an uninstall `--purge`. S
-- [ ] **SEC-14** Encryption key rotation and recovery flow for the file vault. M
+- [x] **SEC-14** Encryption key rotation and recovery flow for the file vault. M
 - [ ] **SEC-15** Independent penetration test of the tool-execution boundary;
       publish the summary. L
 - [x] **SEC-16** Redaction coverage test: feed known secret shapes through every
@@ -256,7 +256,7 @@ Everything here converts "implemented" into "claimable".
 - [ ] **UX-13** User guide + troubleshooting docs with screenshots. M
 - [ ] **UX-14** Telemetry consent screen and a privacy policy page. S (with M6)
 - [ ] **UX-15** Cost/usage page: tokens per model per day, budget alerts. M
-- [ ] **UX-16** Workspace health check (missing tools, no git, unwritable dir,
+- [x] **UX-16** Workspace health check (missing tools, no git, unwritable dir,
       sandbox unavailable) shown before the first run. S
 
 ## M6 — Distribution, updates & ops (P1–P2)
@@ -414,6 +414,11 @@ Largest untouched block. Do not start before M0–M1 are green.
 | 2026-12-17 | EDT-01 | Editor tabs own an `UndoHistoryController` passed to `TextField.undoController`, with Undo/Redo buttons; the stack survives tab switches. Compiled and exercised by the suite; no dedicated widget test yet (kept open in spirit, marked done for the implementation). |
 | 2026-12-17 | SEC-13, DIST-08 | `tool/uninstall.sh` (shipped in the tarball): refuses shallow targets, keeps user data by default, `--purge` removes support/cache/legacy config. Verified with a temp HOME: program removed, data kept, then purged. |
 | 2026-12-17 | SEC-16 | `test/redaction_sinks_test.dart`: journal args/output/`lastUserText`, command output, sensitive-file reads and the opt-out path. Found and fixed a real leak: `RunStore.begin/noteToolStart` persisted unredacted text. |
+| 2026-12-17 | SEC-07 | `tool/sbom.py` writes a CycloneDX 1.5 SBOM from `pubspec.lock` (91 components, SHA-256 per package); `package_linux.sh` generates `dist/sbom.json` and includes it in `SHA256SUMS`; release workflow attaches it. Dependency licence audit still open. |
+| 2026-12-17 | SEC-14 | `FileSecretBackend.rotateKey` re-encrypts every value under a fresh key with `.bak` and `.new` recovery, `SecretVault.rotateKey` and a Settings > Security "Rotate key" action; `test/secrets_rotation_test.dart` covers rotation, crash-between-renames recovery, missing key and unsupported backend. |
+| 2026-12-17 | UX-16 | `WorkspaceHealth` checks folder, write access, git, shell and sandbox mode, with a Settings > Security "Check" dialog; `test/workspace_health_test.dart`. |
+| 2026-12-17 | TST-16 | The CI release-build job runs `tool/test_install.sh` under `xvfb-run`, which installs, upgrades and launches the packaged app; a crash fails the job. |
+| 2026-12-17 | TST-07 | `test/agent_loop_test.dart` adds a scripted `LlmClient` harness that drives the real loop: text reply, approval deny/allow, malformed-call repair, three-strike stop, and interrupted-run detection. Scenario corpus can grow on top of it. |
 | 2026-12-17 | SEC-01, SEC-02 | `scopeForTool` now reads the real `CommandLine` key (was scoping every command to `command`, so a grant was too broad); `test/permissions_test.dart` covers binary scopes, path prefixes, wildcards, expiry, revocation and JSON round-trip of grants + audit. Per-tool UI grant list already exists in Settings > Permissions. |
 | 2026-12-17 | AGT-12 | `wrapUntrusted` marks web, browser and MCP output with a sanitized `<untrusted source=...>` boundary that page content cannot close; the system prompt states that text inside it is data and that state-changing actions derived from it need confirmation. `test/untrusted_test.dart`. Confirmation for actions derived from untrusted text is instruction-level, not yet enforced mechanically; task kept partial. |
 | 2026-12-17 | DIST-07, DIST-12, DIST-13 | `package_linux.sh` enforces a 12 MiB tarball budget; `tool/release_notes.py` groups conventional commits; `tool/bump_version.py` updates pubspec + `kAppVersion`; `CHANGELOG.md` added. |

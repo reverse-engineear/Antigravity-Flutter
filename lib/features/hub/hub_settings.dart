@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../core/models/models.dart';
 import '../../core/services/mcp.dart';
 import '../../core/services/updates.dart';
+import '../../core/services/workspace_health.dart';
 import '../../core/state/app_state.dart';
 import 'hub_ui.dart';
 
@@ -562,11 +563,34 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
           _divider(),
           HubSettingRow(
+            label: 'Workspace health',
+            description: 'Folder, write access, git, shell and the active '
+                'sandbox mode. Run this before pointing the agent at a new '
+                'project.',
+            trailing: HubGhostButton(
+              label: 'Check',
+              onTap: _checkWorkspaceHealth,
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
             label: 'Credential storage',
             description: widget.state.secretsDescription,
-            trailing: HubGhostButton(
-              label: 'Migrate',
-              onTap: _migrateSecrets,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HubGhostButton(
+                  label: 'Migrate',
+                  onTap: _migrateSecrets,
+                ),
+                if (widget.state.canRotateCredentialKey) ...[
+                  const SizedBox(width: 6),
+                  HubGhostButton(
+                    label: 'Rotate key',
+                    onTap: _rotateSecrets,
+                  ),
+                ],
+              ],
             ),
           ),
         ]),
@@ -886,6 +910,85 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             '(${widget.state.secretsDescription}).';
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _checkWorkspaceHealth() async {
+    final checks = await widget.state.workspaceHealth();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: HubColors.panel,
+        title: Text('Workspace health', style: hubText(15)),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                WorkspaceHealth.summary(checks),
+                style: hubText(12.5, color: HubColors.textDim),
+              ),
+              const SizedBox(height: 12),
+              for (final check in checks)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        check.ok ? Icons.check_circle_outline : Icons.error_outline,
+                        size: 15,
+                        color: check.ok ? HubColors.green : HubColors.red,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(check.label, style: hubText(12.5)),
+                            Text(
+                              check.detail,
+                              style: hubText(11.5, color: HubColors.textDim),
+                            ),
+                            if (check.hint.isNotEmpty)
+                              Text(
+                                check.hint,
+                                style: hubText(11.5, color: HubColors.amber),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          HubGhostButton(
+            label: 'Close',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _rotateSecrets() async {
+    final ok = await widget.state.rotateCredentialKey();
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Credential key rotated; existing secrets were re-encrypted.'
+              : 'No rotating backend is active (${widget.state.secretsDescription}).',
+        ),
+      ),
     );
   }
 

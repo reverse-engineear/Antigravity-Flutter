@@ -267,15 +267,8 @@ class FileSecretBackend implements SecretBackend {
     return out;
   }
 
-  @override
-  Future<String?> read(String key) async {
-    await _load();
-    final value = _plain[key];
-    if (value == null) return null;
-    if (!useOpenssl) return value;
+  Future<String?> _decryptWith(String stored, String keyPath) async {
     try {
-      final pass = await _key(false);
-      if (pass == null) return null;
       final args = [
         'enc',
         '-d',
@@ -284,13 +277,93 @@ class FileSecretBackend implements SecretBackend {
         '-a',
         '-A',
         '-pass',
-        'file:${storage.directoryPath}/$_keyName',
+        'file:$keyPath',
       ];
-      final decoded = await _openssl(args, value);
+      final decoded = await _openssl(args, stored);
       return utf8.decode(base64Decode(decoded.trim()));
     } catch (_) {
       return null;
     }
+  }
+
+  Future<String?> _encryptWith(String value, String keyPath) async {
+    final args = [
+      'enc',
+      '-aes-256-cbc',
+      '-pbkdf2',
+      '-a',
+      '-A',
+      '-salt',
+      '-pass',
+      'file:$keyPath',
+    ];
+    final encrypted = await _openssl(args, base64Encode(utf8.encode(value)));
+    return encrypted.trim();
+  }
+
+  @override
+  Future<String?> read(String key) async {
+    await _load();
+    final value = _plain[key];
+    if (value == null) return null;
+    if (!useOpenssl) return value;
+    final dir = storage.directoryPath;
+    if (dir == null) return null;
+    final primary = await _decryptWith(value, '$dir/$_keyName');
+    if (primary != null) return primary;
+    // A rotation that stopped between the two renames leaves new data next to
+    // the previous key. `secrets.key.new` holds the key that data was written
+    // with, and `.bak` holds the previous key for the other half of the window.
+    final next = await _decryptWith(value, '$dir/$_keyName.new');
+    if (next != null) return next;
+    return _decryptWith(value, '$dir/$_keyName.bak');
+  }
+
+  /// Re-encrypts every value under a fresh key. Returns false when the backend
+  /// is not encrypted or a value cannot be read with the current key, so a
+  /// half-rotation never destroys the only readable copy.
+  Future<bool> rotateKey() async {
+    if (!useOpenssl) return false;
+    await _load();
+    final dir = storage.directoryPath;
+    if (dir == null) return false;
+    final oldKey = await _key(false);
+    if (oldKey == null) return false;
+
+    final plain = <String, String>{};
+    for (final entry in _plain.entries) {
+      final value = await _decryptWith(entry.value, '$dir/$_keyName');
+      if (value == null) return false;
+      plain[entry.key] = value;
+    }
+
+    final random = Random.secure();
+    const newKeyName = 'secrets.key.new';
+    await storage.writeText(
+      newKeyName,
+      base64Encode(List<int>.generate(32, (_) => random.nextInt(256))),
+    );
+    final reencrypted = <String, String>{};
+    for (final entry in plain.entries) {
+      final encrypted = await _encryptWith(entry.value, '$dir/$newKeyName');
+      if (encrypted == null) return false;
+      reencrypted[entry.key] = encrypted;
+    }
+
+    // Keep the old key beside the new one until both files are in place.
+    await storage.writeText('$_keyName.bak', oldKey);
+    await storage.writeText(
+      'secrets.json.new',
+      const JsonEncoder.withIndent('  ').convert(reencrypted),
+    );
+    final json = File('$dir/secrets.json.new');
+    await json.rename('$dir/$_fileName');
+    final key = File('$dir/$newKeyName');
+    await key.rename('$dir/$_keyName');
+    _plain
+      ..clear()
+      ..addAll(reencrypted);
+    return true;
   }
 
   @override
@@ -300,21 +373,10 @@ class FileSecretBackend implements SecretBackend {
     if (useOpenssl) {
       try {
         if (await _key(true) == null) return false;
-        final args = [
-          'enc',
-          '-aes-256-cbc',
-          '-pbkdf2',
-          '-a',
-          '-A',
-          '-salt',
-          '-pass',
-          'file:${storage.directoryPath}/$_keyName',
-        ];
-        final encrypted = await _openssl(
-          args,
-          base64Encode(utf8.encode(value)),
-        );
-        stored = encrypted.trim();
+        final encrypted =
+            await _encryptWith(value, '${storage.directoryPath}/$_keyName');
+        if (encrypted == null) return false;
+        stored = encrypted;
       } catch (_) {
         return false;
       }
@@ -488,6 +550,17 @@ class SecretVault {
       backend: backend.name,
       encryptedAtRest: backend.encryptedAtRest,
     );
+  }
+
+  /// Rotates the encrypted-file key. Keyring backends are rotated by the OS,
+  /// so this returns false there; the caller reports that instead of silently
+  /// doing nothing.
+  Future<bool> rotateKey() async {
+    await init();
+    await _ensureLoaded();
+    final backend = _backend;
+    if (backend is FileSecretBackend) return backend.rotateKey();
+    return false;
   }
 
   /// Loads stored values into [settings] when the JSON no longer carries them.

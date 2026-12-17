@@ -37,7 +37,7 @@ jobs:
       - name: Unit, widget and integration-level tests
         run: flutter test --coverage
       - name: Coverage floors
-        run: python3 tool/check_coverage.py coverage/lcov.info --total 47 --core 72
+        run: python3 tool/check_coverage.py coverage/lcov.info --total 51 --core 74
       - name: Upload coverage
         uses: actions/upload-artifact@v4
         with:

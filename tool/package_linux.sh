@@ -172,6 +172,12 @@ if [ -n "${UPDATE_SIGNING_KEY:-}" ]; then
   echo "==> manifest signed with ${UPDATE_SIGNING_KEY}"
 fi
 
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' 2>/dev/null; then
+  python3 tool/sbom.py --out "${dist}/sbom.json"
+else
+  echo "NOTE: PyYAML is missing; dist/sbom.json was not generated." >&2
+fi
+
 cat > "${dist}/update-manifest.json" <<EOF
 {
   "version": "${version}",
@@ -184,7 +190,7 @@ EOF
 
 (
   cd "${dist}"
-  sha256sum ./*.tar.gz ./*.deb 2>/dev/null > SHA256SUMS || true
+  sha256sum ./*.tar.gz ./*.deb ./sbom.json 2>/dev/null > SHA256SUMS || true
 )
 
 echo "==> ${dist}/SHA256SUMS"

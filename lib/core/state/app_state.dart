@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../models/models.dart';
 import '../services/artifacts.dart';
 import '../services/untrusted.dart';
+import '../services/workspace_health.dart';
 import '../services/browser.dart';
 import '../services/checkpoints.dart';
 import '../services/command_policy.dart';
@@ -200,6 +201,10 @@ class AppState extends ChangeNotifier {
 
   final LaunchRequest launchRequest;
 
+  /// Test and integration seam: when set, every model turn goes through this
+  /// client instead of the network. Production leaves it null.
+  final LlmClient Function()? clientOverride;
+
   AppState(
     this.settingsStore,
     this.conversationStore, {
@@ -207,6 +212,7 @@ class AppState extends ChangeNotifier {
     this.launchRequest = const LaunchRequest(),
     SecretVault? vault,
     RunStore? runStore,
+    this.clientOverride,
   })  : hub = hub ?? AutomationHub(),
         vault = vault ?? SecretVault(settingsStore.storage),
         runStore = runStore ?? RunStore(settingsStore.storage) {
@@ -2554,7 +2560,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final service = LlmService(settings);
     final runner = _toolRunner();
     final client = ResilientLlmClient(
-      factory: () => service.clientFor(selectedModel),
+      factory: () =>
+          clientOverride?.call() ?? service.clientFor(selectedModel),
       policy: gatewayPolicy,
       isCancelled: () => run.cancelled,
       onRetry: (failure, delay, attempt) {
@@ -3218,6 +3225,28 @@ Guidelines:
     _persist();
     notifyListeners();
     return report.moved > 0;
+  }
+
+  /// Host and workspace checks shown in Settings before the first run.
+  Future<List<HealthCheck>> workspaceHealth() => WorkspaceHealth(
+        workspace: settings.workspacePath,
+        sandboxMode: sandboxMode,
+      ).run();
+
+  /// True when the vault is a local encrypted file, the only backend whose key
+  /// this app can rotate. Keyrings are rotated by the OS.
+  bool get canRotateCredentialKey =>
+      vault.encryptedAtRest && !vault.isKeyring;
+
+  /// Re-encrypts the credential file under a fresh key.
+  Future<bool> rotateCredentialKey() async {
+    final ok = await vault.rotateKey();
+    if (ok) {
+      settings.secretsBackend = vault.backendName;
+      _persist();
+      notifyListeners();
+    }
+    return ok;
   }
 
   /// Stores one credential in the vault (no-op in memory when no backend is
