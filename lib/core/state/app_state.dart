@@ -204,6 +204,9 @@ class AppState extends ChangeNotifier {
 
   /// Source-control snapshot for the Agent panel.
   GitStatus? gitStatus;
+
+  /// A paused merge/rebase/cherry-pick/revert, if any.
+  GitOperation gitOperation = GitOperation.none;
   bool gitLoading = false;
 
   ChangeJournal? _activeJournal;
@@ -1095,6 +1098,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       gitStatus = await readGitStatus(settings.workspacePath, fs: _gitFs);
+      gitOperation = gitStatus?.isRepo == true
+          ? await readGitOperation(settings.workspacePath, fs: _gitFs)
+          : GitOperation.none;
     } finally {
       gitLoading = false;
       notifyListeners();
@@ -1181,6 +1187,146 @@ class AppState extends ChangeNotifier {
     final result =
         await readGitBlame(settings.workspacePath, path, fs: _gitFs);
     return result.ok ? result.output : result.output;
+  }
+
+  Future<String?> mergeGit(String branch) async {
+    final result = await mergeBranch(settings.workspacePath, branch, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> rebaseGit(String branch) async {
+    final result = await rebaseBranch(settings.workspacePath, branch, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> abortGitOperation() async {
+    final result = gitOperation == GitOperation.merge
+        ? await abortMerge(settings.workspacePath, fs: _gitFs)
+        : await abortRebase(settings.workspacePath, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> continueGitOperation() async {
+    final result = await continueRebase(settings.workspacePath, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> resolveGitConflict(String path, {required bool ours}) async {
+    final result = await resolveConflict(
+      settings.workspacePath,
+      path,
+      ours: ours,
+      fs: _gitFs,
+    );
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> markGitConflictResolved(String path) async {
+    final result =
+        await markConflictResolved(settings.workspacePath, path, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> gitConflictText(String path) =>
+      readConflictText(settings.workspacePath, path, fs: _gitFs);
+
+  Future<List<GitStash>> gitStashes() =>
+      readGitStashes(settings.workspacePath, fs: _gitFs);
+
+  Future<String?> stashGit({String message = ''}) async {
+    final result =
+        await stashSave(settings.workspacePath, message: message, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> popStash(String ref) async {
+    final result = await stashPop(settings.workspacePath, ref, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> applyStash(String ref) async {
+    final result = await stashApply(settings.workspacePath, ref, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> dropStash(String ref) async {
+    final result = await stashDrop(settings.workspacePath, ref, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<List<GitTag>> gitTags() =>
+      readGitTags(settings.workspacePath, fs: _gitFs);
+
+  Future<String?> createGitTag(
+    String name, {
+    String commit = '',
+    String message = '',
+  }) async {
+    final result = await createTag(
+      settings.workspacePath,
+      name,
+      commit: commit,
+      message: message,
+      fs: _gitFs,
+    );
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> deleteGitTag(String name) async {
+    final result = await deleteTag(settings.workspacePath, name, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<List<GitWorktree>> gitWorktrees() =>
+      readGitWorktrees(settings.workspacePath, fs: _gitFs);
+
+  Future<String?> addGitWorktree(
+    String path, {
+    String branch = '',
+    bool createBranch = false,
+  }) async {
+    final result = await addWorktree(
+      settings.workspacePath,
+      path,
+      branch: branch,
+      createBranch: createBranch,
+      fs: _gitFs,
+    );
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> removeGitWorktree(String path) async {
+    final result = await removeWorktree(settings.workspacePath, path, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<String?> pruneGitWorktrees() async {
+    final result = await pruneWorktrees(settings.workspacePath, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
+  }
+
+  Future<List<GitSubmodule>> gitSubmodules() =>
+      readGitSubmodules(settings.workspacePath, fs: _gitFs);
+
+  Future<String?> updateGitSubmodules() async {
+    final result = await updateSubmodules(settings.workspacePath, fs: _gitFs);
+    await refreshGit();
+    return result.ok ? null : result.output;
   }
 
   Future<void> reloadRules() async {

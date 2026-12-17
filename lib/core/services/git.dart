@@ -83,11 +83,15 @@ Future<({int code, String out, String err})> _git(
   List<String> args, {
   Duration timeout = const Duration(seconds: 20),
   WorkspaceFs? fs,
+  Map<String, String>? environment,
 }) async {
   if (fs != null) {
     // Remote checkouts run git through the launcher shell; stdout and stderr
     // are merged by the transport, so the failing output lands in `err`.
-    final command = 'git ${args.map(shQuote).join(' ')}';
+    final prefix = environment == null || environment.isEmpty
+        ? ''
+        : '${environment.entries.map((entry) => '${entry.key}=${shQuote(entry.value)}').join(' ')} ';
+    final command = '${prefix}git ${args.map(shQuote).join(' ')}';
     final result = await fs.run(command, timeout: timeout);
     final text = result.output.trimRight();
     return (
@@ -102,6 +106,9 @@ Future<({int code, String out, String err})> _git(
     workingDirectory: workspace,
     stdoutEncoding: utf8,
     stderrEncoding: utf8,
+    environment: environment == null
+        ? null
+        : {...Platform.environment, ...environment},
   ).timeout(timeout);
   return (
     code: result.exitCode,
@@ -582,3 +589,620 @@ Future<GitResult> readCommitDetail(
     return GitResult(false, '$error');
   }
 }
+
+// ---------------------------------------------------------------------------
+// Merge / rebase / conflict state
+// ---------------------------------------------------------------------------
+
+/// A paused multi-step git operation. While one is active, a conflict list and
+/// *Continue*/*Abort* actions replace the ordinary commit box in the panel.
+enum GitOperation { none, merge, rebase, cherryPick, revert }
+
+String gitOperationLabel(GitOperation operation) => switch (operation) {
+      GitOperation.merge => 'Merging',
+      GitOperation.rebase => 'Rebasing',
+      GitOperation.cherryPick => 'Cherry-picking',
+      GitOperation.revert => 'Reverting',
+      GitOperation.none => '',
+    };
+
+/// Detects an in-progress merge/rebase/cherry-pick/revert by checking the ref
+/// files git leaves in the repository. `rev-parse --verify -q` exits non-zero
+/// when the marker is absent, so no filesystem probing is needed.
+Future<GitOperation> readGitOperation(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
+  if (workspace.trim().isEmpty) return GitOperation.none;
+  // A rebase leaves REBASE_HEAD behind after it finishes (git only removes
+  // the state directory), so the directory is the reliable marker there.
+  for (final directory in const ['rebase-merge', 'rebase-apply']) {
+    try {
+      final result = await _git(
+        workspace,
+        ['rev-parse', '--git-path', directory],
+        fs: fs,
+      );
+      if (result.code != 0) continue;
+      final path = result.out.trim();
+      if (path.isNotEmpty && await _gitPathExists(workspace, path, fs: fs)) {
+        return GitOperation.rebase;
+      }
+    } catch (_) {
+      return GitOperation.none;
+    }
+  }
+  const markers = [
+    (GitOperation.merge, 'MERGE_HEAD'),
+    (GitOperation.cherryPick, 'CHERRY_PICK_HEAD'),
+    (GitOperation.revert, 'REVERT_HEAD'),
+  ];
+  for (final (operation, ref) in markers) {
+    try {
+      final result = await _git(
+        workspace,
+        ['rev-parse', '--verify', '-q', ref],
+        fs: fs,
+      );
+      if (result.code == 0 && result.out.trim().isNotEmpty) return operation;
+    } catch (_) {
+      // A missing git binary or a broken repository behaves like "no
+      // operation"; the status read reports the real error.
+      return GitOperation.none;
+    }
+  }
+  return GitOperation.none;
+}
+
+/// `git rev-parse --git-path` returns a path relative to the workspace for a
+/// normal checkout and an absolute one for a linked worktree.
+Future<bool> _gitPathExists(
+  String workspace,
+  String path, {
+  WorkspaceFs? fs,
+}) async {
+  if (path.startsWith('/')) {
+    if (fs != null) return false;
+    return File(path).existsSync() || Directory(path).existsSync();
+  }
+  if (fs != null) return fs.exists(path);
+  return File('$workspace/$path').existsSync() ||
+      Directory('$workspace/$path').existsSync();
+}
+
+Future<GitResult> _gitResult(
+  String workspace,
+  List<String> args, {
+  WorkspaceFs? fs,
+  Map<String, String>? environment,
+  Duration timeout = const Duration(seconds: 60),
+}) async {
+  try {
+    final result = await _git(
+      workspace,
+      args,
+      fs: fs,
+      environment: environment,
+      timeout: timeout,
+    );
+    return GitResult(
+      result.code == 0,
+      result.code == 0 ? result.out : result.err,
+    );
+  } catch (error) {
+    return GitResult(false, '$error');
+  }
+}
+
+Future<GitResult> mergeBranch(
+  String workspace,
+  String branch, {
+  WorkspaceFs? fs,
+}) {
+  if (branch.trim().isEmpty) {
+    return Future.value(const GitResult(false, 'Choose a branch to merge.'));
+  }
+  return _gitResult(
+    workspace,
+    ['merge', '--no-edit', branch.trim()],
+    fs: fs,
+    environment: const {'GIT_EDITOR': 'true'},
+    timeout: const Duration(minutes: 2),
+  );
+}
+
+Future<GitResult> rebaseBranch(
+  String workspace,
+  String branch, {
+  WorkspaceFs? fs,
+}) {
+  if (branch.trim().isEmpty) {
+    return Future.value(const GitResult(false, 'Choose a branch to rebase onto.'));
+  }
+  return _gitResult(
+    workspace,
+    ['rebase', branch.trim()],
+    fs: fs,
+    environment: const {'GIT_SEQUENCE_EDITOR': 'true'},
+    timeout: const Duration(minutes: 2),
+  );
+}
+
+Future<GitResult> abortMerge(String workspace, {WorkspaceFs? fs}) =>
+    _gitResult(workspace, ['merge', '--abort'], fs: fs);
+
+Future<GitResult> abortRebase(String workspace, {WorkspaceFs? fs}) =>
+    _gitResult(workspace, ['rebase', '--abort'], fs: fs);
+
+/// Continues a rebase after the conflicts are staged. `GIT_EDITOR=true` keeps
+/// git from opening an editor inside a GUI process; the commit message is the
+/// one git already prepared.
+Future<GitResult> continueRebase(String workspace, {WorkspaceFs? fs}) =>
+    _gitResult(
+      workspace,
+      ['rebase', '--continue'],
+      fs: fs,
+      environment: const {'GIT_EDITOR': 'true', 'GIT_SEQUENCE_EDITOR': 'true'},
+      timeout: const Duration(minutes: 2),
+    );
+
+/// Why a checkout is conflicted, in words the user can act on.
+String gitConflictDescription(String indexStatus, String worktreeStatus) {
+  if (indexStatus == 'A' && worktreeStatus == 'A') {
+    return 'both sides added this path';
+  }
+  if (indexStatus == 'D' && worktreeStatus == 'D') {
+    return 'both sides deleted this path';
+  }
+  if (indexStatus == 'U' || worktreeStatus == 'U') {
+    if (indexStatus == 'U' && worktreeStatus == 'D') {
+      return 'deleted by them, modified by us';
+    }
+    if (indexStatus == 'D' && worktreeStatus == 'U') {
+      return 'deleted by us, modified by them';
+    }
+    return 'both sides changed this path';
+  }
+  return 'conflict';
+}
+
+/// Resolves one conflicted path by taking a whole side. This is a deliberate,
+/// explicit choice: it discards the other side of that file only.
+Future<GitResult> resolveConflict(
+  String workspace,
+  String path, {
+  required bool ours,
+  WorkspaceFs? fs,
+}) =>
+    _gitResult(
+      workspace,
+      ['checkout', ours ? '--ours' : '--theirs', '--', path],
+      fs: fs,
+    );
+
+/// Marks a hand-edited conflict as resolved by staging it.
+Future<GitResult> markConflictResolved(
+  String workspace,
+  String path, {
+  WorkspaceFs? fs,
+}) =>
+    _gitResult(workspace, ['add', '--', path], fs: fs);
+
+/// A conflicted file's text (markers included) for the resolution dialog.
+Future<String?> readConflictText(
+  String workspace,
+  String path, {
+  WorkspaceFs? fs,
+  int maxBytes = 256 * 1024,
+}) async {
+  try {
+    if (fs != null) {
+      final text = await fs.read(path, maxBytes: maxBytes);
+      return text.text;
+    }
+    final file = File('$workspace/$path');
+    if (!await file.exists()) return null;
+    final raw = await file.readAsString();
+    return raw.length > maxBytes ? raw.substring(0, maxBytes) : raw;
+  } catch (_) {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stash
+// ---------------------------------------------------------------------------
+
+class GitStash {
+  final int index;
+  final String ref;
+  final String message;
+
+  const GitStash({
+    required this.index,
+    required this.ref,
+    required this.message,
+  });
+
+  /// The branch recorded in the default `WIP on <branch>: ...` message.
+  String get branch {
+    final match = RegExp(r'^(?:WIP on|On) ([^:]+):').firstMatch(message);
+    return match?.group(1)?.trim() ?? '';
+  }
+}
+
+/// Parses `git stash list --format=%gd%x09%gs` output.
+List<GitStash> parseGitStashes(String raw) {
+  final result = <GitStash>[];
+  for (final line in const LineSplitter().convert(raw)) {
+    if (line.trim().isEmpty) continue;
+    final split = line.indexOf('\t');
+    final ref = split < 0 ? line.trim() : line.substring(0, split).trim();
+    final message = split < 0 ? '' : line.substring(split + 1).trim();
+    final match = RegExp(r'stash@\{(\d+)\}').firstMatch(ref);
+    final index = int.tryParse(match?.group(1) ?? '') ?? result.length;
+    result.add(GitStash(index: index, ref: ref, message: message));
+  }
+  return result;
+}
+
+Future<List<GitStash>> readGitStashes(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
+  try {
+    final result = await _git(
+      workspace,
+      ['stash', 'list', '--format=%gd%x09%gs'],
+      fs: fs,
+    );
+    if (result.code != 0) return const [];
+    return parseGitStashes(result.out);
+  } catch (_) {
+    return const [];
+  }
+}
+
+Future<GitResult> stashSave(
+  String workspace, {
+  String message = '',
+  WorkspaceFs? fs,
+}) =>
+    _gitResult(
+      workspace,
+      ['stash', 'push', if (message.trim().isNotEmpty) ...['-m', message.trim()]],
+      fs: fs,
+    );
+
+Future<GitResult> stashPop(
+  String workspace,
+  String ref, {
+  WorkspaceFs? fs,
+}) =>
+    _gitResult(workspace, ['stash', 'pop', ref], fs: fs);
+
+Future<GitResult> stashApply(
+  String workspace,
+  String ref, {
+  WorkspaceFs? fs,
+}) =>
+    _gitResult(workspace, ['stash', 'apply', ref], fs: fs);
+
+Future<GitResult> stashDrop(
+  String workspace,
+  String ref, {
+  WorkspaceFs? fs,
+}) =>
+    _gitResult(workspace, ['stash', 'drop', ref], fs: fs);
+
+// ---------------------------------------------------------------------------
+// Tags
+// ---------------------------------------------------------------------------
+
+class GitTag {
+  final String name;
+  final String commit;
+  final String date;
+
+  const GitTag({required this.name, this.commit = '', this.date = ''});
+}
+
+List<GitTag> parseGitTags(String raw) {
+  final tags = <GitTag>[];
+  for (final line in const LineSplitter().convert(raw)) {
+    final parts = line.split('\t');
+    if (parts.isEmpty || parts.first.trim().isEmpty) continue;
+    tags.add(
+      GitTag(
+        name: parts[0].trim(),
+        commit: parts.length > 1 ? parts[1].trim() : '',
+        date: parts.length > 2 ? parts[2].trim() : '',
+      ),
+    );
+  }
+  return tags;
+}
+
+Future<List<GitTag>> readGitTags(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
+  try {
+    final result = await _git(
+      workspace,
+      ['tag', '--sort=-creatordate', '--format=%(refname:short)%09%(objectname:short)%09%(creatordate:short)'],
+      fs: fs,
+    );
+    if (result.code != 0) return const [];
+    return parseGitTags(result.out);
+  } catch (_) {
+    return const [];
+  }
+}
+
+Future<GitResult> createTag(
+  String workspace,
+  String name, {
+  String commit = '',
+  String message = '',
+  WorkspaceFs? fs,
+}) {
+  final tag = name.trim();
+  if (tag.isEmpty) {
+    return Future.value(const GitResult(false, 'Enter a tag name.'));
+  }
+  if (tag.startsWith('-')) {
+    return Future.value(
+      const GitResult(false, 'A tag name cannot start with “-”.'),
+    );
+  }
+  final target = commit.trim();
+  return _gitResult(
+    workspace,
+    [
+      'tag',
+      if (message.trim().isNotEmpty) ...['-a', '-m', message.trim()],
+      tag,
+      if (target.isNotEmpty) target,
+    ],
+    fs: fs,
+  );
+}
+
+Future<GitResult> deleteTag(
+  String workspace,
+  String name, {
+  WorkspaceFs? fs,
+}) =>
+    _gitResult(workspace, ['tag', '-d', name], fs: fs);
+
+// ---------------------------------------------------------------------------
+// Worktrees
+// ---------------------------------------------------------------------------
+
+class GitWorktree {
+  final String path;
+  final String head;
+  final String branch;
+  final bool bare;
+  final bool detached;
+
+  const GitWorktree({
+    required this.path,
+    this.head = '',
+    this.branch = '',
+    this.bare = false,
+    this.detached = false,
+  });
+
+  String get branchLabel => branch.isNotEmpty
+      ? branch.replaceFirst('refs/heads/', '')
+      : detached
+          ? '(detached)'
+          : bare
+              ? '(bare)'
+              : '';
+}
+
+/// Parses `git worktree list --porcelain`; blocks are separated by a blank
+/// line and values may contain spaces.
+List<GitWorktree> parseGitWorktrees(String raw) {
+  final worktrees = <GitWorktree>[];
+  var path = '';
+  var head = '';
+  var branch = '';
+  var bare = false;
+  var detached = false;
+
+  void flush() {
+    if (path.isEmpty) return;
+    worktrees.add(
+      GitWorktree(
+        path: path,
+        head: head,
+        branch: branch,
+        bare: bare,
+        detached: detached,
+      ),
+    );
+    path = '';
+    head = '';
+    branch = '';
+    bare = false;
+    detached = false;
+  }
+
+  for (final line in const LineSplitter().convert(raw)) {
+    if (line.trim().isEmpty) {
+      flush();
+      continue;
+    }
+    final space = line.indexOf(' ');
+    final key = space < 0 ? line : line.substring(0, space);
+    final value = space < 0 ? '' : line.substring(space + 1);
+    switch (key) {
+      case 'worktree':
+        flush();
+        path = value;
+      case 'HEAD':
+        head = value;
+      case 'branch':
+        branch = value;
+      case 'bare':
+        bare = true;
+      case 'detached':
+        detached = true;
+    }
+  }
+  flush();
+  return worktrees;
+}
+
+Future<List<GitWorktree>> readGitWorktrees(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
+  try {
+    final result =
+        await _git(workspace, ['worktree', 'list', '--porcelain'], fs: fs);
+    if (result.code != 0) return const [];
+    return parseGitWorktrees(result.out);
+  } catch (_) {
+    return const [];
+  }
+}
+
+Future<GitResult> addWorktree(
+  String workspace,
+  String path, {
+  String branch = '',
+  bool createBranch = false,
+  WorkspaceFs? fs,
+}) {
+  final target = path.trim();
+  if (target.isEmpty) {
+    return Future.value(const GitResult(false, 'Choose a directory.'));
+  }
+  if (target.startsWith('-')) {
+    return Future.value(
+      const GitResult(false, 'A path cannot start with “-”.'),
+    );
+  }
+  final name = branch.trim();
+  return _gitResult(
+    workspace,
+    [
+      'worktree',
+      'add',
+      if (createBranch && name.isNotEmpty) ...['-b', name],
+      target,
+      if (name.isNotEmpty && !createBranch) name,
+    ],
+    fs: fs,
+    timeout: const Duration(minutes: 2),
+  );
+}
+
+Future<GitResult> removeWorktree(
+  String workspace,
+  String path, {
+  WorkspaceFs? fs,
+}) =>
+    _gitResult(
+      workspace,
+      ['worktree', 'remove', path],
+      fs: fs,
+      timeout: const Duration(minutes: 2),
+    );
+
+Future<GitResult> pruneWorktrees(String workspace, {WorkspaceFs? fs}) =>
+    _gitResult(workspace, ['worktree', 'prune'], fs: fs);
+
+// ---------------------------------------------------------------------------
+// Submodules
+// ---------------------------------------------------------------------------
+
+class GitSubmodule {
+  final String path;
+  final String commit;
+  final String describe;
+  /// `' '` in sync, `'-'` not initialized, `'+'` different commit, `'U'`
+  /// conflicted.
+  final String status;
+
+  const GitSubmodule({
+    required this.path,
+    required this.commit,
+    this.describe = '',
+    this.status = ' ',
+  });
+
+  bool get initialized => status != '-';
+  bool get outOfSync => status == '+' || status == 'U';
+
+  String get stateLabel => switch (status) {
+        '-' => 'not initialized',
+        '+' => 'different commit',
+        'U' => 'conflict',
+        _ => 'in sync',
+      };
+}
+
+/// Parses `git submodule status --recursive` output. The first character is
+/// the state, followed by the pinned commit, the path and an optional
+/// describe suffix.
+List<GitSubmodule> parseGitSubmodules(String raw) {
+  final modules = <GitSubmodule>[];
+  for (final line in const LineSplitter().convert(raw)) {
+    if (line.trim().isEmpty) continue;
+    final status = line.substring(0, 1);
+    final rest = line.substring(1).trimLeft();
+    final space = rest.indexOf(' ');
+    if (space < 0) continue;
+    final commit = rest.substring(0, space);
+    var remainder = rest.substring(space + 1).trim();
+    var describe = '';
+    final describeStart = remainder.lastIndexOf(' (');
+    if (describeStart >= 0 && remainder.endsWith(')')) {
+      describe = remainder.substring(describeStart + 2, remainder.length - 1);
+      remainder = remainder.substring(0, describeStart);
+    }
+    modules.add(
+      GitSubmodule(
+        path: remainder,
+        commit: commit,
+        describe: describe,
+        status: status,
+      ),
+    );
+  }
+  return modules;
+}
+
+Future<List<GitSubmodule>> readGitSubmodules(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
+  try {
+    final result = await _git(
+      workspace,
+      ['submodule', 'status', '--recursive'],
+      fs: fs,
+    );
+    if (result.code != 0) return const [];
+    return parseGitSubmodules(result.out);
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Initializes and checks out every submodule at the commit the parent
+/// records. Never touches a submodule's own uncommitted work beyond git's
+/// normal checkout rules; a dirty submodule makes git refuse.
+Future<GitResult> updateSubmodules(String workspace, {WorkspaceFs? fs}) =>
+    _gitResult(
+      workspace,
+      ['submodule', 'update', '--init', '--recursive'],
+      fs: fs,
+      timeout: const Duration(minutes: 5),
+    );

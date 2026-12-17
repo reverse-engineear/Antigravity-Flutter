@@ -156,6 +156,68 @@ class _GitSectionState extends State<GitSection> {
                   tooltip: 'Blame the first changed file',
                   onPressed: _busy ? null : _blame,
                 ),
+                PopupMenuButton<String>(
+                  tooltip: 'More git actions',
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(
+                    Icons.more_horiz,
+                    size: 15,
+                    color: AgColors.textDim,
+                  ),
+                  color: AgColors.surface,
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'merge':
+                        _mergeOrRebase(merge: true);
+                      case 'rebase':
+                        _mergeOrRebase(merge: false);
+                      case 'stash':
+                        _stashDialog();
+                      case 'tags':
+                        _tagsDialog();
+                      case 'worktrees':
+                        _worktreesDialog();
+                      case 'submodules':
+                        _submodulesDialog();
+                    }
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'merge',
+                      height: 32,
+                      child: Text('Merge a branch…',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    PopupMenuItem(
+                      value: 'rebase',
+                      height: 32,
+                      child: Text('Rebase onto a branch…',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    PopupMenuItem(
+                      value: 'stash',
+                      height: 32,
+                      child: Text('Stashes…', style: TextStyle(fontSize: 12)),
+                    ),
+                    PopupMenuItem(
+                      value: 'tags',
+                      height: 32,
+                      child: Text('Tags…', style: TextStyle(fontSize: 12)),
+                    ),
+                    PopupMenuItem(
+                      value: 'worktrees',
+                      height: 32,
+                      child: Text('Worktrees…',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    PopupMenuItem(
+                      value: 'submodules',
+                      height: 32,
+                      child: Text('Submodules…',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
+                ),
               ],
               IconSquareButton(
                 icon: Icons.refresh,
@@ -208,6 +270,68 @@ class _GitSectionState extends State<GitSection> {
             ),
           )
         else ...[
+          if (state.gitOperation != GitOperation.none)
+            Container(
+              margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AgColors.amber.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AgColors.amber),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${gitOperationLabel(state.gitOperation)} — '
+                    '${status.changes.where((c) => c.conflicted).length} '
+                    'conflicted file(s). Resolve each one, then '
+                    '${state.gitOperation == GitOperation.rebase ? 'Continue' : 'commit the merge'}.',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      height: 1.4,
+                      color: AgColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      if (state.gitOperation == GitOperation.rebase)
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _run(
+                                    state.continueGitOperation,
+                                    'Rebase continued',
+                                  ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AgColors.accent,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: const Text('Continue',
+                              style: TextStyle(fontSize: 11)),
+                        ),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _run(
+                                  state.abortGitOperation,
+                                  'Aborted',
+                                ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AgColors.amber,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        child: Text(
+                          'Abort ${state.gitOperation == GitOperation.merge ? 'merge' : 'rebase'}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           if (status.ahead || status.behind)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -227,16 +351,34 @@ class _GitSectionState extends State<GitSection> {
                 style: TextStyle(fontSize: 11, color: AgColors.textFaint),
               ),
             ),
-          if (status.stagedChanges.isNotEmpty) ...[
+          if (status.changes.any((c) => c.conflicted)) ...[
+            _GroupHeader(
+              label: 'Conflicts',
+              count: status.changes.where((c) => c.conflicted).length,
+            ),
+            for (final change in status.changes.where((c) => c.conflicted))
+              _ChangeRow(
+                change: change,
+                staged: false,
+                onTap: () => _resolveConflict(change),
+                onAction: _busy
+                    ? null
+                    : () => _run(
+                          () => state.markGitConflictResolved(change.path),
+                          'Marked ${change.path} resolved',
+                        ),
+              ),
+          ],
+          if (status.stagedChanges.any((c) => !c.conflicted)) ...[
             _GroupHeader(
               label: 'Staged',
-              count: status.stagedChanges.length,
+              count: status.stagedChanges.where((c) => !c.conflicted).length,
               actionLabel: 'Unstage all',
               onAction: _busy
                   ? null
                   : () => _run(state.unstageAllGit, 'Unstaged all'),
             ),
-            for (final change in status.stagedChanges)
+            for (final change in status.stagedChanges.where((c) => !c.conflicted))
               _ChangeRow(
                 change: change,
                 staged: true,
@@ -249,15 +391,15 @@ class _GitSectionState extends State<GitSection> {
                         ),
               ),
           ],
-          if (status.unstagedChanges.isNotEmpty) ...[
+          if (status.unstagedChanges.any((c) => !c.conflicted)) ...[
             _GroupHeader(
               label: 'Changes',
-              count: status.unstagedChanges.length,
+              count: status.unstagedChanges.where((c) => !c.conflicted).length,
               actionLabel: 'Stage all',
               onAction:
                   _busy ? null : () => _run(state.stageAllGit, 'Staged all'),
             ),
-            for (final change in status.unstagedChanges)
+            for (final change in status.unstagedChanges.where((c) => !c.conflicted))
               _ChangeRow(
                 change: change,
                 staged: false,
@@ -270,7 +412,7 @@ class _GitSectionState extends State<GitSection> {
                         ),
               ),
           ],
-          if (status.stagedChanges.isNotEmpty)
+          if (status.stagedChanges.any((c) => !c.conflicted))
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
               child: Column(
@@ -322,6 +464,79 @@ class _GitSectionState extends State<GitSection> {
     );
   }
 
+  Future<void> _mergeOrRebase({required bool merge}) async {
+    final status = widget.state.gitStatus;
+    if (status == null || !status.isRepo) return;
+    final options = status.branches
+        .where((branch) => branch != status.branch)
+        .toList(growable: false);
+    if (options.isEmpty) {
+      _snack('There is no other branch to ${merge ? 'merge' : 'rebase onto'}.');
+      return;
+    }
+    final branch = await showDialog<String>(
+      context: context,
+      builder: (context) => _ChoiceDialog(
+        title: merge ? 'Merge into ${status.branch}' : 'Rebase ${status.branch} onto',
+        subtitle: merge
+            ? 'The other branch is merged into the current one. Conflicts pause '
+                'the merge until each file is resolved.'
+            : 'The current branch’s commits are replayed on top of the chosen '
+                'branch. Conflicts pause the rebase.',
+        options: options,
+      ),
+    );
+    if (branch == null || branch.isEmpty) return;
+    await _run(
+      () => merge
+          ? widget.state.mergeGit(branch)
+          : widget.state.rebaseGit(branch),
+      merge ? 'Merged $branch' : 'Rebased onto $branch',
+    );
+  }
+
+  Future<void> _resolveConflict(GitChange change) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _ConflictDialog(
+        state: widget.state,
+        path: change.path,
+        description: gitConflictDescription(
+          change.indexStatus,
+          change.worktreeStatus,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _stashDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _StashDialog(state: widget.state),
+    );
+  }
+
+  Future<void> _tagsDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _TagsDialog(state: widget.state),
+    );
+  }
+
+  Future<void> _worktreesDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _WorktreesDialog(state: widget.state),
+    );
+  }
+
+  Future<void> _submodulesDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _SubmodulesDialog(state: widget.state),
+    );
+  }
+
   Future<void> _openDiff(GitChange change, {required bool staged}) async {
     await showDialog<void>(
       context: context,
@@ -344,7 +559,7 @@ class _GroupHeader extends StatelessWidget {
   const _GroupHeader({
     required this.label,
     required this.count,
-    required this.actionLabel,
+    this.actionLabel = '',
     this.onAction,
   });
 
@@ -363,17 +578,18 @@ class _GroupHeader extends StatelessWidget {
             ),
           ),
           const Spacer(),
-          TextButton(
-            onPressed: onAction,
-            style: TextButton.styleFrom(
-              foregroundColor: AgColors.textFaint,
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          if (actionLabel.isNotEmpty)
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                foregroundColor: AgColors.textFaint,
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(actionLabel, style: const TextStyle(fontSize: 10)),
             ),
-            child: Text(actionLabel, style: const TextStyle(fontSize: 10)),
-          ),
         ],
       ),
     );
@@ -875,6 +1091,849 @@ class _TextDialog extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+/// A small single-choice dialog used for branch pickers.
+class _ChoiceDialog extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final List<String> options;
+
+  const _ChoiceDialog({
+    required this.title,
+    required this.subtitle,
+    required this.options,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: Text(title, style: const TextStyle(fontSize: 14)),
+      content: SizedBox(
+        width: 380,
+        height: 320,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              subtitle,
+              style: const TextStyle(
+                fontSize: 11.5,
+                height: 1.45,
+                color: AgColors.textDim,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: ListView.builder(
+                itemCount: options.length,
+                itemBuilder: (context, index) => ListTile(
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                  title: Text(
+                    options[index],
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                  onTap: () => Navigator.pop(context, options[index]),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Shows the conflict markers and resolves the whole file by an explicit
+/// choice. Resolving stages the file, so a merge can be committed or a rebase
+/// continued.
+class _ConflictDialog extends StatefulWidget {
+  final AppState state;
+  final String path;
+  final String description;
+
+  const _ConflictDialog({
+    required this.state,
+    required this.path,
+    required this.description,
+  });
+
+  @override
+  State<_ConflictDialog> createState() => _ConflictDialogState();
+}
+
+class _ConflictDialogState extends State<_ConflictDialog> {
+  String? _text;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final text = await widget.state.gitConflictText(widget.path);
+    if (!mounted) return;
+    setState(() => _text = text);
+  }
+
+  Future<void> _resolve(String action) async {
+    setState(() => _busy = true);
+    String? error;
+    switch (action) {
+      case 'ours':
+        error =
+            await widget.state.resolveGitConflict(widget.path, ours: true);
+      case 'theirs':
+        error =
+            await widget.state.resolveGitConflict(widget.path, ours: false);
+      default:
+        error = await widget.state.markGitConflictResolved(widget.path);
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (error != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(error, style: const TextStyle(fontSize: 12))),
+      );
+      return;
+    }
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: Text(
+        widget.path,
+        style: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
+      ),
+      content: SizedBox(
+        width: 640,
+        height: 420,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Conflict: ${widget.description}. Choosing a side keeps that '
+              'whole file and discards the other side’s version of this one '
+              'path. Edit the markers yourself, then *Mark resolved*.',
+              style: const TextStyle(
+                fontSize: 11.5,
+                height: 1.45,
+                color: AgColors.textDim,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AgColors.canvas,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: AgColors.border),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    _text ?? 'Reading…',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontFamily: 'monospace',
+                      height: 1.4,
+                      color: AgColors.textDim,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => _resolve('ours'),
+          child: const Text('Keep ours'),
+        ),
+        TextButton(
+          onPressed: _busy ? null : () => _resolve('theirs'),
+          child: const Text('Keep theirs'),
+        ),
+        TextButton(
+          onPressed: _busy ? null : () => _resolve('resolved'),
+          child: const Text('Mark resolved'),
+        ),
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Stash list plus save/apply/pop/drop. Dropping a stash is the only action
+/// that removes it; apply keeps it, pop removes it after a clean apply.
+class _StashDialog extends StatefulWidget {
+  final AppState state;
+
+  const _StashDialog({required this.state});
+
+  @override
+  State<_StashDialog> createState() => _StashDialogState();
+}
+
+class _StashDialogState extends State<_StashDialog> {
+  final TextEditingController _message = TextEditingController();
+  List<GitStash> _stashes = const [];
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  @override
+  void dispose() {
+    _message.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final stashes = await widget.state.gitStashes();
+    if (!mounted) return;
+    setState(() => _stashes = stashes);
+  }
+
+  Future<void> _run(
+    Future<String?> Function() action,
+    String success, {
+    bool reload = true,
+  }) async {
+    setState(() => _busy = true);
+    final error = await action();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(error ?? success,
+            style: const TextStyle(fontSize: 12)),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+    if (reload) await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: const Text('Stashes', style: TextStyle(fontSize: 14)),
+      content: SizedBox(
+        width: 560,
+        height: 400,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _message,
+                    style: const TextStyle(fontSize: 12),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      hintText: 'Optional stash message',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _run(
+                            () => widget.state
+                                .stashGit(message: _message.text.trim()),
+                            'Stashed changes',
+                          ),
+                  child: const Text('Stash changes',
+                      style: TextStyle(fontSize: 12)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: _stashes.isEmpty
+                  ? const Text(
+                      'No stashes. Stashing puts the working tree aside and '
+                      'restores it later.',
+                      style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+                    )
+                  : ListView.builder(
+                      itemCount: _stashes.length,
+                      itemBuilder: (context, index) {
+                        final stash = _stashes[index];
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            stash.message.isEmpty ? stash.ref : stash.message,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          subtitle: Text(
+                            [
+                              stash.ref,
+                              if (stash.branch.isNotEmpty) 'on ${stash.branch}',
+                            ].join(' · '),
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontFamily: 'monospace',
+                              color: AgColors.textFaint,
+                            ),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Apply (keep the stash)',
+                                iconSize: 15,
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(
+                                          () => widget.state.applyStash(
+                                              stash.ref),
+                                          'Applied ${stash.ref}',
+                                        ),
+                                icon: const Icon(Icons.call_merge),
+                              ),
+                              IconButton(
+                                tooltip: 'Pop (apply and drop)',
+                                iconSize: 15,
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(
+                                          () => widget.state
+                                              .popStash(stash.ref),
+                                          'Popped ${stash.ref}',
+                                        ),
+                                icon: const Icon(Icons.unarchive_outlined),
+                              ),
+                              IconButton(
+                                tooltip: 'Drop',
+                                iconSize: 15,
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(
+                                          () => widget.state
+                                              .dropStash(stash.ref),
+                                          'Dropped ${stash.ref}',
+                                        ),
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tags list with create and delete. Tags are local unless the user pushes
+/// them with git; the dialog never pushes.
+class _TagsDialog extends StatefulWidget {
+  final AppState state;
+
+  const _TagsDialog({required this.state});
+
+  @override
+  State<_TagsDialog> createState() => _TagsDialogState();
+}
+
+class _TagsDialogState extends State<_TagsDialog> {
+  final TextEditingController _name = TextEditingController();
+  final TextEditingController _message = TextEditingController();
+  List<GitTag> _tags = const [];
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _message.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final tags = await widget.state.gitTags();
+    if (!mounted) return;
+    setState(() => _tags = tags);
+  }
+
+  Future<void> _run(Future<String?> Function() action) async {
+    setState(() => _busy = true);
+    final error = await action();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (error != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(error, style: const TextStyle(fontSize: 12))),
+      );
+    }
+    await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: const Text('Tags', style: TextStyle(fontSize: 14)),
+      content: SizedBox(
+        width: 560,
+        height: 420,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _name,
+              style: const TextStyle(fontSize: 12),
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: 'Tag name, e.g. v1.2.0',
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _message,
+              style: const TextStyle(fontSize: 12),
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: 'Annotated tag message (optional)',
+              ),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        final name = _name.text.trim();
+                        if (name.isEmpty) return;
+                        await _run(() => widget.state.createGitTag(
+                              name,
+                              message: _message.text.trim(),
+                            ));
+                        if (mounted) {
+                          _name.clear();
+                          _message.clear();
+                        }
+                      },
+                child: const Text('Create tag', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _tags.isEmpty
+                  ? const Text(
+                      'No tags yet.',
+                      style:
+                          TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+                    )
+                  : ListView.builder(
+                      itemCount: _tags.length,
+                      itemBuilder: (context, index) {
+                        final tag = _tags[index];
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            tag.name,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                          subtitle: Text(
+                            [
+                              if (tag.commit.isNotEmpty) tag.commit,
+                              if (tag.date.isNotEmpty) tag.date,
+                            ].join(' · '),
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AgColors.textFaint,
+                            ),
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'Delete tag (local only)',
+                            iconSize: 15,
+                            onPressed: _busy
+                                ? null
+                                : () => _run(() =>
+                                    widget.state.deleteGitTag(tag.name)),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Lists linked worktrees and can add or remove one. Removing never forces:
+/// git refuses when the worktree has changes.
+class _WorktreesDialog extends StatefulWidget {
+  final AppState state;
+
+  const _WorktreesDialog({required this.state});
+
+  @override
+  State<_WorktreesDialog> createState() => _WorktreesDialogState();
+}
+
+class _WorktreesDialogState extends State<_WorktreesDialog> {
+  final TextEditingController _path = TextEditingController();
+  final TextEditingController _branch = TextEditingController();
+  List<GitWorktree> _worktrees = const [];
+  bool _busy = false;
+  bool _createBranch = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  @override
+  void dispose() {
+    _path.dispose();
+    _branch.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final worktrees = await widget.state.gitWorktrees();
+    if (!mounted) return;
+    setState(() => _worktrees = worktrees);
+  }
+
+  Future<void> _run(Future<String?> Function() action, String success) async {
+    setState(() => _busy = true);
+    final error = await action();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(error ?? success,
+            style: const TextStyle(fontSize: 12)),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+    await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mainPath = _worktrees.isEmpty ? '' : _worktrees.first.path;
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: const Text('Worktrees', style: TextStyle(fontSize: 14)),
+      content: SizedBox(
+        width: 600,
+        height: 440,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _worktrees.isEmpty
+                  ? const Text(
+                      'No linked worktrees.',
+                      style:
+                          TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+                    )
+                  : ListView.builder(
+                      itemCount: _worktrees.length,
+                      itemBuilder: (context, index) {
+                        final worktree = _worktrees[index];
+                        final isMain = worktree.path == mainPath;
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            worktree.path,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                          subtitle: Text(
+                            [
+                              if (worktree.branchLabel.isNotEmpty)
+                                worktree.branchLabel,
+                              if (worktree.head.isNotEmpty)
+                                worktree.head.substring(0,
+                                    worktree.head.length.clamp(0, 8)),
+                            ].join(' · '),
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AgColors.textFaint,
+                            ),
+                          ),
+                          trailing: isMain
+                              ? const Text(
+                                  'main',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: AgColors.textFaint,
+                                  ),
+                                )
+                              : IconButton(
+                                  tooltip: 'Remove worktree',
+                                  iconSize: 15,
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _run(
+                                            () => widget.state
+                                                .removeGitWorktree(
+                                                    worktree.path),
+                                            'Removed worktree',
+                                          ),
+                                  icon: const Icon(Icons.delete_outline),
+                                ),
+                        );
+                      },
+                    ),
+            ),
+            const Divider(height: 18, color: AgColors.border),
+            TextField(
+              controller: _path,
+              style: const TextStyle(fontSize: 12),
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: 'New worktree directory (absolute path)',
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _branch,
+              style: const TextStyle(fontSize: 12),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: _createBranch
+                    ? 'New branch name'
+                    : 'Existing branch (optional)',
+              ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Checkbox(
+                  value: _createBranch,
+                  onChanged: (value) =>
+                      setState(() => _createBranch = value ?? false),
+                  visualDensity: VisualDensity.compact,
+                ),
+                const Text(
+                  'Create the branch',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _run(
+                            widget.state.pruneGitWorktrees,
+                            'Pruned stale worktrees',
+                          ),
+                  child: const Text('Prune', style: TextStyle(fontSize: 11)),
+                ),
+                FilledButton(
+                  onPressed: _busy || _path.text.trim().isEmpty
+                      ? null
+                      : () async {
+                          await _run(
+                            () => widget.state.addGitWorktree(
+                              _path.text.trim(),
+                              branch: _branch.text.trim(),
+                              createBranch: _createBranch,
+                            ),
+                            'Added worktree',
+                          );
+                          if (mounted) {
+                            _path.clear();
+                            _branch.clear();
+                          }
+                        },
+                  child:
+                      const Text('Add worktree', style: TextStyle(fontSize: 12)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Submodule list with explicit update. The app never initializes submodules
+/// silently; this button is the only path.
+class _SubmodulesDialog extends StatefulWidget {
+  final AppState state;
+
+  const _SubmodulesDialog({required this.state});
+
+  @override
+  State<_SubmodulesDialog> createState() => _SubmodulesDialogState();
+}
+
+class _SubmodulesDialogState extends State<_SubmodulesDialog> {
+  List<GitSubmodule> _modules = const [];
+  bool _busy = false;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  Future<void> _reload() async {
+    final modules = await widget.state.gitSubmodules();
+    if (!mounted) return;
+    setState(() {
+      _modules = modules;
+      _loading = false;
+    });
+  }
+
+  Future<void> _update() async {
+    setState(() => _busy = true);
+    final error = await widget.state.updateGitSubmodules();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          error ?? 'Submodules updated',
+          style: const TextStyle(fontSize: 12),
+        ),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+    await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: const Text('Submodules', style: TextStyle(fontSize: 14)),
+      content: SizedBox(
+        width: 560,
+        height: 360,
+        child: _loading
+            ? const Text(
+                'Reading submodules…',
+                style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+              )
+            : _modules.isEmpty
+                ? const Text(
+                    'This repository has no submodules.',
+                    style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+                  )
+                : ListView.builder(
+                    itemCount: _modules.length,
+                    itemBuilder: (context, index) {
+                      final module = _modules[index];
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          module.path,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                        subtitle: Text(
+                          [
+                            module.stateLabel,
+                            if (module.commit.isNotEmpty)
+                              module.commit.substring(
+                                  0, module.commit.length.clamp(0, 8)),
+                            if (module.describe.isNotEmpty) module.describe,
+                          ].join(' · '),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AgColors.textFaint,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+        FilledButton(
+          onPressed: _busy || _modules.isEmpty ? null : _update,
+          child: const Text(
+            'Update all (init + checkout)',
+            style: TextStyle(fontSize: 12),
+          ),
+        ),
+      ],
     );
   }
 }
