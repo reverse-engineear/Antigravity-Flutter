@@ -72,9 +72,12 @@ CompactionPlan planCompaction(
 /// Instruction sent to the model when producing a running summary.
 const String kCompactionPrompt = '''
 You compress an agent conversation to free context window space. Write a dense
-summary of the transcript that keeps: the user's goal, files created or edited
-(with paths), commands run and their important output, errors and how they were
-fixed, decisions and constraints, and anything still to do. Do not invent facts.
+summary that keeps, in this order: the user's goal and constraints; every file
+created or edited with its full workspace path; commands run and the parts of
+their output that matter (errors, test results, versions); errors and how they
+were fixed; decisions, rejected approaches and why; and anything still to do.
+Preserve tool output facts even when they are verbose; drop greetings,
+restatements and other chatter. Never invent a path, command or result.
 Answer with the summary only, at most 400 words.
 ''';
 
@@ -113,13 +116,19 @@ Future<String?> summarizeHistory(
   for (final message in slice) {
     final text = message.text.trim();
     if (text.isEmpty && message.toolCalls.isEmpty) continue;
-    final buffer = StringBuffer(text);
+    // Keep the parts that carry state: user instructions and tool output.
+    // Assistant narration is the first thing that can go.
+    final budget = message.role == ChatRole.assistant ? 600 : 2000;
+    final buffer = StringBuffer(_clip(text, budget));
     for (final call in message.toolCalls) {
       buffer.write('\n[tool ${call.name} -> ${call.status.name}] ');
       if (call.summary.isNotEmpty) buffer.write(call.summary);
       final output = call.output;
       if (output != null && output.isNotEmpty) {
-        buffer.write(' output: ${_clip(output, 800)}');
+        buffer.write(' output: ${_clip(output, 2000)}');
+      }
+      if (call.exitCode != null && call.exitCode != 0) {
+        buffer.write(' exit: ${call.exitCode}');
       }
     }
     history.add(
@@ -158,7 +167,64 @@ Future<String?> summarizeHistory(
     return null;
   }
   final summary = collected.toString().trim();
-  return summary.isEmpty ? null : summary;
+  if (summary.isEmpty) return null;
+  final digest = compactionDigest(slice);
+  return digest.isEmpty ? summary : '$summary$digest';
+}
+
+/// Deterministic facts from a slice that a model summary can silently drop:
+/// the paths it wrote and the commands it ran. The model still explains *why*;
+/// this block guarantees the *where*, so the next turn can keep editing.
+String compactionDigest(
+  List<ChatMessage> slice, {
+  int maxFiles = 12,
+  int maxCommands = 8,
+  int maxChars = 1600,
+}) {
+  final files = <String>[];
+  final commands = <String>[];
+  void addOnce(List<String> target, String value) {
+    if (value.isEmpty || target.contains(value)) return;
+    target.add(value);
+  }
+
+  for (final message in slice) {
+    for (final call in message.toolCalls) {
+      final path = call.args['path']?.toString().trim() ?? '';
+      if (call.name == 'write_file' ||
+          call.name == 'edit_file' ||
+          call.name == 'apply_patch' ||
+          call.name == 'notebook_edit') {
+        addOnce(files, path);
+      }
+      if (call.name == 'run_command') {
+        final raw = call.args['CommandLine']?.toString() ??
+            call.args['command']?.toString() ??
+            '';
+        addOnce(commands, _clip(raw.replaceAll(RegExp(r'\s+'), ' '), 160));
+      }
+    }
+  }
+  if (files.isEmpty && commands.isEmpty) return '';
+  final shownFiles = files.length > maxFiles
+      ? files.sublist(files.length - maxFiles)
+      : files;
+  final shownCommands = commands.length > maxCommands
+      ? commands.sublist(commands.length - maxCommands)
+      : commands;
+  final buffer = StringBuffer('\n\n[Compacted facts]');
+  if (shownFiles.isNotEmpty) {
+    buffer.write('\nFiles touched: ${shownFiles.join(', ')}');
+  }
+  if (shownCommands.isNotEmpty) {
+    buffer.write('\nCommands run: ${shownCommands.join(' | ')}');
+  }
+  if (files.length > shownFiles.length) {
+    buffer.write('\n(${files.length - shownFiles.length} older files '
+        'omitted)');
+  }
+  final text = buffer.toString();
+  return text.length <= maxChars ? text : '${text.substring(0, maxChars)}…';
 }
 
 String _clip(String text, int limit) =>

@@ -156,7 +156,10 @@ void main() {
         ],
       ),
     ]);
-    expect(summary, 'Summary: created lib/a.dart.');
+    expect(summary, isNotNull);
+    expect(summary, startsWith('Summary: created lib/a.dart.'));
+    expect(summary, contains('[Compacted facts]'));
+    expect(summary, contains('lib/a.dart'));
     final sent = jsonDecode(server.requests.single) as Map<String, dynamic>;
     final contents = sent['contents'] as List;
     final transcript = (contents.last as Map)['parts'][0]['text'] as String;
@@ -164,6 +167,75 @@ void main() {
     expect(transcript, contains('…'), reason: 'long output is clipped');
     final system = sent['systemInstruction'] as Map;
     expect(system['parts'][0]['text'], contains('400 words'));
+    await server.close();
+  });
+
+  test('compactionDigest keeps unique paths and bounded recent commands', () {
+    ChatMessage call(String name, Map<String, dynamic> args) => ChatMessage(
+          id: uniqueId(),
+          role: ChatRole.assistant,
+          text: '${'narration ' * 50}${'noise' * 200}',
+          toolCalls: [
+            ToolCallRecord(
+              id: uniqueId(),
+              name: name,
+              args: args,
+              status: ToolStatus.done,
+            ),
+          ],
+        );
+    final slice = [
+      _message(ChatRole.user, 'do the work'),
+      call('write_file', {'path': 'lib/a.dart'}),
+      call('write_file', {'path': 'lib/a.dart'}),
+      call('edit_file', {'path': 'lib/b.dart'}),
+      for (var i = 0; i < 10; i++)
+        call('run_command', {'CommandLine': 'step ${i} --flag'}),
+      call('read_file', {'path': 'lib/c.dart'}),
+    ];
+    final digest = compactionDigest(slice, maxCommands: 3);
+    expect('lib/a.dart'.allMatches(digest), hasLength(1));
+    expect(digest, contains('lib/b.dart'));
+    expect(digest, isNot(contains('lib/c.dart')),
+        reason: 'reads are not changes');
+    expect(digest, contains('step 9 --flag'));
+    expect(digest, isNot(contains('step 6 --flag')));
+    expect(digest.length, lessThanOrEqualTo(1600));
+  });
+
+  test('compactionDigest is empty when nothing changed', () {
+    expect(compactionDigest([_message(ChatRole.user, 'chat')]), isEmpty);
+  });
+
+  test('summarizeHistory clips chatter harder than tool output', () async {
+    final server = await _ScriptedServer.start([_sse('ok')]);
+    final client = GeminiClient(apiKey: 'k', endpoint: Uri.parse(server.baseUrl));
+    await summarizeHistory(client, model, [
+      ChatMessage(
+        id: uniqueId(),
+        role: ChatRole.assistant,
+        text: 'chatter ' * 500,
+        toolCalls: [
+          ToolCallRecord(
+            id: 'c1',
+            name: 'run_command',
+            args: {'CommandLine': 'make test'},
+            status: ToolStatus.done,
+            output: 'result ' * 500,
+            exitCode: 2,
+          ),
+        ],
+      ),
+    ]);
+    final sent = jsonDecode(server.requests.single) as Map<String, dynamic>;
+    final transcript =
+        ((sent['contents'] as List).last as Map)['parts'][0]['text'] as String;
+    expect(transcript.indexOf('chatter'), greaterThanOrEqualTo(0));
+    expect(transcript, contains('chatter chatter'));
+    expect(transcript, contains('exit: 2'));
+    // Assistant narration is cut at 600 chars; the tool output keeps 2000.
+    expect('chatter'.allMatches(transcript).length, lessThan(150));
+    expect('result'.allMatches(transcript).length, greaterThan(200));
     await server.close();
   });
 
