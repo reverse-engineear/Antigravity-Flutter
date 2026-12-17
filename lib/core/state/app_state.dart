@@ -37,6 +37,7 @@ import '../services/subagent.dart';
 import '../services/terminal.dart';
 import '../services/tools.dart';
 import '../services/tool_order.dart';
+import '../services/self_check.dart';
 import '../services/workspace.dart';
 import 'automation_hub.dart';
 
@@ -2204,6 +2205,44 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     );
   }
 
+  /// Runs the project's declared test command once at the end of a turn that
+  /// changed files. The result is appended as a visible message so the user
+  /// can see whether the agent's last edits actually pass.
+  Future<void> _selfCheckBeforeDone(
+    Conversation conversation,
+    ToolRunner runner,
+  ) async {
+    final check = detectSelfCheck(settings.workspacePath);
+    if (check == null) return;
+    runStatus = 'Self-check: ${check.label}';
+    notifyListeners();
+    ToolResult result;
+    try {
+      result = await runner.run(
+        'run_command',
+        {'CommandLine': check.command, 'Cwd': settings.workspacePath},
+      );
+    } catch (error) {
+      result = ToolResult('$error', failed: true);
+    }
+    final exit = result.exitCode;
+    final passed = !result.failed && (exit ?? 0) == 0;
+    final output = result.output.trim();
+    final clipped =
+        output.length > 2000 ? '${output.substring(0, 2000)}…' : output;
+    conversation.messages.add(
+      ChatMessage(
+        id: uniqueId(),
+        role: ChatRole.assistant,
+        modelLabel: selectedModel.label,
+        text: '[Self-check] ${check.label} ${passed ? 'passed' : 'failed'} '
+            '(${check.command}, exit ${exit ?? 'n/a'}).\n\n$clipped',
+      ),
+    );
+    runStatus = passed ? 'Ready' : 'Self-check failed';
+    notifyListeners();
+  }
+
   Future<ToolResult> _executeTool(
     String name,
     Map<String, dynamic> args,
@@ -2633,6 +2672,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     unawaited(runStore.save());
     var usedFallback = false;
     var malformedTurns = 0;
+    var mutatedThisRun = false;
 
     try {
       final hookRunner = HookRunner(_workspacePath());
@@ -2754,7 +2794,15 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         if (failed) break;
 
         if (run.cancelled) break;
-        if (calls.isEmpty) break;
+        if (calls.isEmpty) {
+          if (settings.selfCheckOnFinish &&
+              mutatedThisRun &&
+              mode != 'Plan' &&
+              !run.cancelled) {
+            await _selfCheckBeforeDone(conversation, runner);
+          }
+          break;
+        }
 
         // A repeated id would execute the same write or command twice. Keep the
         // first instance and its order, drop the rest, and show only the calls
@@ -2771,6 +2819,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         final mutating = mode == 'Plan'
             ? <ToolCallRecord>[]
             : ordered.unique.where(_isMutating).toList();
+        if (mutating.isNotEmpty) mutatedThisRun = true;
         final journal = ChangeJournal();
         List<CheckpointFile>? snapshot;
         if (settings.checkpointsEnabled && mutating.isNotEmpty) {
@@ -3320,6 +3369,12 @@ Guidelines:
   void setResumeInterruptedRuns(bool value) {
     settings.resumeInterruptedRuns = value;
     if (!value) interruptedRun = null;
+    _persist();
+    notifyListeners();
+  }
+
+  void setSelfCheckOnFinish(bool value) {
+    settings.selfCheckOnFinish = value;
     _persist();
     notifyListeners();
   }

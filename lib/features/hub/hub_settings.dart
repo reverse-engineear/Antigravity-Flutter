@@ -1012,7 +1012,24 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               },
             ),
           ),
+          
+
           _divider(),
+          HubSettingRow(
+            label: 'Self-check before done',
+            description:
+                'After a turn that changed files, run the project’s own test '
+                'command (flutter test, npm test, cargo test, go test, pytest '
+                'or make test) once and show the result before the agent calls '
+                'the task complete.',
+            trailing: HubSwitch(
+              value: widget.state.settings.selfCheckOnFinish,
+              onChanged: (v) {
+                widget.state.setSelfCheckOnFinish(v);
+                setState(() {});
+              },
+            ),
+          ),_divider(),
           HubSettingRow(
             label: 'Enable Sounds for Agent',
             description:

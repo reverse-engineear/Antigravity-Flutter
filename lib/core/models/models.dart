@@ -1693,6 +1693,10 @@ class AppSettings {
   /// Crash recovery.
   bool resumeInterruptedRuns;
 
+  /// Run the project's own test command once after a turn that changed files,
+  /// before the agent declares itself done.
+  bool selfCheckOnFinish;
+
   /// Release/update verification.
   String updatePublicKey;
   bool updateRequireSignature;
@@ -1747,6 +1751,7 @@ class AppSettings {
     this.modelFallbackLabel = '',
     this.allowModelFallback = false,
     this.resumeInterruptedRuns = true,
+    this.selfCheckOnFinish = false,
     this.updatePublicKey = '',
     this.updateRequireSignature = false,
     this.secretsBackend = '',
@@ -1802,6 +1807,7 @@ class AppSettings {
         'modelFallbackLabel': modelFallbackLabel,
         'allowModelFallback': allowModelFallback,
         'resumeInterruptedRuns': resumeInterruptedRuns,
+        'selfCheckOnFinish': selfCheckOnFinish,
         'updatePublicKey': updatePublicKey,
         'updateRequireSignature': updateRequireSignature,
         'secretsBackend': secretsBackend,
@@ -1880,6 +1886,8 @@ class AppSettings {
         allowModelFallback: json['allowModelFallback'] as bool? ?? false,
         resumeInterruptedRuns:
             json['resumeInterruptedRuns'] as bool? ?? true,
+        selfCheckOnFinish:
+            json['selfCheckOnFinish'] as bool? ?? false,
         updatePublicKey: json['updatePublicKey'] as String? ?? '',
         updateRequireSignature:
             json['updateRequireSignature'] as bool? ?? false,
