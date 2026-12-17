@@ -8,6 +8,7 @@ import 'diff.dart';
 import 'policy.dart';
 import 'redact.dart';
 import 'sandbox.dart';
+import 'secret_scan.dart';
 import 'untrusted.dart';
 import 'workspace.dart';
 import 'workspace_fs.dart';
@@ -192,6 +193,11 @@ class ToolRunner {
   Redactor? redactor;
   bool redactOutput;
 
+  /// Content-level credential scan for reads of ordinary files. Separate from
+  /// [redactOutput] so a caller can keep log scrubbing while reading source
+  /// byte-faithfully (or vice versa).
+  bool scanSecrets;
+
   /// Called before a command runs; the tool refuses when this returns false.
   /// The agent loop wires it to the user-facing approval prompt so the check
   /// also holds for callers that bypass the loop (subagents, pipelines).
@@ -207,6 +213,7 @@ class ToolRunner {
     this.mode = 'Agent',
     this.redactor,
     this.redactOutput = true,
+    this.scanSecrets = true,
     this.confirmDangerous,
   }) : fs = fs ?? LocalWorkspaceFs(workspace);
 
@@ -400,7 +407,14 @@ class ToolRunner {
         '${lines.join('\n')}',
       ));
     }
-    var lines = _linesOf(read.text!);
+    // A token pasted into a harmless file name still must not reach the
+    // provider. Scan the content, mask every hit, and say what was found so
+    // the model knows the view is partial and does not try to rewrite it.
+    final scan = redactOutput && scanSecrets
+        ? SecretScan.scan(read.text!)
+        : SecretScan.empty;
+    final text = scan.isEmpty ? read.text! : scan.masked;
+    var lines = _linesOf(text);
     final start =
         ((args['start_line'] as num?)?.toInt() ?? 1).clamp(1, 1 << 30).toInt();
     final end = ((args['end_line'] as num?)?.toInt() ?? lines.length)
@@ -414,7 +428,20 @@ class ToolRunner {
     for (var i = 0; i < lines.length; i++) {
       numbered.add('${start + i}: ${lines[i]}');
     }
-    return ToolResult(_clip(numbered.join('\n')));
+    final body = numbered.join('\n');
+    if (scan.isEmpty) return ToolResult(_clip(body));
+    final where = scan.hits
+        .take(5)
+        .map((hit) => 'line ${hit.line} (${hit.label})')
+        .join(', ');
+    final more = scan.hits.length > 5 ? ' and ${scan.hits.length - 5} more' : '';
+    return ToolResult(_clip(
+      'Secret scan: ${scan.hits.length} credential-shaped value(s) were '
+      'masked before this file reached the model — $where$more. The file on '
+      'disk is unchanged; use edit_file around the surrounding lines to make '
+      'a change, not the masked value.\n\n'
+      '$body',
+    ));
   }
 
   static List<String> _linesOf(String text) {

@@ -32,7 +32,12 @@ Only what a feature needs:
 - **Model providers.** Prompts, conversation history, tool definitions and any
   file or command output the agent includes are sent to the provider you chose.
   That provider's own privacy terms apply. API keys are sent only to that
-  provider's endpoint.
+  provider's endpoint. Before a file read is sent, `read_file` masks
+  credential-shaped values (provider keys, AWS/GitHub/Slack tokens, private-key
+  blocks, password assignments) and says which lines were masked, even when the
+  file name looks harmless. Files with sensitive names such as `.env` or
+  `id_rsa` are masked as before. The setting *Scan files for secrets* controls
+  the content scan; masking never alters the file on disk.
 - **Web fetch and browser.** The URLs the agent opens, plus normal browser
   requests. Pages can see your IP address.
 - **Update check.** A request to the configured manifest URL returns the latest

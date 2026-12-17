@@ -2121,6 +2121,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         mode: mode,
         redactor: redactor,
         redactOutput: settings.redactSensitiveOutput,
+        scanSecrets: settings.scanFileSecrets,
       );
 
   /// Commands and MCP tools can write anywhere, so their checkpoint needs a
@@ -3252,6 +3253,12 @@ Guidelines:
 
   void setRedactSensitiveOutput(bool value) {
     settings.redactSensitiveOutput = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setScanFileSecrets(bool value) {
+    settings.scanFileSecrets = value;
     _persist();
     notifyListeners();
   }

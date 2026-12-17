@@ -1671,6 +1671,10 @@ class AppSettings {
   bool requireApprovalForDangerous;
   bool redactSensitiveOutput;
 
+  /// Mask credential-shaped values found in files the agent reads, not just
+  /// files with a sensitive name. The file on disk is never changed.
+  bool scanFileSecrets;
+
   /// Hard spend ceilings. Zero means unlimited; see [BudgetLimits].
   int sessionTokenBudget;
   double sessionCostBudget;
@@ -1729,6 +1733,7 @@ class AppSettings {
     this.sandboxAllowNetwork = true,
     this.requireApprovalForDangerous = true,
     this.redactSensitiveOutput = true,
+    this.scanFileSecrets = true,
     this.sessionTokenBudget = 0,
     this.sessionCostBudget = 0,
     this.turnTokenBudget = 0,
@@ -1782,6 +1787,7 @@ class AppSettings {
         'sandboxAllowNetwork': sandboxAllowNetwork,
         'requireApprovalForDangerous': requireApprovalForDangerous,
         'redactSensitiveOutput': redactSensitiveOutput,
+        'scanFileSecrets': scanFileSecrets,
         'sessionTokenBudget': sessionTokenBudget,
         'sessionCostBudget': sessionCostBudget,
         'turnTokenBudget': turnTokenBudget,
@@ -1853,6 +1859,7 @@ class AppSettings {
             json['requireApprovalForDangerous'] as bool? ?? true,
         redactSensitiveOutput:
             json['redactSensitiveOutput'] as bool? ?? true,
+        scanFileSecrets: json['scanFileSecrets'] as bool? ?? true,
         sessionTokenBudget:
             (json['sessionTokenBudget'] as num?)?.toInt() ?? 0,
         sessionCostBudget:

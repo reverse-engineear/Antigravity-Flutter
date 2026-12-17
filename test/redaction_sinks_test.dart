@@ -95,13 +95,29 @@ void main() {
       expect(result.output, contains('OTHER=1'));
     });
 
-    test('ordinary source files are not rewritten', () async {
+    test('ordinary source files are scanned before context injection',
+        () async {
       File('${dir.path}/main.dart').writeAsStringSync(
         "const key = 'sk-abcdefghijklmnopqrstuvwx';\n",
       );
       final result = await runner.run('read_file', const {'path': 'main.dart'});
-      // Source the agent is editing must stay byte-faithful; redaction is for
-      // display and persistence of tool output, not for the user's code.
+      // SEC-04: a token pasted under a harmless file name is masked before the
+      // model sees it. The view is partial; the bytes on disk are untouched so
+      // edit_file still works around the masked line.
+      expect(result.output, isNot(contains(secret)));
+      expect(result.output, contains('Secret scan'));
+      expect(
+        File('${dir.path}/main.dart').readAsStringSync(),
+        contains(secret),
+      );
+    });
+
+    test('the read scan can be turned off only explicitly', () async {
+      runner.scanSecrets = false;
+      File('${dir.path}/main.dart').writeAsStringSync(
+        "const key = 'sk-abcdefghijklmnopqrstuvwx';\n",
+      );
+      final result = await runner.run('read_file', const {'path': 'main.dart'});
       expect(result.output, contains(secret));
     });
 

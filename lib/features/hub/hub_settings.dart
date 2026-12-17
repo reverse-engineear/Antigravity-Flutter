@@ -565,6 +565,22 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
           _divider(),
           HubSettingRow(
+            label: 'Scan files for secrets',
+            description:
+                'Mask API keys, tokens and private-key blocks found in files '
+                'the agent reads, even when the name looks harmless. The file '
+                'on disk is not changed; edit_file still works around masked '
+                'lines.',
+            trailing: HubSwitch(
+              value: widget.state.settings.scanFileSecrets,
+              onChanged: (v) {
+                widget.state.setScanFileSecrets(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
             label: 'Support bundle',
             description: 'A zip with the app version, platform, settings, run '
                 'journal and recent tool logs for a bug report. Conversations, '

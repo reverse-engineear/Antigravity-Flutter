@@ -206,7 +206,7 @@ Everything here converts "implemented" into "claimable".
 - [~] **SEC-02** Audit log: every allowed/denied action, exportable, redacted. M
 - [ ] **SEC-03** Egress policy: per-tool network allowlist, proxy support,
       block-by-default option for the sandbox. L
-- [ ] **SEC-04** Secret scanning before context injection: detect keys in files
+- [x] **SEC-04** Secret scanning before context injection: detect keys in files
       about to be read and warn/mask. M
 - [ ] **SEC-05** Windows sandbox backend (Job Objects + restricted token) and
       macOS sandbox profile; verify with the same canary methodology. L (with M7)
@@ -420,6 +420,7 @@ Largest untouched block. Do not start before M0–M1 are green.
 | 2026-12-17 | LGL-03 | `tool/third_party_notices.py` computes the shipped dependency closure from `pubspec.lock`, reproduces each license (32 distinct texts, deduped), flags packages with no cache license, and has a `--check` mode wired into CI. `THIRD_PARTY_NOTICES.md` and `LICENSE` ship in the tarball. |
 | 2026-12-17 | LGL-04 | `docs/privacy.md`: exact data locations, what each network feature sends, support-bundle contents, retention and purge. Matches the code (no telemetry, no upload). |
 | 2026-12-17 | DIST-14 | `SupportBundle.write` zips manifest, allowed storage files and the 10 newest tool logs through `Redactor`, rewrites the home path to `~`, caps each file, and refuses anything outside the allowlist; Settings > Security asks for confirmation before creating it and shows the path. `test/support_bundle_test.dart` opens the zip and asserts conversations/credentials are absent. Adds `archive` 3.6.1. |
+| 2026-12-17 | SEC-04 | `SecretScan` (`lib/core/services/secret_scan.dart`) detects provider keys, AWS/GitHub/Slack/Stripe tokens, JWTs, bearer tokens, `password=` assignments, URL user-info and PEM private-key blocks (including unclosed blocks), skips placeholders/templates, and returns a line-preserving masked copy. `read_file` masks the content and prefixes the read with the hit lines and labels; the disk is untouched and `edit_file` still edits real bytes. `ToolRunner.scanSecrets` and Settings > Security *Scan files for secrets* control it; `test/secret_scan_test.dart`, updated `test/redaction_sinks_test.dart`. |
 | 2026-12-17 | EDT-04 | `writeEditorBuffer` (`lib/core/services/editor_save.dart`) compares the buffer's saved text with the disk before writing; an external change returns `conflicted` with the disk text instead of overwriting. `EditorPane` shows an amber banner on `File.watch` events and a Reload from disk / Overwrite / Cancel dialog on save. `test/editor_save_test.dart` covers the normal, conflict, force, already-equal and traversal cases. |
 | 2026-12-17 | EDT-02 | `EditorRecovery` writes dirty buffers (600 ms after typing, 20 buffers / 512 KiB caps, atomic JSON) and `EditorPane` reopens them as dirty tabs with a restore notice; save or discard clears the entry, and closing a dirty tab asks Save/Discard/Cancel. `test/editor_recovery_test.dart`, `test/editor_restore_widget_test.dart`. |
 | 2026-12-17 | TST-17 | `GatewayRetrier.sleep` and a `now` parameter on `parseRetryAfter`/`classifyHttpFailure`; `ScheduleStore.add/due` and `fireDueSchedules` accept a clock. `test/deterministic_test.dart` asserts backoff delays and schedule firing with a fixed clock and a recorded (never spent) sleep. |
