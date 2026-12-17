@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Antigravity
+GenericName=Agentic Code Editor
+Comment=Workspace shell, streaming agent chat and developer tools
+Exec=antigravity %U
+Icon=antigravity
+Terminal=false
+StartupNotify=true
+StartupWMClass=antigravity_flutter
+Categories=Development;IDE;TextEditor;
+Keywords=code;editor;agent;ai;git;

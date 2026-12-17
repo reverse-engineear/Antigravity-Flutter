@@ -2,7 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'command_policy.dart';
 import 'diff.dart';
+import 'policy.dart';
+import 'redact.dart';
+import 'sandbox.dart';
 import 'workspace.dart';
 import 'workspace_fs.dart';
 
@@ -98,16 +102,54 @@ class ToolRunner {
   final WorkspaceFs fs;
   ChangeJournal? journal;
 
-  ToolRunner(this.workspace, {this.journal, WorkspaceFs? fs})
-      : fs = fs ?? LocalWorkspaceFs(workspace);
+  /// Execution policy. Defaults are conservative: commands run in the
+  /// resource-limited sandbox, plan mode is enforced here as well as in the
+  /// agent loop, and destructive commands are refused unless the caller says
+  /// the user approved that specific call.
+  SandboxMode sandboxMode;
+  bool sandboxAllowNetwork;
+  String mode;
+  Redactor? redactor;
+  bool redactOutput;
 
-  Future<ToolResult> run(String name, Map<String, dynamic> args) async {
+  /// Called before a command runs; the tool refuses when this returns false.
+  /// The agent loop wires it to the user-facing approval prompt so the check
+  /// also holds for callers that bypass the loop (subagents, pipelines).
+  Future<bool> Function(CommandAssessment assessment, String command)?
+      confirmDangerous;
+
+  ToolRunner(
+    this.workspace, {
+    this.journal,
+    WorkspaceFs? fs,
+    this.sandboxMode = SandboxMode.rlimit,
+    this.sandboxAllowNetwork = true,
+    this.mode = 'Agent',
+    this.redactor,
+    this.redactOutput = true,
+    this.confirmDangerous,
+  }) : fs = fs ?? LocalWorkspaceFs(workspace);
+
+  Future<ToolResult> run(
+    String name,
+    Map<String, dynamic> args, {
+    bool dangerousApproved = false,
+  }) async {
     try {
+      // Execution-layer policy. The agent loop already filters, but a subagent
+      // or a pipeline stage can call a runner directly, so the guard lives
+      // here too.
+      if (mode == 'Plan' && planModeBlocks(name)) {
+        return ToolResult(
+          'Plan mode is read-only; $name is a mutating tool.',
+          failed: true,
+        );
+      }
       // Awaited so a throw inside a tool becomes a failed ToolResult rather
       // than escaping into the agent loop.
       switch (name) {
         case 'run_command':
-          return await _runCommand(args);
+          return await _runCommand(args, dangerousApproved: dangerousApproved);
         case 'read_file':
         case 'view_file':
           return await _readFile(args);
@@ -169,36 +211,100 @@ class ToolRunner {
   String _clip(String text, [int limit = 30000]) =>
       text.length <= limit ? text : '${text.substring(0, limit)}\n… truncated';
 
-  Future<ToolResult> _runCommand(Map<String, dynamic> args) async {
+  Future<ToolResult> _runCommand(
+    Map<String, dynamic> args, {
+    bool dangerousApproved = false,
+  }) async {
     final command = args['CommandLine']?.toString() ?? '';
     if (command.trim().isEmpty) {
       return ToolResult('No command provided.', failed: true);
+    }
+    final assessment = CommandPolicy.assess(command, workspace: workspace);
+    if (assessment.needsExplicitApproval && !dangerousApproved) {
+      final approved = await confirmDangerous?.call(assessment, command) ?? false;
+      if (!approved) {
+        return ToolResult(
+          'Refused: ${assessment.describe()}. This command needs explicit '
+          'approval before it can run.',
+          failed: true,
+        );
+      }
     }
     final cwd = args['Cwd']?.toString();
     final timeoutMs = (args['WaitMsBeforeAsync'] as num?)?.toInt() ?? 30000;
     final timeout = Duration(
       milliseconds: timeoutMs.clamp(1000, 600000).toInt(),
     );
-    final result = await fs.run(
-      command,
-      cwd: cwd == null || cwd.trim().isEmpty ? null : _rel(cwd),
-      timeout: timeout,
-    );
+    final workingDirectory =
+        cwd == null || cwd.trim().isEmpty ? null : _rel(cwd);
+
+    FsCommandResult result;
+    final local = fs;
+    if (local is LocalWorkspaceFs && sandboxMode != SandboxMode.off) {
+      final plan = CommandSandbox.buildPlan(
+        command: command,
+        workspace: workspace,
+        cwd: workingDirectory == null
+            ? workspace
+            : resolveInsideWorkspace(workspace, workingDirectory) ?? workspace,
+        mode: sandboxMode,
+        allowNetwork: sandboxAllowNetwork,
+        cpuSeconds: timeout.inSeconds + 5,
+      );
+      result = await local.runPlan(plan, cwd: workingDirectory, timeout: timeout);
+    } else {
+      result = await fs.run(
+        command,
+        cwd: workingDirectory,
+        timeout: timeout,
+      );
+    }
     if (result.exitCode == -1 &&
         result.output.toLowerCase().contains('timed out')) {
-      return ToolResult(result.output, failed: true);
+      return ToolResult(_redact(result.output), failed: true);
     }
-    final output = result.output.trim().isEmpty
-        ? '(no output)'
-        : _clip(result.output);
+    final raw = result.output.trim().isEmpty ? '(no output)' : _clip(result.output);
+    final output = _redact(raw);
     return ToolResult(output, exitCode: result.exitCode);
+  }
+
+  String _redact(String text) {
+    if (!redactOutput) return text;
+    final scrubber = redactor;
+    return scrubber == null ? text : scrubber.redact(text);
+  }
+
+  /// Files whose contents should never enter the model context verbatim.
+  static bool isSensitivePath(String path) {
+    final name = path.replaceAll('\\', '/').split('/').last.toLowerCase();
+    if (name == '.env' || name.startsWith('.env.')) return true;
+    if (name == 'id_rsa' || name == 'id_ed25519' || name == 'id_ecdsa') {
+      return true;
+    }
+    if (name == 'credentials' || name == 'credentials.json') return true;
+    if (name == '.netrc' || name == '.npmrc' || name == '.pypirc') return true;
+    return name.endsWith('.pem') ||
+        name.endsWith('.key') ||
+        name.endsWith('.p12') ||
+        name.endsWith('.pfx');
   }
 
   Future<ToolResult> _readFile(Map<String, dynamic> args) async {
     final raw = args['path']?.toString() ?? '';
-    final read = await fs.read(_rel(raw));
+    final relative = _rel(raw);
+    final read = await fs.read(relative);
     if (read.text == null) {
       return ToolResult(read.error ?? 'File not found: $raw', failed: true);
+    }
+    if (redactOutput && isSensitivePath(relative)) {
+      final scrubber = redactor;
+      final masked = scrubber == null ? read.text! : scrubber.redact(read.text!);
+      final lines = _linesOf(masked);
+      return ToolResult(_clip(
+        'Sensitive file: credential values are masked in this view. '
+        'Edit it with edit_file if a change is needed.\n\n'
+        '${lines.join('\n')}',
+      ));
     }
     var lines = _linesOf(read.text!);
     final start =
@@ -342,7 +448,7 @@ class ToolRunner {
       return ToolResult('Path not found: $raw', failed: true);
     }
     final hits = await fs.grep(pattern, relative, limit: 60);
-    return ToolResult(hits.isEmpty ? 'No matches.' : _clip(hits));
+    return ToolResult(hits.isEmpty ? 'No matches.' : _clip(_redact(hits)));
   }
 
   /// Applies a mechanical code action with the language's own formatter, so the
@@ -449,7 +555,7 @@ class ToolRunner {
           );
       final body = await response.transform(utf8.decoder).join();
       final text = _htmlToText(body);
-      return ToolResult(_clip(text, 20000));
+      return ToolResult(_clip(_redact(text), 20000));
     } finally {
       client.close(force: true);
     }

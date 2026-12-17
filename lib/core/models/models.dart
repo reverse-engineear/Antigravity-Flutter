@@ -186,7 +186,7 @@ const Set<String> kKnownModelIds = {
 // ---------------------------------------------------------------------------
 
 /// Semantic version shown in Settings and compared by the update checker.
-const String kAppVersion = '0.8.0';
+const String kAppVersion = '0.10.0';
 
 class ToolSpec {
   final String name;
@@ -1663,6 +1663,30 @@ class AppSettings {
   bool notificationSounds;
   double notificationVolume;
 
+  /// Security hardening.
+  /// `auto` probes for bubblewrap, `bwrap` requires it, `rlimit` only applies
+  /// resource limits, `off` runs commands unsandboxed.
+  String commandSandbox;
+  bool sandboxAllowNetwork;
+  bool requireApprovalForDangerous;
+  bool redactSensitiveOutput;
+
+  /// Gateway reliability.
+  int gatewayMaxAttempts;
+  int gatewayTimeoutSeconds;
+  String modelFallbackLabel;
+  bool allowModelFallback;
+
+  /// Crash recovery.
+  bool resumeInterruptedRuns;
+
+  /// Release/update verification.
+  String updatePublicKey;
+  bool updateRequireSignature;
+
+  /// Recorded credential backend name, for the Settings read-out.
+  String secretsBackend;
+
   AppSettings({
     this.geminiApiKey = '',
     this.openaiApiKey = '',
@@ -1696,6 +1720,18 @@ class AppSettings {
     this.notificationsEnabled = true,
     this.notificationSounds = true,
     this.notificationVolume = 0.6,
+    this.commandSandbox = 'auto',
+    this.sandboxAllowNetwork = true,
+    this.requireApprovalForDangerous = true,
+    this.redactSensitiveOutput = true,
+    this.gatewayMaxAttempts = 4,
+    this.gatewayTimeoutSeconds = 180,
+    this.modelFallbackLabel = '',
+    this.allowModelFallback = false,
+    this.resumeInterruptedRuns = true,
+    this.updatePublicKey = '',
+    this.updateRequireSignature = false,
+    this.secretsBackend = '',
   })  : customModels = customModels ?? [],
         mcpServers = mcpServers ?? [],
         modelApiKeys = modelApiKeys ?? {},
@@ -1734,6 +1770,18 @@ class AppSettings {
         'notificationsEnabled': notificationsEnabled,
         'notificationSounds': notificationSounds,
         'notificationVolume': notificationVolume,
+        'commandSandbox': commandSandbox,
+        'sandboxAllowNetwork': sandboxAllowNetwork,
+        'requireApprovalForDangerous': requireApprovalForDangerous,
+        'redactSensitiveOutput': redactSensitiveOutput,
+        'gatewayMaxAttempts': gatewayMaxAttempts,
+        'gatewayTimeoutSeconds': gatewayTimeoutSeconds,
+        'modelFallbackLabel': modelFallbackLabel,
+        'allowModelFallback': allowModelFallback,
+        'resumeInterruptedRuns': resumeInterruptedRuns,
+        'updatePublicKey': updatePublicKey,
+        'updateRequireSignature': updateRequireSignature,
+        'secretsBackend': secretsBackend,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -1788,6 +1836,24 @@ class AppSettings {
         notificationSounds: json['notificationSounds'] as bool? ?? true,
         notificationVolume:
             (json['notificationVolume'] as num?)?.toDouble() ?? 0.6,
+        commandSandbox: json['commandSandbox'] as String? ?? 'auto',
+        sandboxAllowNetwork: json['sandboxAllowNetwork'] as bool? ?? true,
+        requireApprovalForDangerous:
+            json['requireApprovalForDangerous'] as bool? ?? true,
+        redactSensitiveOutput:
+            json['redactSensitiveOutput'] as bool? ?? true,
+        gatewayMaxAttempts:
+            (json['gatewayMaxAttempts'] as num?)?.toInt() ?? 4,
+        gatewayTimeoutSeconds:
+            (json['gatewayTimeoutSeconds'] as num?)?.toInt() ?? 180,
+        modelFallbackLabel: json['modelFallbackLabel'] as String? ?? '',
+        allowModelFallback: json['allowModelFallback'] as bool? ?? false,
+        resumeInterruptedRuns:
+            json['resumeInterruptedRuns'] as bool? ?? true,
+        updatePublicKey: json['updatePublicKey'] as String? ?? '',
+        updateRequireSignature:
+            json['updateRequireSignature'] as bool? ?? false,
+        secretsBackend: json['secretsBackend'] as String? ?? '',
       );
 
   String encode() => const JsonEncoder.withIndent('  ').convert(toJson());

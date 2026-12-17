@@ -493,6 +493,164 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             ),
           ),
         ]),
+        _section('Security'),
+        HubCard(children: [
+          HubSettingRow(
+            label: 'Command sandbox',
+            description: widget.state.sandboxDescription,
+            descriptionMaxLines: 3,
+            trailing: HubValueChip(
+              label: switch (widget.state.settings.commandSandbox) {
+                'bwrap' => 'Enforced',
+                'rlimit' => 'Limits only',
+                'off' => 'Off',
+                _ => 'Automatic',
+              },
+              onTap: () async {
+                final picked = await _pickOption(
+                  const ['auto', 'bwrap', 'rlimit', 'off'],
+                );
+                if (picked == null) return;
+                await widget.state.setCommandSandbox(picked);
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Allow network in sandbox',
+            description:
+                'When off, the sandbox drops network access so commands cannot '
+                'reach the internet or local services.',
+            trailing: HubSwitch(
+              value: widget.state.settings.sandboxAllowNetwork,
+              onChanged: (v) {
+                widget.state.setSandboxAllowNetwork(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Always ask for destructive commands',
+            description:
+                'Disk formats, recursive deletes outside the workspace, force '
+                'pushes and piped shell installers require an explicit approval '
+                'even when tools are auto-approved. When off, those commands '
+                'run without asking.',
+            trailing: HubSwitch(
+              value: widget.state.settings.requireApprovalForDangerous,
+              onChanged: (v) {
+                widget.state.setRequireApprovalForDangerous(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Redact secrets in output',
+            description:
+                'Scrub known API keys and credential patterns from command '
+                'output, tool results and the run journal.',
+            trailing: HubSwitch(
+              value: widget.state.settings.redactSensitiveOutput,
+              onChanged: (v) {
+                widget.state.setRedactSensitiveOutput(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Credential storage',
+            description: widget.state.secretsDescription,
+            trailing: HubGhostButton(
+              label: 'Migrate',
+              onTap: _migrateSecrets,
+            ),
+          ),
+        ]),
+        _section('Reliability'),
+        HubCard(children: [
+          HubSettingRow(
+            label: 'Gateway retry attempts',
+            description:
+                'Maximum tries for a rate-limited or unavailable model request. '
+                'Backoff is exponential with jitter and never runs forever.',
+            trailing: HubValueChip(
+              label: '${widget.state.settings.gatewayMaxAttempts}',
+              onTap: () async {
+                final picked = await _pickOption(
+                  const ['1', '2', '3', '4', '5', '6'],
+                );
+                if (picked == null) return;
+                widget.state.setGatewayMaxAttempts(int.parse(picked));
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Request timeout',
+            description:
+                '${widget.state.settings.gatewayTimeoutSeconds}s per model '
+                'attempt before the request is abandoned and retried.',
+            trailing: HubGhostButton(label: 'Edit', onTap: _editGatewayTimeout),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Fallback model',
+            description: widget.state.settings.allowModelFallback
+                ? (widget.state.settings.modelFallbackLabel.isEmpty
+                    ? 'Enabled, but no fallback model is selected.'
+                    : 'Use ${widget.state.settings.modelFallbackLabel} when '
+                        'the selected model stays unavailable.')
+                : 'Keep the selected model; report the failure instead of '
+                    'switching.',
+            trailing: HubSwitch(
+              value: widget.state.settings.allowModelFallback,
+              onChanged: (v) {
+                widget.state.setModelFallback(enabled: v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          _dropdownRow(
+            'Fallback model choice',
+            'Only used when fallback is enabled and the primary model fails '
+                'with a retryable error.',
+            widget.state.settings.modelFallbackLabel.isEmpty
+                ? 'None'
+                : widget.state.settings.modelFallbackLabel,
+            [
+              'None',
+              ...kBuiltinModels.map((m) => m.label),
+              ...widget.state.settings.customModels.map((m) => m.label),
+            ],
+            (v) {
+              widget.state.setModelFallback(label: v == 'None' ? '' : v);
+              setState(() {});
+            },
+          ),
+        ]),
+        _section('Recovery'),
+        HubCard(children: [
+          HubSettingRow(
+            label: 'Resume interrupted runs',
+            description:
+                'Keep an execution journal so a run cut off by a crash can be '
+                'resumed, retried or discarded on the next launch. Commands that '
+                'were in flight are never replayed automatically.',
+            trailing: HubSwitch(
+              value: widget.state.settings.resumeInterruptedRuns,
+              onChanged: (v) {
+                widget.state.setResumeInterruptedRuns(v);
+                setState(() {});
+              },
+            ),
+          ),
+        ]),
         _section('Language'),
         HubCard(children: [
           _dropdownRow(
@@ -658,6 +816,77 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       widget.state.updateManifestUrl = value.trim();
       if (mounted) setState(() {});
     }
+  }
+
+  Future<String?> _pickOption(List<String> options) async {
+    return showMenu<String>(
+      context: context,
+      color: HubColors.menu,
+      position: RelativeRect.fromLTRB(
+        MediaQuery.sizeOf(context).width / 2,
+        MediaQuery.sizeOf(context).height / 2,
+        40,
+        40,
+      ),
+      items: [
+        for (final option in options)
+          PopupMenuItem(
+            value: option,
+            height: 34,
+            child: Text(option, style: hubText(12.5)),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _editGatewayTimeout() async {
+    final controller = TextEditingController(
+      text: '${widget.state.settings.gatewayTimeoutSeconds}',
+    );
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Request timeout',
+        subtitle: 'Seconds per model attempt (20–600).',
+        children: [
+          TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            style: hubText(13),
+            decoration: _fieldDecoration('180'),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+          HubPrimaryButton(
+            label: 'Save',
+            onTap: () => Navigator.of(context).pop(controller.text),
+          ),
+        ],
+      ),
+    );
+    final seconds = int.tryParse(value?.trim() ?? '');
+    if (seconds != null) {
+      widget.state.setGatewayTimeoutSeconds(seconds);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _migrateSecrets() async {
+    final moved = await widget.state.migrateSecretsToKeyring();
+    if (!mounted) return;
+    setState(() {});
+    final message = moved
+        ? 'Credentials moved to ${widget.state.secretsDescription}.'
+        : 'Nothing to migrate, or no encrypted backend is available '
+            '(${widget.state.secretsDescription}).';
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   List<Widget> _appearance() => [

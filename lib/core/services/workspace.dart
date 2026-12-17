@@ -35,8 +35,41 @@ const Set<String> kWorkspaceSkipDirectories = {
   'vendor',
 };
 
+/// True when the existing portion of [path] resolves (following symbolic
+/// links) inside [root]. A workspace may legitimately contain a symlink to a
+/// sibling directory, but a link to `/etc` must not turn `write("link/passwd")`
+/// into a write outside the project.
+///
+/// Returns true when nothing on the path exists yet *and* the nearest existing
+/// ancestor is inside the root, so creating new nested files keeps working.
+bool realPathInside(String root, String path) {
+  try {
+    if (!Directory(root).existsSync()) return true;
+    final realRoot = Directory(root).resolveSymbolicLinksSync();
+    var probe = path;
+    while (true) {
+      final type = FileSystemEntity.typeSync(probe, followLinks: false);
+      if (type != FileSystemEntityType.notFound) break;
+      final parent = Directory(probe).parent.path;
+      if (parent == probe) return false;
+      probe = parent;
+    }
+    if (FileSystemEntity.typeSync(probe, followLinks: false) ==
+        FileSystemEntityType.link) {
+      // A link is resolved by the call below; a dangling link fails and is
+      // refused by the catch.
+    }
+    final resolved = Directory(probe).resolveSymbolicLinksSync();
+    return resolved == realRoot ||
+        resolved.startsWith('$realRoot${Platform.pathSeparator}');
+  } catch (_) {
+    // A dangling link or a permission error: refuse rather than guess.
+    return false;
+  }
+}
+
 /// Joins [relative] onto [root], or returns null when the result escapes the
-/// workspace (absolute paths, `..` segments, symlink-free lexical check).
+/// workspace (absolute paths, `..` segments, symlink escape).
 String? resolveInsideWorkspace(String root, String relative) {
   if (root.trim().isEmpty) return null;
   final normalizedRoot = Directory(root).absolute.path;
@@ -60,8 +93,14 @@ String? resolveInsideWorkspace(String root, String relative) {
   }
   return segments.isEmpty
       ? normalizedRoot
-      : '$normalizedRoot${Platform.pathSeparator}${segments.join(Platform.pathSeparator)}';
+      : _secureCandidate(
+          normalizedRoot,
+          '$normalizedRoot${Platform.pathSeparator}${segments.join(Platform.pathSeparator)}',
+        );
 }
+
+String? _secureCandidate(String root, String candidate) =>
+    realPathInside(root, candidate) ? candidate : null;
 
 /// Reads a text file, refusing huge or binary files. Returns a record rather
 /// than throwing so the editor can show a message instead of crashing.

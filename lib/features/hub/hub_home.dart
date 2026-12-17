@@ -50,6 +50,7 @@ class HubHome extends StatelessWidget {
               ? _Thread(state: state)
               : _EmptyState(state: state, conversationMode: conversationMode),
         ),
+        if (state.interruptedRun != null) _RecoveryBar(state: state),
         if (state.pendingApproval != null)
           _ApprovalBar(state: state),
         Padding(
@@ -70,11 +71,88 @@ class HubHome extends StatelessWidget {
   }
 }
 
+/// Shown when a crash left a run unfinished. Recovery is user-controlled, and
+/// the resume path never re-executes a command that was in flight.
+class _RecoveryBar extends StatelessWidget {
+  final AppState state;
+
+  const _RecoveryBar({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 772),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1B1B1F),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF3A3A42)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.restore, size: 15, color: Color(0xFF9AA0A6)),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'An agent run was interrupted',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFE6E1E5),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(left: 23),
+                  child: Text(
+                    state.interruptedSummary,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF9AA0A6),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    TextButton(
+                      onPressed: state.resumeInterruptedRun,
+                      child: const Text('Resume'),
+                    ),
+                    TextButton(
+                      onPressed: state.retryInterruptedRun,
+                      child: const Text('Retry'),
+                    ),
+                    TextButton(
+                      onPressed: state.discardInterruptedRun,
+                      child: const Text('Discard'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Approve/deny strip for a tool call the agent is blocked on. Without it a
 /// gated tool waits forever, because the agent loop resolves its completer only
 /// from the UI.
-class _ApprovalBar extends StatelessWidget {
-  final AppState state;
+class _ApprovalBar extends StatelessWidget {  final AppState state;
 
   const _ApprovalBar({required this.state});
 

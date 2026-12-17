@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import 'redact.dart';
 import 'workspace_fs.dart';
 
 /// Everything the pipeline needs from a model: a system prompt and a user
@@ -639,11 +640,18 @@ class DevPipeline {
   final PipelineConfig config;
   final void Function(PipelineEvent event)? onEvent;
 
+  /// Optional execution hook. The app routes every pipeline command through the
+  /// same sandbox and command policy as a tool call; tests omit it and commands
+  /// go straight to the workspace backend.
+  final Future<FsCommandResult> Function(String command, Duration timeout)?
+      execute;
+
   DevPipeline({
     required this.fs,
     required this.complete,
     this.config = const PipelineConfig(),
     this.onEvent,
+    this.execute,
   });
 
   final List<PipelineStageResult> _stages = [];
@@ -701,16 +709,23 @@ class DevPipeline {
     return result;
   }
 
+  Future<FsCommandResult> _run(
+    String command, {
+    Duration? timeout,
+  }) {
+    final duration = timeout ?? config.commandTimeout;
+    final hook = execute;
+    if (hook != null) return hook(command, duration);
+    return fs.run(command, timeout: duration);
+  }
+
   Future<CommandRecord> _exec(
     String command, {
     PipelineStage stage = PipelineStage.build,
     Duration? timeout,
   }) async {
     final started = DateTime.now();
-    final result = await fs.run(
-      command,
-      timeout: timeout ?? config.commandTimeout,
-    );
+    final result = await _run(command, timeout: timeout);
     final record = CommandRecord(
       command: command,
       exitCode: result.exitCode,
@@ -811,8 +826,12 @@ class DevPipeline {
       final n = (_debugCount++).toString().padLeft(3, '0');
       final f = File('$dir/turn_$n.txt')
         ..createSync(recursive: true)
-        ..writeAsStringSync('=== SYSTEM ===\n$system\n=== USER ===\n$user\n'
-            '=== REPLY ===\n$reply\n');
+        ..writeAsStringSync(
+          redactSecrets(
+            '=== SYSTEM ===\n$system\n=== USER ===\n$user\n'
+            '=== REPLY ===\n$reply\n',
+          ),
+        );
     } catch (_) {}
   }
 
@@ -1724,7 +1743,7 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
       final pip = await _which('pip3');
       // Prefer pytest when it is importable; otherwise fall back to the
       // stdlib runner so a pytest-less environment still runs the suite.
-      final probe = await fs.run(
+      final probe = await _run(
         'python3 -m pytest --version',
         timeout: const Duration(seconds: 15),
       );
@@ -1790,7 +1809,7 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
   }
 
   Future<String> _which(String name) async {
-    final probe = await fs.run('command -v $name || true',
+    final probe = await _run('command -v $name || true',
         timeout: const Duration(seconds: 10));
     final path = probe.output.trim().split('\n').first.trim();
     return path.isEmpty ? name : path;

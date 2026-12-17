@@ -7,12 +7,19 @@ import '../models/models.dart';
 import '../services/artifacts.dart';
 import '../services/browser.dart';
 import '../services/checkpoints.dart';
+import '../services/command_policy.dart';
 import '../services/context.dart';
+import '../services/gateway.dart';
 import '../services/llm.dart';
 import '../services/git.dart';
 import '../services/hooks.dart';
 import '../services/launch.dart';
 import '../services/lsp.dart';
+import '../services/redact.dart';
+import '../services/resilient_llm.dart';
+import '../services/run_store.dart';
+import '../services/sandbox.dart';
+import '../services/secrets.dart';
 import '../services/workspace_fs.dart';
 import '../services/mcp.dart';
 import '../services/mcp_oauth.dart';
@@ -81,6 +88,24 @@ class AppState extends ChangeNotifier {
 
   final SettingsStore settingsStore;
   final ConversationStore conversationStore;
+
+  /// Credentials: OS keyring, encrypted file, or last-resort plaintext file.
+  final SecretVault vault;
+
+  /// Execution journal used for crash recovery.
+  final RunStore runStore;
+
+  final Redactor redactor = Redactor();
+
+  /// Sandbox mode chosen by probing the host, and the limitation to show when
+  /// full isolation is unavailable.
+  SandboxMode sandboxMode = SandboxMode.rlimit;
+  String sandboxLimitation = '';
+
+  /// A run that a crash left unfinished, surfaced for resume/retry/discard.
+  RunSnapshot? interruptedRun;
+
+  GatewayPolicy gatewayPolicy = const GatewayPolicy();
 
   AppSettings settings = AppSettings();
   ModelInfo selectedModel = kBuiltinModels.first;
@@ -179,7 +204,11 @@ class AppState extends ChangeNotifier {
     this.conversationStore, {
     AutomationHub? hub,
     this.launchRequest = const LaunchRequest(),
-  }) : hub = hub ?? AutomationHub() {
+    SecretVault? vault,
+    RunStore? runStore,
+  })  : hub = hub ?? AutomationHub(),
+        vault = vault ?? SecretVault(settingsStore.storage),
+        runStore = runStore ?? RunStore(settingsStore.storage) {
     this.hub.onPermissionRequest = _requestPermission;
   }
 
@@ -296,6 +325,51 @@ class AppState extends ChangeNotifier {
     await settingsStore.load();
     await conversationStore.load();
     settings = settingsStore.settings;
+
+    // Credentials first. Migration runs before the vault values are applied:
+    // it takes any plaintext left by an older install, and `applyTo` puts the
+    // canonical copy back in memory. Doing it the other way round would migrate
+    // values that are already in the vault and blank them for the session.
+    await vault.init();
+    await vault.migrateLegacy(settings);
+    await vault.applyTo(settings);
+    settingsStore.stripSecrets = vault.stripFromSettings;
+    settings.secretsBackend = vault.backendName;
+    redactor.registerAll(vault.allSecrets());
+    redactor.registerAll([
+      settings.geminiApiKey,
+      settings.openaiApiKey,
+      ...settings.modelApiKeys.values,
+      for (final server in settings.mcpServers)
+        ...server.headers.values,
+      for (final server in settings.mcpServers) ...server.env.values,
+    ]);
+    if (vault.stripFromSettings) {
+      // Rewrite now so the plaintext copy is gone even if the user never
+      // changes another setting. `stripSecrets` blanks the credential fields.
+      unawaited(settingsStore.save());
+    }
+    runStore.redactor = redactor;
+    await runStore.load();
+    interruptedRun =
+        settings.resumeInterruptedRuns ? runStore.interrupted : null;
+
+    gatewayPolicy = GatewayPolicy(
+      maxAttempts: settings.gatewayMaxAttempts.clamp(1, 8).toInt(),
+      attemptTimeout:
+          Duration(seconds: settings.gatewayTimeoutSeconds.clamp(20, 600)),
+    );
+    sandboxMode = await CommandSandbox.detect(
+      requested: settings.commandSandbox,
+      workspace: settings.workspacePath,
+    );
+    sandboxLimitation = CommandSandbox.buildPlan(
+      command: 'true',
+      workspace: settings.workspacePath,
+      cwd: settings.workspacePath,
+      mode: sandboxMode,
+    ).limitation;
+
     if (settings.projects.isEmpty && settings.workspacePath.trim().isNotEmpty) {
       // Existing installs predate the project list; expose their workspace as
       // the first project so the sidebar row and its menu are reachable.
@@ -715,6 +789,13 @@ class AppState extends ChangeNotifier {
     return name.isEmpty ? 'Project' : name;
   }
 
+  /// Short conversation title derived from the first prompt.
+  String _titleFor(String text) {
+    final trimmed = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (trimmed.isEmpty) return 'Recovered run';
+    return trimmed.length <= 58 ? trimmed : '${trimmed.substring(0, 58)}…';
+  }
+
   /// Settings > Application.
   void setAutomaticUpdates(bool value) {
     settings.automaticUpdates = value;
@@ -1053,6 +1134,7 @@ class AppState extends ChangeNotifier {
     } else {
       settings.modelApiKeys[label] = key.trim();
     }
+    unawaited(storeSecret('modelApiKeys.$label', key.trim()));
     _persist();
     notifyListeners();
   }
@@ -1067,8 +1149,14 @@ class AppState extends ChangeNotifier {
   }
 
   void updateApiKeys({String? gemini, String? openai, String? baseUrl}) {
-    if (gemini != null) settings.geminiApiKey = gemini;
-    if (openai != null) settings.openaiApiKey = openai;
+    if (gemini != null) {
+      settings.geminiApiKey = gemini;
+      unawaited(storeSecret('geminiApiKey', gemini.trim()));
+    }
+    if (openai != null) {
+      settings.openaiApiKey = openai;
+      unawaited(storeSecret('openaiApiKey', openai.trim()));
+    }
     if (baseUrl != null) settings.openaiBaseUrl = baseUrl;
     _persist();
     notifyListeners();
@@ -1159,7 +1247,9 @@ class AppState extends ChangeNotifier {
         '${settings.workspacePath.isEmpty ? Directory.current.path : fs.label}',
       );
       tab.subscription = session.lines.listen((line) {
-        tab.log.add(line);
+        tab.log.add(
+          settings.redactSensitiveOutput ? redactor.redact(line) : line,
+        );
         if (tab.log.length > 2000) {
           tab.log.removeRange(0, tab.log.length - 2000);
         }
@@ -1956,6 +2046,22 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         toolName: call.name,
       );
 
+  /// Builds the execution-layer runner with the current sandbox and redaction
+  /// policy. `confirmDangerous` is intentionally left unset: the agent loop
+  /// prompts before calling, and a runner used by a subagent or pipeline stage
+  /// therefore refuses destructive commands instead of inheriting a blanket
+  /// approval.
+  ToolRunner _toolRunner({ChangeJournal? journal}) => ToolRunner(
+        settings.workspacePath,
+        journal: journal,
+        fs: fs,
+        sandboxMode: sandboxMode,
+        sandboxAllowNetwork: settings.sandboxAllowNetwork,
+        mode: mode,
+        redactor: redactor,
+        redactOutput: settings.redactSensitiveOutput,
+      );
+
   /// Commands and MCP tools can write anywhere, so their checkpoint needs a
   /// bounded workspace snapshot; direct file tools only need their target.
   static bool _mayWriteAnywhere(ToolCallRecord call) =>
@@ -1996,8 +2102,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     String name,
     Map<String, dynamic> args,
     int depth,
-    ToolRunner runner,
-  ) async {
+    ToolRunner runner, {
+    bool dangerousApproved = false,
+  }) async {
     final ToolResult result;
     if (name == 'update_tasks' || name == 'update_steps') {
       result = depth == 0
@@ -2056,7 +2163,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           ToolResult('Tool "$name" is not available.', failed: true);
       _persist();
     } else {
-      result = await runner.run(name, args);
+      result = await runner.run(name, args, dangerousApproved: dangerousApproved);
     }
     var finalResult = result;
     if (!result.failed &&
@@ -2124,6 +2231,30 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final pipeline = DevPipeline(
       fs: fs,
       complete: _pipelineComplete,
+      // Pipeline commands use the same execution layer as tool calls: the
+      // sandbox applies, and a destructive command is refused rather than
+      // run because the pipeline has no way to ask for approval mid-stage.
+      execute: (command, timeout) async {
+        final assessment = CommandPolicy.assess(
+          command,
+          workspace: settings.workspacePath,
+        );
+        if (assessment.needsExplicitApproval) {
+          return FsCommandResult(
+            'Refused: ${assessment.describe()}. The pipeline cannot request '
+            'approval mid-stage, so this command was not run.',
+            -1,
+          );
+        }
+        final result = await _toolRunner(journal: _activeJournal).run(
+          'run_command',
+          {
+            'CommandLine': command,
+            'WaitMsBeforeAsync': timeout.inMilliseconds,
+          },
+        );
+        return FsCommandResult(result.output, result.exitCode ?? -1);
+      },
       onEvent: (event) {
         pipelineStage = event.message;
         runStatus = 'Pipeline: ${event.message}';
@@ -2243,7 +2374,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             name,
             callArgs,
             depth + 1,
-            ToolRunner(settings.workspacePath, journal: _activeJournal, fs: fs),
+            _toolRunner(journal: _activeJournal),
           ),
         );
 
@@ -2365,8 +2496,27 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final run = RunHandle();
     _run = run;
     final service = LlmService(settings);
-    final runner = ToolRunner(settings.workspacePath, fs: fs);
-    final client = service.clientFor(selectedModel);
+    final runner = _toolRunner();
+    final client = ResilientLlmClient(
+      factory: () => service.clientFor(selectedModel),
+      policy: gatewayPolicy,
+      isCancelled: () => run.cancelled,
+      onRetry: (failure, delay, attempt) {
+        runStatus = 'Retrying ${failure.kind.name} in '
+            '${delay.inSeconds}s (attempt ${attempt + 1})';
+        _notifyThrottled();
+      },
+    );
+    final messageIndex = conversation.messages.length;
+    final runSnapshot = runStore.begin(
+      conversationId: conversation.id,
+      workspace: settings.workspacePath,
+      modelLabel: selectedModel.label,
+      lastUserText: _lastUserText(conversation.messages),
+      messageIndex: messageIndex,
+    );
+    unawaited(runStore.save());
+    var usedFallback = false;
 
     try {
       final hookRunner = HookRunner(_workspacePath());
@@ -2374,6 +2524,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       await _runSessionHooks('session_start');
       for (var step = 0; step < maxAgentSteps; step++) {
         if (run.cancelled) break;
+        runSnapshot
+          ..step = step
+          ..stage = 'model';
+        unawaited(runStore.save());
 
         await _compactIfNeeded(conversation, client);
 
@@ -2436,6 +2590,30 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         // A failure already wrote the provider message into `assistant.text`;
         // overwriting it with the (usually empty) buffer would hide the reason.
         if (!failed) assistant.text = textBuffer.toString();
+        if (failed &&
+            !usedFallback &&
+            settings.allowModelFallback &&
+            settings.modelFallbackLabel.trim().isNotEmpty &&
+            (client.lastFailure?.retryable ?? false)) {
+          final fallback = _findModel(settings.modelFallbackLabel);
+          if (fallback != null && fallback.label != selectedModel.label) {
+            usedFallback = true;
+            conversation.messages.remove(assistant);
+            selectedModel = fallback;
+            runSnapshot.modelLabel = fallback.label;
+            runStatus = 'Falling back to ${fallback.label}';
+            conversation.messages.add(
+              ChatMessage(
+                id: uniqueId(),
+                role: ChatRole.user,
+                text: '[Fallback] The configured model was unavailable. '
+                    'Continue this turn with ${fallback.label}.',
+              ),
+            );
+            notifyListeners();
+            continue;
+          }
+        }
         if (failed) break;
 
         if (run.cancelled) break;
@@ -2480,8 +2658,19 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
               continue;
             }
 
-            if (_needsApproval(call)) {
-              runStatus = 'Waiting for approval';
+            final assessment = call.name == 'run_command'
+                ? CommandPolicy.assess(
+                    call.args['CommandLine']?.toString() ?? '',
+                    workspace: settings.workspacePath,
+                  )
+                : null;
+            final dangerous = assessment?.needsExplicitApproval ?? false;
+            var dangerousApproved = !settings.requireApprovalForDangerous;
+            if (_needsApproval(call) ||
+                (dangerous && settings.requireApprovalForDangerous)) {
+              runStatus = dangerous
+                  ? 'Approval: ${assessment!.reasons.first}'
+                  : 'Waiting for approval';
               final completer = Completer<bool>();
               pendingApproval = PendingApproval(call.id, completer);
               notifyListeners();
@@ -2503,6 +2692,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
                 notifyListeners();
                 continue;
               }
+              dangerousApproved = true;
             }
 
             if (hookDefs.isNotEmpty) {
@@ -2534,9 +2724,24 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
 
             call.status = ToolStatus.running;
             runStatus = 'Running ${call.name}';
+            runStore.noteToolStart(runSnapshot, call.id, call.name, call.args);
+            unawaited(runStore.save());
             notifyListeners();
             final stopwatch = Stopwatch()..start();
-            final result = await _executeTool(call.name, call.args, 0, runner);
+            final result = await _executeTool(
+              call.name,
+              call.args,
+              0,
+              runner,
+              dangerousApproved: dangerousApproved,
+            );
+            runStore.noteToolEnd(
+              runSnapshot,
+              call.id,
+              status: result.failed ? 'failed' : 'done',
+              output: result.output,
+            );
+            unawaited(runStore.save());
             if (hookDefs.isNotEmpty) {
               final post = await hookRunner.run(
                 hookDefs,
@@ -2589,6 +2794,12 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       final completed = runStatus != 'Error' && runStatus != 'Stopped';
       if (completed) runStatus = 'Ready';
       conversation.updatedAt = DateTime.now();
+      await runStore.finish(
+        runSnapshot,
+        status: run.cancelled
+            ? 'cancelled'
+            : (runStatus == 'Error' ? 'failed' : 'completed'),
+      );
       _persist();
       notifyListeners();
       if (completed) _notifyAgentFinished(conversation);
@@ -2717,6 +2928,204 @@ Guidelines:
   }
 
   @override
+  // -------------------------------------------------------------------------
+  // Crash recovery
+  // -------------------------------------------------------------------------
+
+  String get interruptedSummary =>
+      interruptedRun == null
+          ? ''
+          : '${interruptedRun!.summary} — the app was closed mid-run.';
+
+  /// Continues the interrupted turn from the current workspace state. Tools
+  /// that were running at the crash are explicitly *not* replayed.
+  Future<void> resumeInterruptedRun() async {
+    final run = interruptedRun;
+    if (run == null || streaming) return;
+    interruptedRun = null;
+    Conversation? conversation;
+    for (final item in conversations) {
+      if (item.id == run.conversationId) {
+        conversation = item;
+        break;
+      }
+    }
+    conversation ??= _newConversationObject();
+    conversation.title = conversation.title.trim().isEmpty
+        ? _titleFor(run.lastUserText)
+        : conversation.title;
+    current = conversation;
+    final pending = run.unfinishedTools;
+    final buffer = StringBuffer('[Recovered after restart] ');
+    if (pending.isEmpty) {
+      buffer.write('The previous run was interrupted at step ${run.step + 1}.');
+    } else {
+      buffer.write(
+        'The previous run was interrupted while '
+        '${pending.map((tool) => tool.name).join(', ')} was running. '
+        'Those calls were not re-executed and may have partially applied — '
+        'verify the workspace before repeating them.',
+      );
+    }
+    buffer.write(' Continue the task from the current workspace state.');
+    conversation.messages.add(
+      ChatMessage(
+        id: uniqueId(),
+        role: ChatRole.user,
+        text: buffer.toString(),
+      ),
+    );
+    hub.inbox.add(
+      title: 'Run resumed',
+      body: 'Continuing "${run.lastUserText}" from the interruption point.',
+      kind: 'recovery',
+      source: run.id,
+    );
+    await runStore.remove(run.id);
+    notifyListeners();
+    await _runAgent(conversation);
+  }
+
+  /// Starts the interrupted prompt again in a fresh conversation. Explicitly
+  /// user-initiated because side effects may be applied twice.
+  Future<void> retryInterruptedRun() async {
+    final run = interruptedRun;
+    if (run == null || streaming) return;
+    interruptedRun = null;
+    final conversation = _newConversationObject();
+    conversation.title = _titleFor(run.lastUserText);
+    conversations.add(conversation);
+    current = conversation;
+    conversation.messages.add(
+      ChatMessage(
+        id: uniqueId(),
+        role: ChatRole.user,
+        text: '${run.lastUserText}\n\n[Retry after restart] An earlier attempt '
+            'was interrupted. Some changes may already be on disk; check the '
+            'workspace before repeating them.',
+      ),
+    );
+    await runStore.remove(run.id);
+    notifyListeners();
+    await _runAgent(conversation);
+  }
+
+  /// Drops the interrupted run without continuing it.
+  Future<void> discardInterruptedRun() async {
+    final run = interruptedRun;
+    interruptedRun = null;
+    if (run != null) await runStore.remove(run.id);
+    runStatus = 'Ready';
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------------
+  // Security settings
+  // -------------------------------------------------------------------------
+
+  String get sandboxDescription =>
+      '${CommandSandbox.buildPlan(
+        command: 'true',
+        workspace: settings.workspacePath,
+        cwd: settings.workspacePath,
+        mode: sandboxMode,
+      ).describe()}'
+      '${sandboxLimitation.isEmpty ? '' : ' — $sandboxLimitation'}';
+
+  String get secretsDescription => vault.describe();
+
+  Future<void> setCommandSandbox(String value) async {
+    settings.commandSandbox = value;
+    sandboxMode = await CommandSandbox.detect(
+      requested: value,
+      workspace: settings.workspacePath,
+    );
+    sandboxLimitation = CommandSandbox.buildPlan(
+      command: 'true',
+      workspace: settings.workspacePath,
+      cwd: settings.workspacePath,
+      mode: sandboxMode,
+    ).limitation;
+    _persist();
+    notifyListeners();
+  }
+
+  void setSandboxAllowNetwork(bool value) {
+    settings.sandboxAllowNetwork = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setRequireApprovalForDangerous(bool value) {
+    settings.requireApprovalForDangerous = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setRedactSensitiveOutput(bool value) {
+    settings.redactSensitiveOutput = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setGatewayMaxAttempts(int value) {
+    settings.gatewayMaxAttempts = value.clamp(1, 8).toInt();
+    gatewayPolicy = GatewayPolicy(
+      maxAttempts: settings.gatewayMaxAttempts,
+      attemptTimeout:
+          Duration(seconds: settings.gatewayTimeoutSeconds.clamp(20, 600)),
+    );
+    _persist();
+    notifyListeners();
+  }
+
+  void setGatewayTimeoutSeconds(int value) {
+    settings.gatewayTimeoutSeconds = value.clamp(20, 600).toInt();
+    gatewayPolicy = GatewayPolicy(
+      maxAttempts: settings.gatewayMaxAttempts.clamp(1, 8).toInt(),
+      attemptTimeout: Duration(seconds: settings.gatewayTimeoutSeconds),
+    );
+    _persist();
+    notifyListeners();
+  }
+
+  void setModelFallback({String? label, bool? enabled}) {
+    if (label != null) settings.modelFallbackLabel = label;
+    if (enabled != null) settings.allowModelFallback = enabled;
+    _persist();
+    notifyListeners();
+  }
+
+  void setResumeInterruptedRuns(bool value) {
+    settings.resumeInterruptedRuns = value;
+    if (!value) interruptedRun = null;
+    _persist();
+    notifyListeners();
+  }
+
+  /// Moves any credential still in `settings.json` into the active backend.
+  Future<bool> migrateSecretsToKeyring() async {
+    final report = await vault.migrateLegacy(settings);
+    settingsStore.stripSecrets = vault.stripFromSettings;
+    settings.secretsBackend = vault.backendName;
+    redactor.registerAll(vault.allSecrets());
+    _persist();
+    notifyListeners();
+    return report.moved > 0;
+  }
+
+  /// Stores one credential in the vault (no-op in memory when no backend is
+  /// available) and registers it for redaction.
+  Future<void> storeSecret(String key, String value) async {
+    redactor.register(value);
+    final ok = await vault.set(key, value);
+    if (!ok) {
+      modelError = 'Could not store the credential in '
+          '${vault.backendName}. It is kept in memory for this session.';
+      notifyListeners();
+    }
+  }
+
   void dispose() {
     _disposed = true;
     _persistDebounce.dispose();

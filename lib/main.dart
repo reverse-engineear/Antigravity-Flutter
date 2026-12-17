@@ -13,7 +13,9 @@ void main(List<String> args) {
   final request = parseLaunchArgs(args);
   if (args.contains('--help') || args.contains('-h')) {
     stdout.writeln(LaunchRequest.usage);
-    return;
+    // The Linux embedder runs a GTK main loop before Dart `main` returns, so a
+    // plain `return` would print usage and then hang with a window open.
+    exit(0);
   }
   WidgetsFlutterBinding.ensureInitialized();
   runApp(

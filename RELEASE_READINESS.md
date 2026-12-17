@@ -1,0 +1,191 @@
+# Release Readiness
+
+- Version: 0.10.0 (`pubspec.yaml` `0.10.0+1`, `kAppVersion` `0.10.0`, guarded by
+  a test that the two agree).
+- Platform built and exercised: Linux arm64 (this host).
+- Method: a release build, a signed package, a fresh install, an upgrade from a
+  synthetic 0.9.0 package, checksum and signature verification, `.deb` layout
+  inspection, a runtime launch of the packaged binary, and the full test suite.
+  Nothing below is claimed for macOS, Windows or Android.
+
+## Verdict
+
+**Linux: releasable as a preview/beta, not as a "sandboxed agent" release.**
+The desktop app builds, packages, installs, upgrades without losing user data,
+verifies update artifacts cryptographically, and passes 253 tests. It does **not**
+have a proven command sandbox or keyring on this host, has no successful browser
+rendering evidence, and has no Windows/macOS artifacts. See the blocker list at
+the end.
+
+## Test suite
+
+- 253 tests pass: `flutter test`, exit 0.
+- Baseline before this pass: 189. Added: `security_test.dart` (31),
+  `gateway_test.dart` (17), `recovery_test.dart` (8), `release_test.dart` (8).
+- New in this pass, beyond those files: the pipeline execution hook test, the
+  version-consistency test, the loopback gateway retry test, the bwrap probe
+  fallback tests and the `.bak` recovery test.
+- No test was skipped, marked flaky, or weakened to reach this count.
+
+## Artifacts produced
+
+```
+dist/antigravity-0.10.0-linux-arm64.tar.gz   11 MB   relocatable bundle +
+                                                     install.sh + desktop file
+                                                     + icon + VERSION
+dist/antigravity_0.10.0_arm64.deb           8.5 MB   /opt/antigravity + launcher
+dist/SHA256SUMS
+dist/update-manifest.json                             version, url, sha256,
+                                                      signature, notes
+```
+
+```
+be5d7c739a397086f8dd814de7617daf0b554833ec622462508201842f37469e  antigravity-0.10.0-linux-arm64.tar.gz
+4e0049df65a4989c5c4cb1de5e720aebb823389f5259aee50988a44fdec8809e  antigravity_0.10.0_arm64.deb
+```
+
+Build: `flutter build linux --release --no-pub` → `✓ Built
+build/linux/arm64/release/bundle/antigravity_flutter` (26 MB bundle).
+
+## Implemented release engineering
+
+**`tool/package_linux.sh`** — reads the version from `pubspec.yaml`, maps the host
+architecture to the bundle/deb arch, refuses to package when `ldd` shows an
+unresolved shared library, stages the bundle with `install.sh`, the `.desktop`
+file and the SVG icon, writes a `VERSION` file, builds the tarball, builds a
+`.deb` (`/opt/antigravity`, `/usr/bin/antigravity` symlink, control file with
+dependencies and `Installed-Size`), writes `SHA256SUMS`, writes
+`update-manifest.json`, and signs the tarball when `UPDATE_SIGNING_KEY` is set.
+
+**`packaging/install.sh`** — per-user install into `~/.local/opt/antigravity`
+(configurable prefix), `bin/antigravity` symlink, desktop entry and icon
+installed into `XDG_DATA_HOME`, refuses a relative prefix, refuses to run unless
+the binary sits next to it.
+
+**`packaging/antigravity.desktop`** — `Exec=antigravity %U`, `Icon=antigravity`,
+`StartupWMClass=antigravity_flutter` (matches the GTK window class observed in
+the runtime launch, so the taskbar groups correctly).
+
+**`tool/test_install.sh`** — throwaway `HOME`/prefix, fresh install, `.desktop`
+`Exec` resolution, library check, upgrade over an old package with user-data
+preservation, `.deb` extraction and launch. Uses the caller's `DISPLAY`, then
+`xvfb-run`, and reports `SKIP` for the launch check when neither exists instead
+of failing the layout assertions.
+
+**Updater** — `UpdateService` accepts only HTTPS (loopback HTTP allowed for a
+local manifest), downloads, checks SHA-256, verifies a detached RSA/EC signature
+when a public key is configured, and deletes the artifact on any mismatch. The
+manifest is signed in the same way by the packager.
+
+**`--help`** — `main.dart` now calls `exit(0)` after printing usage. The GTK
+embedder runs a main loop before Dart returns, so `return` left the process
+alive with a window; the install test caught this.
+
+## Runtime verified (this host)
+
+1. **Build** — `flutter build linux --release` exit 0.
+2. **Package** — `tool/package_linux.sh --skip-build` exit 0 with a signing key:
+   tarball, `.deb`, `SHA256SUMS`, `update-manifest.json` all written.
+3. **Checksums** — `cd dist && sha256sum -c SHA256SUMS` → both `OK`.
+4. **Signature** — `openssl dgst -sha256 -verify update-key.pub -signature
+   manifest3.sig antigravity-0.10.0-linux-arm64.tar.gz` → `Verified OK`.
+5. **Fresh install** — `PASS: fresh install launches (--help), desktop entry
+   points at the prefix`.
+6. **Upgrade 0.9.0 → 0.10.0** — `PASS: upgrade replaced program files and kept
+   user data` (settings and notes seeded before the upgrade were still present
+   after).
+7. **`.deb`** — `PASS: .deb layout and extracted binary verified`; `dpkg-deb -I`
+   reports `Package: antigravity-flutter`, `Version: 0.10.0`,
+   `Architecture: arm64`, `Installed-Size: 25981`, depends on
+   `libc6, libstdc++, libgtk-3-0, libglib2.0-0, libblkid1, liblzma5`.
+8. **Packaged binary start** — launched under Xvfb with a throwaway `HOME`; the
+   1440×900 window is mapped (`xwininfo`), no exception on stdout/stderr, and
+   the second launch (with seeded plaintext keys and an interrupted run)
+   migrated credentials to the encrypted store and left the run journal
+   untouched.
+9. **`--help`** — exits 0 and prints usage (was a hang before).
+
+Not verified: an actual end-to-end auto-update (download → verify → replace →
+restart). The verification logic is unit-tested and the manifest is signed, but
+the app was not pointed at a live channel.
+
+## Remaining limitations (release scope)
+
+- **Linux only.** No Windows or macOS build has been produced in this
+  environment; there are no SDKs or hosts for either. Do not claim support.
+- **No code signing / notarization.** The tarball and `.deb` are unsigned at the
+  OS level; the update signature covers the tarball, not the package metadata.
+- **The update channel is a placeholder.** `UPDATE_BASE_URL` was unset, so the
+  manifest URL is `https://downloads.example.invalid/...`, and the manifest was
+  signed with a throwaway key. A real release needs a hosted manifest, a
+  published public key compiled into the client, and a rotation plan.
+- **No CI.** Every gate here was run by hand on one aarch64 container. The suite
+  is fast enough for CI but no workflow file exists.
+- **`flutter analyze` could not be used** (it hangs in this environment); issues
+  are caught by the compiler, tests and review, not by the linter.
+- **No installer for other package managers** (rpm, AppImage, Snap, Flatpak) and
+  no repo metadata (apt `Release`/`Packages`, GPG key).
+- **A display server is required for any invocation.** GTK initializes before
+  Dart argument handling; `--help` without `DISPLAY` fails with
+  `cannot open display`. That is standard for the Flutter Linux embedder but
+  makes the binary unusable for headless scripting.
+- **Version is maintained in two places** (`pubspec.yaml`, `kAppVersion`); a test
+  now fails if they drift, but the bump itself is manual.
+- **Uninstall leaves user data** (`~/.local/share/com.example.antigravity_flutter`
+  and the config dir); there is no `--purge` and no documented data locations.
+
+## Prioritized release blockers
+
+Ordered by "would this hurt a real user on day one".
+
+**P0 — must fix or must not claim**
+
+1. **Sandbox enforcement is unproven.** The app correctly falls back to
+   `rlimit` on this host and says "no filesystem isolation", but that means a
+   release here has *no* filesystem confinement. Verify `probeBwrap` on a kernel
+   where `--ro-bind / /` is actually read-only before advertising a sandbox, or
+   ship with the rlimit wording and a warning. Network isolation is likewise
+   unproven (`--unshare-net` does not isolate in this container).
+2. **Browser rendering is unverified.** Every Chromium binary on this host dies
+   with SIGTRAP; `tool/browser_probe.dart` fails. Nothing about the browser is
+   runtime-proven. Verify on a normal desktop before listing it as a feature.
+3. **Keyring backends are unverified.** Only the OpenSSL-file backend ran. If
+   the keyring path is broken on a real desktop, credentials still work (file
+   fallback) but the "system keychain" claim would be false.
+4. **No macOS/Windows artifacts.** The app is Linux-only in practice. Do not
+   publish cross-platform claims or downloads.
+5. **Placeholder update channel and throwaway signing key.** Shipping the current
+   manifest would either point clients at a dead host or trust a key that is not
+   controlled by the release process.
+
+**P1 — should fix before a public beta**
+
+6. **Path containment has a TOCTOU window** between the realpath check and the
+   open; needs `openat2(RESOLVE_BENEATH)` or equivalent native helper if symlink
+   races are in scope.
+7. **Terminal tabs bypass the sandbox and the approval gate.** They are
+   user-driven, but the distinction is invisible in the UI.
+8. **No live provider verification** for the retry/fallback path; the loopback
+   test covers the machinery, not Gemini/OpenAI behaviour.
+9. **Approval dialog clicks are not automated.** Policy enforcement is tested
+   below the UI; the bar's button wiring is not.
+10. **No CI pipeline**, so the 253-test bar and the install/upgrade test are
+    manual gates that can rot.
+11. **No auto-update end-to-end run** and no rollback if a downloaded build fails
+    to start.
+12. **Single interrupted run surfaced** in recovery; older ones are invisible.
+
+**P2 — polish / documented gaps**
+
+13. Pipeline refuses destructive commands outright instead of prompting.
+14. MCP and browser tools are outside `CommandPolicy`.
+15. No global turn retry budget or circuit breaker.
+16. No package-manager integrations, uninstall purge, or crash-report opt-in.
+
+## Sign-off
+
+- Tests: **253 / 253 pass**.
+- Linux release build: **verified**.
+- Packaging + fresh install + 0.9.0→0.10.0 upgrade: **verified**.
+- Checksum + signature verification: **verified**.
+- Command sandbox, browser runtime, OS keyring, macOS/Windows: **not verified**.

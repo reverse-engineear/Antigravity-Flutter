@@ -1,0 +1,518 @@
+/// Credential storage.
+///
+/// Preference order:
+///
+/// 1. **OS keyring** — libsecret (`secret-tool`) on Linux, Keychain
+///    (`security`) on macOS. Values never touch the app's JSON.
+/// 2. **Encrypted local file** — AES-256-CBC through the `openssl` CLI, with a
+///    random 0600 key file next to it. Protects against backups, sync tools and
+///    casual reads; it is not a keyring because the key sits on the same
+///    machine.
+/// 3. **Plain 0600 file** — last resort so the app still works. Reported
+///    honestly as unencrypted.
+///
+/// Secrets are cached in memory for the running session. `settings.json` is
+/// written without credentials once a backend that encrypts at rest is active.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import '../models/models.dart';
+import './storage.dart';
+
+class SecretMigration {
+  final int moved;
+  final int failed;
+  final String backend;
+  final bool encryptedAtRest;
+
+  const SecretMigration({
+    required this.moved,
+    required this.failed,
+    required this.backend,
+    required this.encryptedAtRest,
+  });
+
+  bool get migrated => moved > 0 && failed == 0;
+
+  String describe() {
+    if (moved == 0 && failed == 0) {
+      return 'No plaintext credentials to migrate.';
+    }
+    final tail = failed == 0 ? '' : ' ($failed could not be stored)';
+    return 'Moved $moved credential(s) to $backend$tail.';
+  }
+}
+
+abstract class SecretBackend {
+  String get name;
+  bool get encryptedAtRest;
+  Future<bool> probe();
+  Future<String?> read(String key);
+  Future<bool> write(String key, String value);
+  Future<bool> delete(String key);
+}
+
+/// Linux secret service through libsecret's `secret-tool`.
+class LibSecretBackend implements SecretBackend {
+  static const String _service = 'antigravity';
+
+  @override
+  String get name => 'system keyring (libsecret)';
+
+  @override
+  bool get encryptedAtRest => true;
+
+  Future<ProcessResult> _run(List<String> args, {String? stdin}) async {
+    final process = await Process.start('secret-tool', args);
+    if (stdin != null) process.stdin.write(stdin);
+    await process.stdin.close();
+    final out = await process.stdout.transform(utf8.decoder).join();
+    final err = await process.stderr.transform(utf8.decoder).join();
+    return ProcessResult(process.pid, await process.exitCode, out, err);
+  }
+
+  @override
+  Future<bool> probe() async {
+    if (!Platform.isLinux) return false;
+    try {
+      final result = await _run(['lookup', 'service', _service, 'account', '__probe__']);
+      final code = result.exitCode;
+      if (code == 0 || code == 1) return true;
+      final err = result.stderr.toString().toLowerCase();
+      return !err.contains('dbus') && !err.contains('cannot autolaunch');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<String?> read(String key) async {
+    try {
+      final result =
+          await _run(['lookup', 'service', _service, 'account', key]);
+      if (result.exitCode != 0) return null;
+      return result.stdout.toString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> write(String key, String value) async {
+    try {
+      final result = await _run(
+        [
+          'store',
+          '--label',
+          'Antigravity: $key',
+          'service',
+          _service,
+          'account',
+          key,
+        ],
+        stdin: value,
+      );
+      return result.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> delete(String key) async {
+    try {
+      final result =
+          await _run(['clear', 'service', _service, 'account', key]);
+      return result.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+/// macOS Keychain through the `security` CLI.
+class MacKeychainBackend implements SecretBackend {
+  static const String _service = 'antigravity';
+
+  @override
+  String get name => 'macOS Keychain';
+
+  @override
+  bool get encryptedAtRest => true;
+
+  @override
+  Future<bool> probe() async {
+    if (!Platform.isMacOS) return false;
+    try {
+      final result = await Process.run('which', ['security']);
+      return result.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<String?> read(String key) async {
+    try {
+      final result = await Process.run(
+        'security',
+        ['find-generic-password', '-s', _service, '-a', key, '-w'],
+      );
+      if (result.exitCode != 0) return null;
+      return result.stdout.toString().trim();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> write(String key, String value) async {
+    try {
+      final result = await Process.run('security', [
+        'add-generic-password',
+        '-U',
+        '-s',
+        _service,
+        '-a',
+        key,
+        '-w',
+        value,
+      ]);
+      return result.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> delete(String key) async {
+    try {
+      final result = await Process.run(
+        'security',
+        ['delete-generic-password', '-s', _service, '-a', key],
+      );
+      return result.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+/// File-backed storage under the app directory.
+///
+/// With `openssl` present every value is encrypted with a random key file; the
+/// key file is 0600, so this is at-rest encryption, not key isolation.
+class FileSecretBackend implements SecretBackend {
+  final Storage storage;
+  final bool useOpenssl;
+  final Map<String, String> _plain = {};
+  bool _loaded = false;
+
+  FileSecretBackend(this.storage, {required this.useOpenssl});
+
+  static const String _fileName = 'secrets.json';
+  static const String _keyName = 'secrets.key';
+
+  @override
+  String get name => useOpenssl
+      ? 'encrypted file (AES-256-CBC, local key)'
+      : 'plain file (0600, unencrypted)';
+
+  @override
+  bool get encryptedAtRest => useOpenssl;
+
+  @override
+  Future<bool> probe() async => true;
+
+  Future<String?> _key(bool create) async {
+    final existing = await storage.readText(_keyName);
+    if (existing != null && existing.trim().length >= 32) return existing.trim();
+    if (!create) return null;
+    final random = Random.secure();
+    final key = base64Encode(List<int>.generate(32, (_) => random.nextInt(256)));
+    await storage.writeText(_keyName, key);
+    return key;
+  }
+
+  Future<void> _load() async {
+    if (_loaded) return;
+    _loaded = true;
+    final raw = await storage.readText(_fileName);
+    if (raw == null) return;
+    try {
+      _plain.addAll(
+        (jsonDecode(raw) as Map).map((k, v) => MapEntry('$k', '$v')),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _save() async {
+    await storage.writeText(
+      _fileName,
+      const JsonEncoder.withIndent('  ').convert(_plain),
+    );
+  }
+
+  Future<String> _openssl(List<String> args, String input) async {
+    final process = await Process.start('openssl', args);
+    process.stdin.write(input);
+    await process.stdin.close();
+    final out = await process.stdout.transform(utf8.decoder).join();
+    final err = await process.stderr.transform(utf8.decoder).join();
+    final code = await process.exitCode;
+    if (code != 0) throw StateError(err.trim());
+    return out;
+  }
+
+  @override
+  Future<String?> read(String key) async {
+    await _load();
+    final value = _plain[key];
+    if (value == null) return null;
+    if (!useOpenssl) return value;
+    try {
+      final pass = await _key(false);
+      if (pass == null) return null;
+      final args = [
+        'enc',
+        '-d',
+        '-aes-256-cbc',
+        '-pbkdf2',
+        '-a',
+        '-A',
+        '-pass',
+        'file:${storage.directoryPath}/$_keyName',
+      ];
+      final decoded = await _openssl(args, value);
+      return utf8.decode(base64Decode(decoded.trim()));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> write(String key, String value) async {
+    await _load();
+    var stored = value;
+    if (useOpenssl) {
+      try {
+        if (await _key(true) == null) return false;
+        final args = [
+          'enc',
+          '-aes-256-cbc',
+          '-pbkdf2',
+          '-a',
+          '-A',
+          '-salt',
+          '-pass',
+          'file:${storage.directoryPath}/$_keyName',
+        ];
+        final encrypted = await _openssl(
+          args,
+          base64Encode(utf8.encode(value)),
+        );
+        stored = encrypted.trim();
+      } catch (_) {
+        return false;
+      }
+    }
+    _plain[key] = stored;
+    await _save();
+    return true;
+  }
+
+  @override
+  Future<bool> delete(String key) async {
+    await _load();
+    if (_plain.remove(key) == null) return true;
+    await _save();
+    return true;
+  }
+}
+
+class SecretVault {
+  final Storage storage;
+  final List<SecretBackend>? _overrideBackends;
+
+  SecretBackend? _backend;
+  final Map<String, String> _cache = {};
+  final Set<String> _index = {};
+  bool _initialized = false;
+  bool _loaded = false;
+
+  SecretVault(this.storage, {List<SecretBackend>? backends})
+      : _overrideBackends = backends;
+
+  bool get initialized => _initialized;
+
+  bool get isKeyring =>
+      _backend is LibSecretBackend || _backend is MacKeychainBackend;
+
+  bool get encryptedAtRest => _backend?.encryptedAtRest ?? false;
+
+  /// Whether `settings.json` should be written without credential fields.
+  bool get stripFromSettings => encryptedAtRest;
+
+  String get backendName => _backend?.name ?? 'unavailable';
+
+  /// The active backend, exposed for tests and the Settings read-out.
+  SecretBackend? get backend => _backend;
+
+  Map<String, String> get values => Map.unmodifiable(_cache);
+
+  Future<void> init() async {
+    if (_initialized) return;
+    _initialized = true;
+    final candidates = _overrideBackends ??
+        <SecretBackend>[
+          LibSecretBackend(),
+          MacKeychainBackend(),
+          FileSecretBackend(storage, useOpenssl: true),
+          FileSecretBackend(storage, useOpenssl: false),
+        ];
+    for (final backend in candidates) {
+      if (await backend.probe()) {
+        _backend = backend;
+        break;
+      }
+    }
+    await _loadIndex();
+  }
+
+  Future<void> _loadIndex() async {
+    final raw = await storage.readJson('secrets.index.json');
+    for (final key in (raw?['keys'] as List?) ?? const []) {
+      _index.add('$key');
+    }
+  }
+
+  Future<void> _saveIndex() async {
+    await storage.writeText(
+      'secrets.index.json',
+      const JsonEncoder.withIndent('  ').convert({'keys': _index.toList()}),
+    );
+  }
+
+  Future<void> _ensureLoaded() async {
+    if (_loaded) return;
+    _loaded = true;
+    for (final key in _index.toList()) {
+      final value = _cache[key] ?? await _backend?.read(key);
+      if (value != null && value.isNotEmpty) _cache[key] = value;
+    }
+  }
+
+  String? get(String key) {
+    final value = _cache[key];
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  Future<bool> set(String key, String value) async {
+    await init();
+    if (value.trim().isEmpty) {
+      await remove(key);
+      return true;
+    }
+    final backend = _backend;
+    if (backend == null) return false;
+    final ok = await backend.write(key, value);
+    if (ok) {
+      _cache[key] = value;
+      _index.add(key);
+      await _saveIndex();
+    }
+    return ok;
+  }
+
+  Future<void> remove(String key) async {
+    _cache.remove(key);
+    _index.remove(key);
+    await _backend?.delete(key);
+    await _saveIndex();
+  }
+
+  /// Copies plaintext credentials out of [settings] into the backend. Settings
+  /// are cleared for fields the backend accepted, so the next write of
+  /// `settings.json` no longer contains them. Returns a report either way.
+  Future<SecretMigration> migrateLegacy(AppSettings settings) async {
+    await init();
+    final backend = _backend;
+    if (backend == null) {
+      return const SecretMigration(
+        moved: 0,
+        failed: 0,
+        backend: 'unavailable',
+        encryptedAtRest: false,
+      );
+    }
+    // Only migrate out of plaintext when the destination is better than what
+    // the settings file already is (0600).
+    if (!backend.encryptedAtRest) {
+      return SecretMigration(
+        moved: 0,
+        failed: 0,
+        backend: backend.name,
+        encryptedAtRest: false,
+      );
+    }
+    var moved = 0;
+    var failed = 0;
+    final entries = <String, String>{
+      'geminiApiKey': settings.geminiApiKey,
+      'openaiApiKey': settings.openaiApiKey,
+      for (final entry in settings.modelApiKeys.entries)
+        'modelApiKeys.${entry.key}': entry.value,
+    };
+    for (final entry in entries.entries) {
+      if (entry.value.trim().isEmpty) continue;
+      if (await backend.write(entry.key, entry.value)) {
+        _cache[entry.key] = entry.value;
+        _index.add(entry.key);
+        moved++;
+        if (entry.key == 'geminiApiKey') settings.geminiApiKey = '';
+        if (entry.key == 'openaiApiKey') settings.openaiApiKey = '';
+        if (entry.key.startsWith('modelApiKeys.')) {
+          settings.modelApiKeys.remove(entry.key.substring(13));
+        }
+      } else {
+        failed++;
+      }
+    }
+    if (moved > 0) await _saveIndex();
+    return SecretMigration(
+      moved: moved,
+      failed: failed,
+      backend: backend.name,
+      encryptedAtRest: backend.encryptedAtRest,
+    );
+  }
+
+  /// Loads stored values into [settings] when the JSON no longer carries them.
+  Future<void> applyTo(AppSettings settings) async {
+    await init();
+    await _ensureLoaded();
+    if (settings.geminiApiKey.trim().isEmpty) {
+      settings.geminiApiKey = _cache['geminiApiKey'] ?? '';
+    }
+    if (settings.openaiApiKey.trim().isEmpty) {
+      settings.openaiApiKey = _cache['openaiApiKey'] ?? '';
+    }
+    for (final entry in _cache.entries) {
+      if (!entry.key.startsWith('modelApiKeys.')) continue;
+      final label = entry.key.substring(13);
+      settings.modelApiKeys.putIfAbsent(label, () => entry.value);
+    }
+  }
+
+  /// All secrets currently known, for registering with a [Redactor].
+  List<String> allSecrets() => _cache.values.toList();
+
+  String describe() {
+    if (!_initialized) return 'not initialized';
+    final encrypted = encryptedAtRest ? 'encrypted at rest' : 'not encrypted';
+    return '$backendName ($encrypted)';
+  }
+}

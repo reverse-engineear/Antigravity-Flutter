@@ -238,14 +238,23 @@ void main() {
     test('runs every stage and verifies a repaired build', () async {
       final agent = ScriptedAgent();
       final events = <PipelineEvent>[];
+      final local = LocalWorkspaceFs(root.path);
+      var executed = 0;
       final pipeline = DevPipeline(
-        fs: LocalWorkspaceFs(root.path),
+        fs: local,
         complete: agent.call,
         config: const PipelineConfig(maxFixIterations: 3),
+        // The app supplies this hook to route pipeline commands through the
+        // tool runner's sandbox and command policy.
+        execute: (command, timeout) {
+          executed++;
+          return local.run(command, timeout: timeout);
+        },
         onEvent: events.add,
       );
       final report = await pipeline.run(request());
 
+      expect(executed, greaterThan(0));
       expect(report.status, PipelineStatus.verified, reason: report.reason);
       final names = report.stages.map((s) => s.stage).toSet();
       expect(

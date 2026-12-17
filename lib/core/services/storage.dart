@@ -67,11 +67,69 @@ class Storage {
     await file.writeAsString(const JsonEncoder.withIndent('  ').convert(data));
     await _restrict(file.path, '600');
   }
+
+  /// Directory holding the JSON files, or null when running in memory.
+  String? get directoryPath => _dir?.path;
+
+  Future<String?> readText(String name) async {
+    try {
+      final file = await _file(name);
+      if (file == null || !await file.exists()) return null;
+      return await file.readAsString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> writeText(String name, String content) async {
+    try {
+      final file = await _file(name);
+      if (file == null) return false;
+      await file.writeAsString(content);
+      await _restrict(file.path, '600');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Writes JSON through a sibling temporary file and a rename, so a crash
+  /// mid-write leaves the previous complete file instead of truncated JSON.
+  /// The previous version is kept as `<name>.bak` after a successful write.
+  Future<void> writeJsonAtomic(String name, Map<String, dynamic> data) async {
+    await _ensure();
+    if (_memory || _dir == null) return;
+    final target = File('${_dir!.path}/$name');
+    final temp = File('${_dir!.path}/$name.tmp');
+    try {
+      await temp.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(data),
+        flush: true,
+      );
+      await _restrict(temp.path, '600');
+      if (await target.exists()) {
+        try {
+          await target.copy('${target.path}.bak');
+          await _restrict('${target.path}.bak', '600');
+        } catch (_) {}
+      }
+      await temp.rename(target.path);
+      await _restrict(target.path, '600');
+    } catch (_) {
+      try {
+        if (await temp.exists()) await temp.delete();
+      } catch (_) {}
+    }
+  }
 }
 
 class SettingsStore {
   final Storage storage;
   AppSettings settings = AppSettings();
+
+  /// When true, credential fields are blanked before the JSON write because
+  /// they live in an encrypted backend.
+  bool stripSecrets = false;
 
   SettingsStore(this.storage);
 
@@ -80,7 +138,15 @@ class SettingsStore {
     if (json != null) settings = AppSettings.fromJson(json);
   }
 
-  Future<void> save() => storage.writeJson('settings.json', settings.toJson());
+  Future<void> save() {
+    final data = settings.toJson();
+    if (stripSecrets) {
+      data['geminiApiKey'] = '';
+      data['openaiApiKey'] = '';
+      data['modelApiKeys'] = <String, String>{};
+    }
+    return storage.writeJson('settings.json', data);
+  }
 }
 
 class ConversationStore {

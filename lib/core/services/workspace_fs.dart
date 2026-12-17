@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'sandbox.dart';
 import 'workspace.dart';
 
 /// How the workspace is reached. `local` uses the filesystem directly; the
@@ -148,6 +149,15 @@ String? joinInside(String root, String relative) {
   return '$base/${segments.join('/')}';
 }
 
+/// [joinInside] plus a symlink check: the existing portion of the result must
+/// resolve inside [root].
+String? joinInsideSecure(String root, String relative) {
+  final joined = joinInside(root, relative);
+  if (joined == null) return null;
+  final base = root.trim().isEmpty ? Directory.current.path : root;
+  return realPathInside(base, joined) ? joined : null;
+}
+
 /// The workspace the agent and editor see. Local is a thin pass-through to the
 /// filesystem; remote runs POSIX tools through a launcher prefix.
 abstract class WorkspaceFs {
@@ -243,7 +253,7 @@ class LocalWorkspaceFs implements WorkspaceFs {
 
   String? _absolute(String relative) {
     final base = _rootPath();
-    final joined = joinInside(base, relative);
+    final joined = joinInsideSecure(base, relative);
     if (joined == null) return null;
     return joined;
   }
@@ -315,18 +325,65 @@ class LocalWorkspaceFs implements WorkspaceFs {
     final directory = cwd == null || cwd.trim().isEmpty
         ? _rootPath()
         : _absolute(cwd) ?? _rootPath();
+    final posix = !Platform.isWindows;
+    final useSetsid = posix && _setsidAvailable;
+    final executable = posix ? (useSetsid ? 'setsid' : '/bin/sh') : 'cmd.exe';
+    final arguments = posix
+        ? (useSetsid ? ['/bin/sh', '-c', command] : ['-c', command])
+        : ['/c', command];
+    return _spawn(
+      executable,
+      arguments,
+      workingDirectory: directory,
+      timeout: timeout,
+      killProcessGroup: useSetsid,
+    );
+  }
+
+  /// Runs a [SandboxPlan] produced by [CommandSandbox]. The plan already
+  /// carries the executable, argument vector and scrubbed environment; this
+  /// only supplies the timeout and the working directory used when the plan
+  /// does not chdir itself.
+  Future<FsCommandResult> runPlan(
+    SandboxPlan plan, {
+    String? cwd,
+    Duration timeout = const Duration(seconds: 120),
+  }) {
+    final directory = cwd == null || cwd.trim().isEmpty
+        ? _rootPath()
+        : _absolute(cwd) ?? _rootPath();
+    final useSetsid = !Platform.isWindows &&
+        plan.mode != SandboxMode.bwrap &&
+        _setsidAvailable;
+    final executable = useSetsid ? 'setsid' : plan.executable;
+    final arguments = useSetsid
+        ? [plan.executable, ...plan.arguments]
+        : plan.arguments;
+    return _spawn(
+      executable,
+      arguments,
+      workingDirectory: directory,
+      timeout: timeout,
+      killProcessGroup: useSetsid,
+      environment: plan.environment,
+    );
+  }
+
+  Future<FsCommandResult> _spawn(
+    String executable,
+    List<String> arguments, {
+    required String workingDirectory,
+    required Duration timeout,
+    required bool killProcessGroup,
+    Map<String, String>? environment,
+  }) async {
     final buffer = StringBuffer();
     try {
-      final posix = !Platform.isWindows;
-      final useSetsid = posix && _setsidAvailable;
-      final executable = posix ? (useSetsid ? 'setsid' : '/bin/sh') : 'cmd.exe';
-      final arguments = posix
-          ? (useSetsid ? ['/bin/sh', '-c', command] : ['-c', command])
-          : ['/c', command];
       final process = await Process.start(
         executable,
         arguments,
-        workingDirectory: directory,
+        workingDirectory: workingDirectory,
+        environment: environment,
       );
       final outFuture =
           process.stdout.transform(utf8.decoder).forEach(buffer.write);
@@ -340,7 +397,7 @@ class LocalWorkspaceFs implements WorkspaceFs {
       } on TimeoutException {
         timedOut = true;
         try {
-          if (useSetsid) {
+          if (killProcessGroup) {
             Process.killPid(-process.pid, ProcessSignal.sigkill);
           } else {
             process.kill(ProcessSignal.sigkill);

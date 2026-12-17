@@ -92,6 +92,17 @@ ready):
   agents, file ownership, cancellation, independent test run.
 - [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md) — readiness matrix and
   the blockers that remain.
+- [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) — approval enforcement below the
+  agent loop, sandbox probe, path containment, redaction, credential storage and
+  update verification, each with its runtime evidence and limits.
+- [`CRASH_RECOVERY_REPORT.md`](CRASH_RECOVERY_REPORT.md) — run journal,
+  interrupted-tool detection and the Resume / Retry / Discard contract.
+- [`GATEWAY_RELIABILITY_REPORT.md`](GATEWAY_RELIABILITY_REPORT.md) — failure
+  classification, bounded backoff, Retry-After handling and streaming rules.
+- [`BROWSER_RUNTIME_REPORT.md`](BROWSER_RUNTIME_REPORT.md) — CDP transport, tool
+  surface, host probe result and the unverified rendering path.
+- [`RELEASE_READINESS.md`](RELEASE_READINESS.md) — build, package, install and
+  upgrade evidence, plus the prioritized release blockers.
 
 ## Run it
 
@@ -446,8 +457,9 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **189 tests pass** and
-`flutter build linux --debug` produces a working bundle.
+Result at the time of writing: **253 tests pass** and
+`flutter build linux --release` produces a working bundle that packages,
+installs and upgrades (see `RELEASE_READINESS.md`).
 
 The widget layer is rendered, not just type-checked: the app mounts under
 `flutter test`, and a desktop build was launched here under Xvfb with Mesa

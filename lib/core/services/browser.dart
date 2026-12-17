@@ -384,7 +384,29 @@ class BrowserSession {
     }
     unawaited(exit.catchError((_) {}));
 
-    final transport = await WebSocketCdpTransport.connect(uri);
+    WebSocketCdpTransport transport;
+    try {
+      transport = await WebSocketCdpTransport.connect(uri);
+    } catch (_) {
+      // A Chromium that prints its DevTools line and then dies (SIGTRAP in a
+      // restricted container, a missing library, a policy denial) fails here,
+      // not in the launch wait. Report the exit code and how to diagnose it
+      // instead of leaking a raw HttpException to the panel.
+      final code = await process.exitCode.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => -1,
+      );
+      process.kill(ProcessSignal.sigkill);
+      stderrSub.cancel();
+      stdoutSub.cancel();
+      await userData.delete(recursive: true).catchError((_) => userData);
+      throw BrowserException(
+        'The browser opened a DevTools port but closed it before the '
+        'connection completed (exit code $code). It started and then '
+        'terminated; run "dart run tool/browser_probe.dart" with this '
+        'executable to see the full diagnosis.',
+      );
+    }
     final session = BrowserSession(
       transport,
       config,
