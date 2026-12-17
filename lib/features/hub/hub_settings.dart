@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -34,7 +36,67 @@ class HubSettingsModal extends StatefulWidget {
     'Give Feedback',
   ];
 
-  /// Index of a named settings page, so callers do not hard-code positions.
+  /// The settings index. Each entry names the tab that owns it and a few
+  /// extra keywords, so "token budget" also finds "Session token budget" and
+  /// "sandbox" finds the command sandbox row under Application.
+  static const List<(int tab, String label, String keywords)>
+      settingsSearchIndex = [
+    (0, 'Interface layout', 'knowledge work software engineering'),
+    (0, 'Security preset', 'permissions allowed actions'),
+    (0, 'Outside of folders file access policy', 'workspace path access'),
+    (0, 'Terminal command auto execution', 'approval shell'),
+    (0, 'Tool permissions', 'auto approve file terminal mcp'),
+    (0, 'Network access rules', 'url allow deny egress'),
+    (0, 'Commands outside sandbox', 'allowlist shell'),
+    (0, 'Queued messages', 'send immediately follow-up'),
+    (0, 'Keyboard shortcuts', 'send key enter composer'),
+    (0, 'Voice mode', 'microphone dictation input'),
+    (1, 'Keep In Menu Bar', 'background tray'),
+    (1, 'Prevent Sleep', 'power battery'),
+    (1, 'Automatic Check for Updates', 'update version'),
+    (1, 'Check for Updates', 'version manifest'),
+    (1, 'Update manifest URL', 'channel download host'),
+    (1, 'Command sandbox', 'bwrap rlimit enforced network isolation'),
+    (1, 'Allow network in sandbox', 'egress network'),
+    (1, 'Always ask for destructive commands', 'dangerous approval format delete push'),
+    (1, 'Redact secrets in output', 'redaction logs journal keys'),
+    (1, 'Scan files for secrets', 'redaction read_file tokens keys'),
+    (1, 'Support bundle', 'diagnostics zip bug report'),
+    (1, 'Workspace health', 'folder write git shell'),
+    (1, 'Credential storage', 'keyring vault rotate migrate'),
+    (1, 'Gateway retry attempts', 'backoff network model'),
+    (1, 'Request timeout', 'gateway seconds network'),
+    (1, 'Fallback model', 'failover model'),
+    (1, 'Resume interrupted runs', 'crash recovery journal'),
+    (2, 'Conversation steps', 'verbose detail'),
+    (2, 'Theme', 'light dark system'),
+    (2, 'Contrast', 'accessibility'),
+    (2, 'Font', 'typeface'),
+    (2, 'Font size', 'text'),
+    (2, 'Preset', 'dimmed high contrast'),
+    (2, 'Code Preview', 'inline code'),
+    (2, 'Advanced Settings', 'theme tokens colors'),
+    (3, 'Open File Search', 'shortcut key'),
+    (3, 'Open Settings', 'shortcut key'),
+    (3, 'Cancel Generation', 'shortcut stop'),
+    (3, 'Toggle Terminal', 'shortcut terminal'),
+    (4, 'Enable Notifications for Agent', 'notifications toast'),
+    (4, 'Enable Sounds for Agent', 'sound alert'),
+    (4, 'Volume', 'sound level'),
+    (4, 'Test notification', 'preview'),
+    (5, 'Session token budget', 'budget tokens limit spend'),
+    (5, 'Session cost budget', 'budget tokens cost dollars limit'),
+    (5, 'Per-turn token budget', 'budget tokens turn limit'),
+    (5, 'Gemini API key', 'provider credential'),
+    (5, 'OpenAI-compatible base URL', 'endpoint provider'),
+    (5, 'OpenAI-compatible API key', 'provider credential'),
+    (5, 'Add model', 'custom provider'),
+    (6, 'Build With Google plugins', 'mcp connectors'),
+    (7, 'Browser actuation rules', 'allow deny domains'),
+    (7, 'Browser tools', 'enabled disable'),
+    (7, 'Run headless', 'chromium visibility'),
+    (7, 'Chromium executable', 'browser path'),
+  ];  /// Index of a named settings page, so callers do not hard-code positions.
   static int tabIndex(String name) {
     final index = tabs.indexOf(name);
     return index < 0 ? 0 : index;
@@ -60,6 +122,13 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   String _outsidePolicy = 'Always Ask';
   String _terminalAuto = 'Inherit Global';
   String _jsPolicy = 'Disabled';
+
+  /// Settings search. An empty query shows the selected tab; anything else
+  /// replaces the pane with cross-tab matches that jump to the owning tab.
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
+
+  bool get _searching => _query.trim().isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -185,7 +254,11 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             padding: const EdgeInsets.fromLTRB(96, 30, 96, 40),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: _tabContent(),
+              children: [
+                _searchRow(),
+                const SizedBox(height: 18),
+                if (_searching) ..._searchResults() else ..._tabContent(),
+              ],
             ),
           ),
         ),
@@ -199,6 +272,199 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
         ),
       ],
+    );
+  }
+
+
+
+  /// Tabs whose values can be restored to shipped defaults from this pane.
+  static const Set<String> _resettableTabs = {
+    'General',
+    'Application',
+    'Appearance',
+    'Notifications',
+    'Models',
+    'Browser',
+  };
+
+  Widget _searchRow() {
+    final canReset = _resettableTabs.contains(HubSettingsModal.tabs[_tab]);
+    return Row(
+      children: [
+        SizedBox(
+          width: 320,
+          height: 34,
+          child: TextField(
+            controller: _search,
+            style: hubText(12.5),
+            cursorColor: HubColors.accent,
+            onChanged: (value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'Search settings',
+              hintStyle: hubText(12.5, color: HubColors.textDim),
+              prefixIcon: const Icon(Icons.search,
+                  size: 16, color: HubColors.textDim),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close,
+                          size: 14, color: HubColors.textDim),
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        _search.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              filled: true,
+              fillColor: const Color(0xFF141416),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFF2A2A2E)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFF2A2A2E)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: HubColors.accent),
+              ),
+            ),
+          ),
+        ),
+        const Spacer(),
+        if (!_searching && canReset)
+          HubGhostButton(label: 'Reset section', onTap: _resetSection),
+      ],
+    );
+  }
+
+  List<Widget> _searchResults() {
+    final query = _query.trim().toLowerCase();
+    final words = query
+        .split(RegExp(r'\s+'))
+        .where((word) => word.isNotEmpty)
+        .toList();
+    final matches = HubSettingsModal.settingsSearchIndex.where((entry) {
+      final tab = HubSettingsModal.tabs[entry.$1].toLowerCase();
+      final haystack = '${entry.$2.toLowerCase()} ${entry.$3} $tab';
+      // A phrase matches as a whole, or every word matches somewhere, so
+      // "token budget" finds "Session cost budget" through its keywords.
+      return haystack.contains(query) ||
+          (words.isNotEmpty && words.every(haystack.contains));
+    }).toList();
+    if (matches.isEmpty) {
+      return [
+        Padding(
+          padding: const EdgeInsets.only(top: 24),
+          child: Text(
+            'No setting matches "$query".',
+            style: hubText(13, color: HubColors.textDim),
+          ),
+        ),
+      ];
+    }
+    final rows = <Widget>[];
+    final seen = <String>{};
+    for (final entry in matches) {
+      final tab = HubSettingsModal.tabs[entry.$1];
+      rows.add(
+        HubCard(children: [
+          HubSettingRow(
+            label: entry.$2,
+            eyebrow: tab,
+            description: entry.$3.replaceAll(',', ' · '),
+            descriptionMaxLines: 1,
+            trailing: const Icon(Icons.arrow_forward,
+                size: 15, color: HubColors.textDim),
+            onTap: () => setState(() {
+              _tab = entry.$1;
+              _search.clear();
+              _query = '';
+            }),
+          ),
+        ]),
+      );
+      rows.add(const SizedBox(height: 8));
+      seen.add(tab);
+    }
+    return [
+      Text(
+        '${matches.length} setting${matches.length == 1 ? '' : 's'} in '
+        '${seen.length} section${seen.length == 1 ? '' : 's'}',
+        style: hubText(12, color: HubColors.textDim),
+      ),
+      const SizedBox(height: 14),
+      ...rows,
+    ];
+  }
+
+  void _resetSection() {
+    final state = widget.state;
+    switch (HubSettingsModal.tabs[_tab]) {
+      case 'General':
+        state.setInterfaceLayout('Software Engineering');
+        state.setAutoApprove(false);
+        state.setCheckpointsEnabled(true);
+        setState(() {
+          _presetSecurity = 'Custom';
+          _outsidePolicy = 'Always Ask';
+          _terminalAuto = 'Inherit Global';
+          _queued = 'Queue';
+          _sendKey = 'Enter';
+        });
+        break;
+      case 'Application':
+        state.setKeepInMenuBar(false);
+        state.setPreventSleep(false);
+        state.setAutomaticUpdates(true);
+        state.setSandboxAllowNetwork(true);
+        state.setRequireApprovalForDangerous(true);
+        state.setRedactSensitiveOutput(true);
+        state.setScanFileSecrets(true);
+        state.setGatewayMaxAttempts(4);
+        state.setGatewayTimeoutSeconds(180);
+        state.setModelFallback(label: '', enabled: false);
+        state.setResumeInterruptedRuns(true);
+        unawaited(state.setCommandSandbox('auto'));
+        break;
+      case 'Appearance':
+        setState(() {
+          _steps = 'Default';
+          _theme = 'Dark';
+          _contrast = 'Default';
+          _font = 'Google Sans';
+          _fontSize = '14px';
+          _preset = 'Default Dark';
+        });
+        break;
+      case 'Notifications':
+        state.setNotificationsEnabled(true);
+        state.setNotificationSounds(true);
+        state.setNotificationVolume(0.6);
+        break;
+      case 'Models':
+        state.setSessionTokenBudget(0);
+        state.setSessionCostBudget(0);
+        state.setTurnTokenBudget(0);
+        state.setModelFallback(label: '', enabled: false);
+        break;
+      case 'Browser':
+        state.setBrowserEnabled(true);
+        state.setBrowserHeadless(true);
+        state.setBrowserExecutable('');
+        break;
+    }
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${HubSettingsModal.tabs[_tab]} settings reset to defaults.',
+        ),
+      ),
     );
   }
 
@@ -2006,6 +2272,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
 
   @override
   void dispose() {
+    _search.dispose();
     _shortcutSearch.dispose();
     _feedback.dispose();
     _stepsToReproduce.dispose();
