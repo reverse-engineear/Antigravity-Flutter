@@ -175,7 +175,7 @@ Everything here converts "implemented" into "claimable".
 - [x] **EDT-02** Unsaved-buffer recovery after a crash (autosave + restore
       prompt). M
 - [ ] **EDT-03** Large-file guard: binary detection, size cap, read-only mode. S
-- [ ] **EDT-04** External file-change watcher: reload or warn on conflict. M
+- [x] **EDT-04** External file-change watcher: reload or warn on conflict. M
 - [ ] **EDT-05** LSP server lifecycle: install/update, per-workspace restart,
       crash recovery, diagnostics panel. M
 - [ ] **EDT-06** LSP UX: code actions menu, rename preview, format-on-save
@@ -420,6 +420,7 @@ Largest untouched block. Do not start before M0–M1 are green.
 | 2026-12-17 | LGL-03 | `tool/third_party_notices.py` computes the shipped dependency closure from `pubspec.lock`, reproduces each license (32 distinct texts, deduped), flags packages with no cache license, and has a `--check` mode wired into CI. `THIRD_PARTY_NOTICES.md` and `LICENSE` ship in the tarball. |
 | 2026-12-17 | LGL-04 | `docs/privacy.md`: exact data locations, what each network feature sends, support-bundle contents, retention and purge. Matches the code (no telemetry, no upload). |
 | 2026-12-17 | DIST-14 | `SupportBundle.write` zips manifest, allowed storage files and the 10 newest tool logs through `Redactor`, rewrites the home path to `~`, caps each file, and refuses anything outside the allowlist; Settings > Security asks for confirmation before creating it and shows the path. `test/support_bundle_test.dart` opens the zip and asserts conversations/credentials are absent. Adds `archive` 3.6.1. |
+| 2026-12-17 | EDT-04 | `writeEditorBuffer` (`lib/core/services/editor_save.dart`) compares the buffer's saved text with the disk before writing; an external change returns `conflicted` with the disk text instead of overwriting. `EditorPane` shows an amber banner on `File.watch` events and a Reload from disk / Overwrite / Cancel dialog on save. `test/editor_save_test.dart` covers the normal, conflict, force, already-equal and traversal cases. |
 | 2026-12-17 | EDT-02 | `EditorRecovery` writes dirty buffers (600 ms after typing, 20 buffers / 512 KiB caps, atomic JSON) and `EditorPane` reopens them as dirty tabs with a restore notice; save or discard clears the entry, and closing a dirty tab asks Save/Discard/Cancel. `test/editor_recovery_test.dart`, `test/editor_restore_widget_test.dart`. |
 | 2026-12-17 | TST-17 | `GatewayRetrier.sleep` and a `now` parameter on `parseRetryAfter`/`classifyHttpFailure`; `ScheduleStore.add/due` and `fireDueSchedules` accept a clock. `test/deterministic_test.dart` asserts backoff delays and schedule firing with a fixed clock and a recorded (never spent) sleep. |
 | 2026-12-17 | TST-08 | `test/provider_errors_test.dart`: 11 real provider bodies (Gemini, OpenAI, Anthropic, Cloudflare, OpenRouter) plus client-prefixed and SSE-wrapped failures map to the expected kind; credential material in a 400 body is redacted and the echoed body is truncated. |

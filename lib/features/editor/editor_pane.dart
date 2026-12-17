@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 
 import '../../core/services/diff.dart';
+import '../../core/services/editor_save.dart';
 import '../../core/services/lsp.dart';
 import '../../core/services/workspace.dart';
 import '../../core/state/app_state.dart';
@@ -129,6 +131,13 @@ class _EditorTab {
   /// Whether the initial didOpen has been sent.
   bool synced = false;
 
+  /// Disk text that no longer matches [saved] because the file changed outside
+  /// the editor. Non-null until the user reloads or dismisses it.
+  String? externalChange;
+
+  /// Watches the file's parent for writes made by another process.
+  StreamSubscription<FileSystemEvent>? watch;
+
   bool completing = false;
 
   String get title {
@@ -140,6 +149,7 @@ class _EditorTab {
   bool get dirty => controller.text != saved;
 
   void dispose() {
+    unawaited(watch?.cancel());
     controller.dispose();
     focusNode.dispose();
     undo.dispose();
@@ -228,6 +238,7 @@ class _EditorPaneState extends State<EditorPane> {
       });
       _revealInTree(entry.path);
       _startLsp(tab);
+      _startWatch(tab);
       restored++;
     }
     if (!mounted || restored == 0) return;
@@ -319,6 +330,7 @@ class _EditorPaneState extends State<EditorPane> {
     _revealInTree(path);
     if (line > 0) _jumpTo(tab, line);
     _startLsp(tab);
+    _startWatch(tab);
   }
 
   /// Moves the caret to [line] and focuses the field so it scrolls into view.
@@ -326,6 +338,47 @@ class _EditorPaneState extends State<EditorPane> {
     final offset = tab.offsetOfLine(line).clamp(0, tab.controller.text.length);
     tab.controller.selection = TextSelection.collapsed(offset: offset);
     tab.focusNode.requestFocus();
+  }
+
+  /// Watches one open file (not the whole tree) for external writes. The
+  /// watcher only raises a notice; it never replaces the buffer, because
+  /// silently reloading would throw away the user's unsaved typing.
+  void _startWatch(_EditorTab tab) {
+    final fs = widget.state.fs;
+    if (fs.isRemote) return;
+    final absolute = resolveInsideWorkspace(fs.root, tab.path);
+    if (absolute == null) return;
+    try {
+      tab.watch = File(absolute).watch().listen((event) async {
+        if (event.type != FileSystemEvent.modify &&
+            event.type != FileSystemEvent.create) {
+          return;
+        }
+        final result = await widget.state.fs.read(tab.path);
+        if (!mounted || result.error != null) return;
+        final text = result.text;
+        if (text == null) return;
+        if (text == tab.saved || text == tab.controller.text) return;
+        setState(() => tab.externalChange = text);
+      });
+    } catch (_) {
+      // Watching is best-effort (network mounts, inotify limits).
+    }
+  }
+
+  void _reloadFromDisk(_EditorTab tab) {
+    final text = tab.externalChange;
+    if (text == null) return;
+    setState(() {
+      tab.controller.text = text;
+      tab.saved = text;
+      tab.externalChange = null;
+    });
+    unawaited(widget.state.clearEditorBuffer(tab.path));
+    unawaited(widget.state.lspClose(tab.path));
+    tab.synced = false;
+    _startLsp(tab);
+    _snack('Reloaded ${tab.path} from disk');
   }
 
   void _revealInTree(String path) {
@@ -436,14 +489,62 @@ class _EditorPaneState extends State<EditorPane> {
         );
       }
     }
-    final error =
-        await widget.state.saveWorkspaceFile(tab.path, tab.controller.text);
+    var result = await writeEditorBuffer(
+      fs: widget.state.fs,
+      path: tab.path,
+      buffer: tab.controller.text,
+      saved: tab.saved,
+    );
     if (!mounted) return;
-    if (error != null) {
-      _snack(error);
+    if (result.conflicted) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: const Color(0xFF19191A),
+          title: Text('${tab.title} changed on disk'),
+          content: const Text(
+            'The file was modified outside the editor after you opened it. '
+            'Overwriting discards those changes.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('cancel'),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('reload'),
+              child: const Text('Reload from disk'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('overwrite'),
+              child: const Text('Overwrite'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || choice == null || choice == 'cancel') return;
+      if (choice == 'reload') {
+        tab.externalChange = result.conflictText;
+        _reloadFromDisk(tab);
+        return;
+      }
+      result = await writeEditorBuffer(
+        fs: widget.state.fs,
+        path: tab.path,
+        buffer: tab.controller.text,
+        saved: tab.saved,
+        force: true,
+      );
+      if (!mounted) return;
+    }
+    if (result.error != null) {
+      _snack(result.error!);
       return;
     }
-    setState(() => tab.saved = tab.controller.text);
+    setState(() {
+      tab.saved = tab.controller.text;
+      tab.externalChange = null;
+    });
     unawaited(widget.state.clearEditorBuffer(tab.path));
     _snack('Saved ${tab.path}');
     unawaited(widget.state.lspSave(tab.path, tab.controller.text));
@@ -1416,6 +1517,38 @@ class _EditorPaneState extends State<EditorPane> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (tab.externalChange != null)
+              Container(
+                color: const Color(0xFF3A2E12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(
+                  children: [
+                    const Icon(Icons.warning_amber, size: 14,
+                        color: Color(0xFFE8B14C)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'This file changed on disk. Your buffer was not '
+                        'replaced.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: const Color(0xFFE8B14C).withValues(alpha: .95),
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _reloadFromDisk(tab),
+                      child: const Text('Reload', style: TextStyle(fontSize: 11)),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => tab.externalChange = null),
+                      child: const Text('Dismiss',
+                          style: TextStyle(fontSize: 11)),
+                    ),
+                  ],
+                ),
+              ),
             Expanded(
               // One undo controller per tab: switching tabs keeps each file's
               // stack, so Ctrl+Z never undoes another file's edit.
