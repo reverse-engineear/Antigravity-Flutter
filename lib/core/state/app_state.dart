@@ -36,6 +36,7 @@ import '../services/support_bundle.dart';
 import '../services/subagent.dart';
 import '../services/terminal.dart';
 import '../services/tools.dart';
+import '../services/tool_order.dart';
 import '../services/workspace.dart';
 import 'automation_hub.dart';
 
@@ -2755,9 +2756,21 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         if (run.cancelled) break;
         if (calls.isEmpty) break;
 
+        // A repeated id would execute the same write or command twice. Keep the
+        // first instance and its order, drop the rest, and show only the calls
+        // that will actually run.
+        final ordered = orderToolCalls(calls);
+        if (ordered.duplicates.isNotEmpty) {
+          assistant.toolCalls = ordered.unique;
+          runStatus = 'Skipped ${ordered.duplicates.length} duplicate '
+              'tool call${ordered.duplicates.length == 1 ? '' : 's'}';
+          notifyListeners();
+        }
+        if (ordered.unique.isEmpty) break;
+
         final mutating = mode == 'Plan'
             ? <ToolCallRecord>[]
-            : calls.where(_isMutating).toList();
+            : ordered.unique.where(_isMutating).toList();
         final journal = ChangeJournal();
         List<CheckpointFile>? snapshot;
         if (settings.checkpointsEnabled && mutating.isNotEmpty) {
@@ -2775,7 +2788,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
 
         var executedAny = false;
         try {
-          for (final call in calls) {
+          for (final call in ordered.unique) {
             if (run.cancelled) break;
 
             if (mode == 'Plan' && planModeBlocks(call.name)) {
