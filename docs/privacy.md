@@ -1,8 +1,10 @@
 # Privacy
 
 This app is local-first. It has no analytics, no telemetry, no crash upload and
-no account system. Nothing leaves the machine unless you configure a provider
-or explicitly ask for it.
+no account system. A crash is recorded locally with the home path and
+credential-shaped values scrubbed; after a restart you see the report and
+choose to discard it, copy it, or include it in a diagnostics bundle. Nothing
+leaves the machine unless you configure a provider or explicitly ask for it.
 
 ## What is stored on disk
 
@@ -14,6 +16,7 @@ The app writes under the platform support directory. On Linux that is
 | `settings.json` | Workspace path, model choice, feature flags, non-secret preferences |
 | `conversations.json` | Chat transcripts, tool calls and their output, task lists |
 | `runs.json` | Crash-recovery journal: current run, last user text, tool names and summaries |
+| `crash.json` | Up to five unexpected-close reports: time, app version, platform, scrubbed message and stack. Only written when the app crashes; removed when you discard it |
 | `secrets.json`, `secrets.key` | Credentials, only when no OS keyring is available (AES-256-CBC, key 0600) |
 | `mcp_oauth.json` | OAuth tokens for remote MCP servers you signed in to |
 | `editor-recovery.json` | Unsaved editor buffers from the last session, cleared on save/discard |

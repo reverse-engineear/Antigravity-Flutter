@@ -39,6 +39,7 @@ import '../services/tools.dart';
 import '../services/tool_order.dart';
 import '../services/self_check.dart';
 import '../services/model_profile.dart';
+import '../services/crash_reporter.dart';
 import '../services/workspace.dart';
 import 'automation_hub.dart';
 
@@ -112,6 +113,10 @@ class AppState extends ChangeNotifier {
 
   /// A run that a crash left unfinished, surfaced for resume/retry/discard.
   RunSnapshot? interruptedRun;
+
+  /// The newest crash report, shown for review after a restart. Nothing is sent
+  /// anywhere unless the user copies it or builds a diagnostics bundle.
+  CrashRecord? pendingCrash;
 
   GatewayPolicy gatewayPolicy = const GatewayPolicy();
 
@@ -424,6 +429,11 @@ class AppState extends ChangeNotifier {
     await runStore.load();
     interruptedRun =
         settings.resumeInterruptedRuns ? runStore.interrupted : null;
+    CrashReporter.install(
+      directory: settingsStore.storage.directoryPath ?? '',
+      appVersion: kAppVersion,
+    );
+    pendingCrash = CrashReporter.latest;
 
     gatewayPolicy = GatewayPolicy(
       maxAttempts: settings.gatewayMaxAttempts.clamp(1, 8).toInt(),
@@ -3477,6 +3487,26 @@ Guidelines:
       },
     );
   }
+
+  /// Scrubbed text shown before the user decides to share a crash report.
+  String crashPreview() {
+    final record = pendingCrash;
+    return record == null ? '' : CrashReporter.preview(record);
+  }
+
+  /// Discards the newest report (or all, when requested) and persists.
+  void discardCrash({bool all = false}) {
+    if (all) {
+      CrashReporter.clear();
+    } else {
+      CrashReporter.discard(pendingCrash);
+    }
+    pendingCrash = CrashReporter.latest;
+    notifyListeners();
+  }
+
+  /// Number of stored crash reports (the Settings row).
+  int get crashReportCount => CrashReporter.records.length;
 
   Future<void> stashEditorBuffer(String path, String text) =>
       editorRecovery.put(path, text);

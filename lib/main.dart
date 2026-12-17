@@ -1,15 +1,19 @@
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'features/hub/hub_shell.dart';
+import 'core/models/models.dart';
+import 'core/services/crash_reporter.dart';
 import 'core/services/launch.dart';
+import 'core/services/storage.dart';
 import 'core/state/app_state.dart';
 import 'core/state/providers.dart';
 import 'core/theme.dart';
 
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
   final request = parseLaunchArgs(args);
   if (args.contains('--help') || args.contains('-h')) {
     stdout.writeln(LaunchRequest.usage);
@@ -18,9 +22,38 @@ void main(List<String> args) {
     exit(0);
   }
   WidgetsFlutterBinding.ensureInitialized();
+
+  // One Storage instance is shared with the provider tree so the crash file and
+  // the settings live in the same directory. Resolve it before installing the
+  // handler; a crash during startup then still has a place to write.
+  final storage = Storage();
+  await storage.ensureDirectory();
+  CrashReporter.install(
+    directory: storage.directoryPath ?? '',
+    appVersion: kAppVersion,
+  );
+  final previous = FlutterError.onError;
+  FlutterError.onError = (details) {
+    CrashReporter.record(
+      details.exception,
+      details.stack,
+      kind: 'framework:${details.library}',
+    );
+    previous?.call(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    CrashReporter.record(error, stack, kind: 'uncaught');
+    // Let the default handler terminate: a half-initialised UI is not safe to
+    // keep serving, and the report is shown on the next start.
+    return false;
+  };
+
   runApp(
     ProviderScope(
-      overrides: [launchRequestProvider.overrideWithValue(request)],
+      overrides: [
+        launchRequestProvider.overrideWithValue(request),
+        storageProvider.overrideWithValue(storage),
+      ],
       child: const AntigravityApp(),
     ),
   );

@@ -51,6 +51,7 @@ class HubHome extends StatelessWidget {
               : _EmptyState(state: state, conversationMode: conversationMode),
         ),
         if (state.interruptedRun != null) _RecoveryBar(state: state),
+        if (state.pendingCrash != null) _CrashBar(state: state),
         if (state.pendingApproval != null)
           _ApprovalBar(state: state),
         Padding(
@@ -136,6 +137,171 @@ class _RecoveryBar extends StatelessWidget {
                     ),
                     TextButton(
                       onPressed: state.discardInterruptedRun,
+                      child: const Text('Discard'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Shown after a restart when the previous process left a crash report. The
+/// report is local and scrubbed; copying it or bundling it is an explicit act.
+class _CrashBar extends StatelessWidget {
+  final AppState state;
+
+  const _CrashBar({required this.state});
+
+  Future<String?> _review(BuildContext context) {
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1B1F),
+        title: const Text(
+          'Crash report',
+          style: TextStyle(fontSize: 14, color: Color(0xFFE6E1E5)),
+        ),
+        content: SizedBox(
+          width: 620,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'The app closed unexpectedly. This report stayed on this '
+                'machine; API keys and your home path are scrubbed. Nothing is '
+                'uploaded unless you copy it or bundle it.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF9AA0A6)),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                height: 300,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF121214),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: const Color(0xFF33333A)),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    state.crashPreview(),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontFamily: 'monospace',
+                      height: 1.4,
+                      color: Color(0xFFCFCBCF),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'discard'),
+            child: const Text('Discard'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'copy'),
+            child: const Text('Copy report'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'bundle'),
+            child: const Text('Save bundle'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _open(BuildContext context) async {
+    final choice = await _review(context);
+    if (!context.mounted) return;
+    switch (choice) {
+      case 'discard':
+        state.discardCrash();
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: state.crashPreview()));
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Crash report copied.')),
+        );
+        state.discardCrash();
+      case 'bundle':
+        final result = await state.createSupportBundle();
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Diagnostics saved to ${result.path}')),
+        );
+        state.discardCrash();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 772),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFF241E10),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF4A3C1E)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.bug_report_outlined,
+                        size: 15, color: Color(0xFFE8B14C)),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'The app closed unexpectedly',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFE6E1E5),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Padding(
+                  padding: EdgeInsets.only(left: 23),
+                  child: Text(
+                    'A scrubbed crash report is stored locally. Review it before '
+                    'sharing anything.',
+                    style: TextStyle(fontSize: 11.5, color: Color(0xFF9AA0A6)),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    TextButton(
+                      onPressed: () => _open(context),
+                      child: const Text('Review'),
+                    ),
+                    TextButton(
+                      onPressed: () => state.discardCrash(),
                       child: const Text('Discard'),
                     ),
                   ],

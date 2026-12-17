@@ -63,6 +63,7 @@ class HubSettingsModal extends StatefulWidget {
     (1, 'Redact secrets in output', 'redaction logs journal keys'),
     (1, 'Scan files for secrets', 'redaction read_file tokens keys'),
     (1, 'Support bundle', 'diagnostics zip bug report'),
+    (1, 'Crash reports', 'crash log unexpected close diagnostics'),
     (1, 'Workspace health', 'folder write git shell'),
     (1, 'Credential storage', 'keyring vault rotate migrate'),
     (1, 'Gateway retry attempts', 'backoff network model'),
@@ -856,6 +857,25 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             trailing: HubGhostButton(
               label: 'Create',
               onTap: _createSupportBundle,
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Crash reports',
+            description: widget.state.crashReportCount == 0
+                ? 'No crash reports. An unexpected close is recorded locally '
+                    'with a scrubbed stack trace; nothing is ever uploaded.'
+                : '${widget.state.crashReportCount} local report'
+                    '${widget.state.crashReportCount == 1 ? '' : 's'}. Each is '
+                    'scrubbed on disk and only leaves when you copy or bundle it.',
+            trailing: HubGhostButton(
+              label: 'Clear',
+              onTap: widget.state.crashReportCount == 0
+                  ? null
+                  : () {
+                      widget.state.discardCrash(all: true);
+                      setState(() {});
+                    },
             ),
           ),
           _divider(),
