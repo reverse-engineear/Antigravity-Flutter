@@ -82,6 +82,105 @@ class TokenUsage {
   String costLabel(String modelId) => '\$${cost(modelId).toStringAsFixed(4)}';
 }
 
+/// Hard ceilings on model spend, configured in Settings > Models. A zero means
+/// that ceiling is unlimited, which is the default: an agent that silently
+/// stops mid-task is worse than one that reports the cost.
+class BudgetLimits {
+  /// Provider-reported tokens since the app started.
+  final int sessionTokens;
+
+  /// Estimated dollars since the app started, using [kModelPrices].
+  final double sessionCost;
+
+  /// Pre-flight estimate for one model request.
+  final int turnTokens;
+
+  const BudgetLimits({
+    this.sessionTokens = 0,
+    this.sessionCost = 0,
+    this.turnTokens = 0,
+  });
+
+  bool get isEmpty =>
+      sessionTokens == 0 && sessionCost == 0 && turnTokens == 0;
+
+  Map<String, dynamic> toJson() => {
+        'sessionTokens': sessionTokens,
+        'sessionCost': sessionCost,
+        'turnTokens': turnTokens,
+      };
+
+  factory BudgetLimits.fromJson(Map<String, dynamic>? json) => BudgetLimits(
+        sessionTokens: (json?['sessionTokens'] as num?)?.toInt() ?? 0,
+        sessionCost: (json?['sessionCost'] as num?)?.toDouble() ?? 0,
+        turnTokens: (json?['turnTokens'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// Why a run has to stop before spending more.
+class BudgetStop {
+  final String reason;
+  final String hint;
+
+  const BudgetStop(this.reason, this.hint);
+
+  @override
+  String toString() => reason;
+}
+
+String _compactTokens(int n) =>
+    n >= 1000000 ? '${(n / 1000000).toStringAsFixed(1)}M' : n >= 1000 ? '${(n / 1000).toStringAsFixed(1)}k' : '$n';
+
+/// Returns a stop reason when the next request would exceed a configured
+/// ceiling. Checked *before* the call: a token budget that only reacts to
+/// reported usage has already paid for the overshoot.
+BudgetStop? evaluateBudget({
+  required BudgetLimits limits,
+  required int sessionTokens,
+  required double sessionCost,
+  required int estimatedTurnTokens,
+}) {
+  if (limits.sessionTokens > 0 && sessionTokens >= limits.sessionTokens) {
+    return BudgetStop(
+      'Session token budget reached: ${_compactTokens(sessionTokens)} used '
+      'of ${_compactTokens(limits.sessionTokens)}.',
+      'Raise the session budget in Settings > Models, or start a new session.',
+    );
+  }
+  if (limits.sessionCost > 0 && sessionCost >= limits.sessionCost) {
+    return BudgetStop(
+      'Session cost budget reached: \$${sessionCost.toStringAsFixed(2)} of '
+      '\$${limits.sessionCost.toStringAsFixed(2)}.',
+      'Raise the cost budget in Settings > Models, or start a new session.',
+    );
+  }
+  if (limits.turnTokens > 0 && estimatedTurnTokens > limits.turnTokens) {
+    return BudgetStop(
+      'This request is estimated at ${_compactTokens(estimatedTurnTokens)} '
+      'tokens, above the per-turn budget of '
+      '${_compactTokens(limits.turnTokens)}.',
+      'Compact the conversation, trim large tool output, or raise the '
+      'per-turn budget in Settings > Models.',
+    );
+  }
+  return null;
+}
+
+/// Dollars for one provider report, using the editable catalog prices.
+double costOf({
+  required String modelId,
+  required int input,
+  required int output,
+  required int cached,
+}) {
+  final price = priceFor(modelId);
+  final cachedRate =
+      price.cachedInput >= 0 ? price.cachedInput : price.input * 0.25;
+  return (input / 1000000) * price.input +
+      (output / 1000000) * price.output +
+      (cached / 1000000) * cachedRate;
+}
+
 /// Rough tokenizer used for the live context meter. Four characters per token
 /// is the usual English approximation; code is denser, so the meter is labeled
 /// as an estimate in the UI.

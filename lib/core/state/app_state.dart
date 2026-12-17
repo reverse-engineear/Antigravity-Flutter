@@ -11,6 +11,7 @@ import '../services/browser.dart';
 import '../services/checkpoints.dart';
 import '../services/command_policy.dart';
 import '../services/context.dart';
+import '../services/cost.dart';
 import '../services/gateway.dart';
 import '../services/llm.dart';
 import '../services/git.dart';
@@ -204,6 +205,51 @@ class AppState extends ChangeNotifier {
   /// Test and integration seam: when set, every model turn goes through this
   /// client instead of the network. Production leaves it null.
   final LlmClient Function()? clientOverride;
+
+  /// Provider-reported tokens and estimated dollars since this app process
+  /// started. Budgets use these, not the persisted all-time counters, so a
+  /// restart really does start a new session.
+  int sessionTokens = 0;
+  double sessionCost = 0;
+
+  BudgetLimits get budgetLimits => BudgetLimits(
+        sessionTokens: settings.sessionTokenBudget,
+        sessionCost: settings.sessionCostBudget,
+        turnTokens: settings.turnTokenBudget,
+      );
+
+  void setSessionTokenBudget(int value) {
+    settings.sessionTokenBudget = value < 0 ? 0 : value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setSessionCostBudget(double value) {
+    settings.sessionCostBudget = value < 0 ? 0 : value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setTurnTokenBudget(int value) {
+    settings.turnTokenBudget = value < 0 ? 0 : value;
+    _persist();
+    notifyListeners();
+  }
+
+  /// Every provider usage report, including subagents, lands here so the
+  /// session budget counts the whole process rather than the parent loop.
+  void _recordUsage(String modelId, int input, int output, int cached) {
+    if (input + output + cached > 0) {
+      sessionTokens += input + output;
+      sessionCost += costOf(
+        modelId: modelId,
+        input: input,
+        output: output,
+        cached: cached,
+      );
+    }
+    hub.recordUsage(modelId, input: input, output: output, cached: cached);
+  }
 
   AppState(
     this.settingsStore,
@@ -2417,12 +2463,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           toolSpecs: _toolSpecsFor(kind, depth + 1),
           isCancelled: () => _run?.cancelled ?? false,
           writeRegistry: writeRegistry,
-          onUsage: (input, output, cached) => hub.recordUsage(
-            selectedModel.modelId,
-            input: input,
-            output: output,
-            cached: cached,
-          ),
+          onUsage: (input, output, cached) =>
+              _recordUsage(selectedModel.modelId, input, output, cached),
           onUpdate: (run) {
             if (!subagentRuns.contains(run)) {
               subagentRuns.add(run);
@@ -2595,6 +2637,32 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
 
         await _compactIfNeeded(conversation, client);
 
+        final systemPrompt = _systemPrompt(
+          prompt: _lastUserText(conversation.messages),
+        );
+        final budgetStop = evaluateBudget(
+          limits: budgetLimits,
+          sessionTokens: sessionTokens,
+          sessionCost: sessionCost,
+          estimatedTurnTokens:
+              estimateHistoryTokens(conversation.messages) +
+                  estimateTokens(systemPrompt),
+        );
+        if (budgetStop != null) {
+          conversation.messages.add(
+            ChatMessage(
+              id: uniqueId(),
+              role: ChatRole.assistant,
+              text: 'Stopped before sending another request. '
+                  '${budgetStop.reason}\n\n${budgetStop.hint}',
+              isError: true,
+            ),
+          );
+          runStatus = 'Budget reached';
+          notifyListeners();
+          break;
+        }
+
         final assistant = ChatMessage(
           id: uniqueId(),
           role: ChatRole.assistant,
@@ -2614,7 +2682,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         await for (final event in client.stream(
           model: selectedModel,
           history: history,
-          systemPrompt: _systemPrompt(prompt: _lastUserText(history)),
+          systemPrompt: systemPrompt,
           tools: _toolSpecs(0),
         )) {
           if (run.cancelled) break;
@@ -2632,12 +2700,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
               calls.add(ToolCallRecord(id: id, name: name, args: args));
               _notifyThrottled();
             case LlmUsage(:final input, :final output, :final cached):
-              hub.recordUsage(
-                selectedModel.modelId,
-                input: input,
-                output: output,
-                cached: cached,
-              );
+              _recordUsage(selectedModel.modelId, input, output, cached);
             case LlmDone():
               break;
             case LlmFailure(:final message):
@@ -2896,14 +2959,18 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     } finally {
       streaming = false;
       unawaited(_runSessionHooks('session_end'));
-      final completed = runStatus != 'Error' && runStatus != 'Stopped';
+      final completed = runStatus != 'Error' &&
+          runStatus != 'Stopped' &&
+          runStatus != 'Budget reached';
       if (completed) runStatus = 'Ready';
       conversation.updatedAt = DateTime.now();
       await runStore.finish(
         runSnapshot,
         status: run.cancelled
             ? 'cancelled'
-            : (runStatus == 'Error' ? 'failed' : 'completed'),
+            : (runStatus == 'Error' || runStatus == 'Budget reached'
+                ? 'failed'
+                : 'completed'),
       );
       _persist();
       notifyListeners();

@@ -1671,6 +1671,11 @@ class AppSettings {
   bool requireApprovalForDangerous;
   bool redactSensitiveOutput;
 
+  /// Hard spend ceilings. Zero means unlimited; see [BudgetLimits].
+  int sessionTokenBudget;
+  double sessionCostBudget;
+  int turnTokenBudget;
+
   /// Gateway reliability.
   int gatewayMaxAttempts;
   int gatewayTimeoutSeconds;
@@ -1724,6 +1729,9 @@ class AppSettings {
     this.sandboxAllowNetwork = true,
     this.requireApprovalForDangerous = true,
     this.redactSensitiveOutput = true,
+    this.sessionTokenBudget = 0,
+    this.sessionCostBudget = 0,
+    this.turnTokenBudget = 0,
     this.gatewayMaxAttempts = 4,
     this.gatewayTimeoutSeconds = 180,
     this.modelFallbackLabel = '',
@@ -1774,6 +1782,9 @@ class AppSettings {
         'sandboxAllowNetwork': sandboxAllowNetwork,
         'requireApprovalForDangerous': requireApprovalForDangerous,
         'redactSensitiveOutput': redactSensitiveOutput,
+        'sessionTokenBudget': sessionTokenBudget,
+        'sessionCostBudget': sessionCostBudget,
+        'turnTokenBudget': turnTokenBudget,
         'gatewayMaxAttempts': gatewayMaxAttempts,
         'gatewayTimeoutSeconds': gatewayTimeoutSeconds,
         'modelFallbackLabel': modelFallbackLabel,
@@ -1842,6 +1853,11 @@ class AppSettings {
             json['requireApprovalForDangerous'] as bool? ?? true,
         redactSensitiveOutput:
             json['redactSensitiveOutput'] as bool? ?? true,
+        sessionTokenBudget:
+            (json['sessionTokenBudget'] as num?)?.toInt() ?? 0,
+        sessionCostBudget:
+            (json['sessionCostBudget'] as num?)?.toDouble() ?? 0,
+        turnTokenBudget: (json['turnTokenBudget'] as num?)?.toInt() ?? 0,
         gatewayMaxAttempts:
             (json['gatewayMaxAttempts'] as num?)?.toInt() ?? 4,
         gatewayTimeoutSeconds:

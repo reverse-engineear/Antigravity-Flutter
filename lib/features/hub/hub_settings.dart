@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/services/mcp.dart';
+import '../../core/services/cost.dart';
 import '../../core/services/updates.dart';
 import '../../core/services/workspace_health.dart';
 import '../../core/state/app_state.dart';
@@ -842,6 +843,46 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     }
   }
 
+  double _estimatedCost() {
+    var total = 0.0;
+    for (final entry in widget.state.hub.usageByModel.entries) {
+      total += entry.value.cost(entry.key);
+    }
+    return total;
+  }
+
+  String _budgetLabel(int value) => value <= 0
+      ? 'Unlimited'
+      : value >= 1000000
+          ? '${(value / 1000000).toStringAsFixed(value % 1000000 == 0 ? 0 : 1)}M'
+          : '${(value / 1000).round()}k';
+
+  int _parseCompact(String choice) {
+    if (choice == 'Unlimited') return 0;
+    final lower = choice.toLowerCase();
+    if (lower.endsWith('m')) {
+      return ((double.tryParse(lower.substring(0, lower.length - 1)) ?? 0) *
+              1000000)
+          .round();
+    }
+    if (lower.endsWith('k')) {
+      return ((double.tryParse(lower.substring(0, lower.length - 1)) ?? 0) *
+              1000)
+          .round();
+    }
+    return int.tryParse(choice) ?? 0;
+  }
+
+  Future<void> _setBudget(
+    List<String> options,
+    void Function(String choice) apply,
+  ) async {
+    final picked = await _pickOption(options);
+    if (picked == null) return;
+    apply(picked);
+    if (mounted) setState(() {});
+  }
+
   Future<String?> _pickOption(List<String> options) async {
     return showMenu<String>(
       context: context,
@@ -1269,8 +1310,74 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                   '${usage.calls} calls',
                   style: hubText(12, color: HubColors.textFaint),
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  'estimated \$${_estimatedCost().toStringAsFixed(2)} at catalog '
+                  'prices; provider billing is authoritative',
+                  style: hubText(12, color: HubColors.textFaint),
+                ),
+                if (widget.state.sessionTokens > 0)
+                  Text(
+                    'this app run: ${_thousands(widget.state.sessionTokens)} '
+                    'tokens, \$${widget.state.sessionCost.toStringAsFixed(2)}',
+                    style: hubText(12, color: HubColors.textFaint),
+                  ),
               ],
             ],
+          ),
+        ),
+      ]),
+      _section('Budgets'),
+      HubCard(children: [
+        HubSettingRow(
+          label: 'Session token budget',
+          description: 'Hard stop before a request once this many tokens have '
+              'been reported since the app started. Additive across models '
+              'and subagents.',
+          trailing: HubValueChip(
+            label: _budgetLabel(widget.state.settings.sessionTokenBudget),
+            onTap: () => _setBudget(
+              const ['Unlimited', '250k', '500k', '1M', '2M', '5M'],
+              (choice) => widget.state.setSessionTokenBudget(
+                _parseCompact(choice),
+              ),
+            ),
+          ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Session cost budget',
+          description: 'Stops the run before the estimated spend passes this '
+              'figure. Uses the catalog prices, so treat it as a guard rail, '
+              'not a bill.',
+          trailing: HubValueChip(
+            label: widget.state.settings.sessionCostBudget <= 0
+                ? 'Unlimited'
+                : '\$${widget.state.settings.sessionCostBudget.toStringAsFixed(2)}',
+            onTap: () => _setBudget(
+              const ['Unlimited', '\$1', '\$5', '\$10', '\$25', '\$50'],
+              (choice) => widget.state.setSessionCostBudget(
+                choice == 'Unlimited'
+                    ? 0
+                    : double.tryParse(choice.replaceAll('\$', '')) ?? 0,
+              ),
+            ),
+          ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Per-turn token budget',
+          description: 'Pre-flight estimate for one request: history, system '
+              'prompt and attached context. An oversized turn stops before it '
+              'is sent and suggests compacting.',
+          trailing: HubValueChip(
+            label: _budgetLabel(widget.state.settings.turnTokenBudget),
+            onTap: () => _setBudget(
+              const ['Unlimited', '32k', '64k', '128k', '256k', '512k'],
+              (choice) => widget.state.setTurnTokenBudget(
+                _parseCompact(choice),
+              ),
+            ),
           ),
         ),
       ]),

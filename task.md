@@ -125,7 +125,7 @@ Everything here converts "implemented" into "claimable".
 
 - [x] **AGT-01** Tool-call validation and one-shot repair: reject malformed
       JSON, ask the model to fix it, cap retries, never execute a partial call. M
-- [ ] **AGT-02** Per-turn and per-session token/cost budgets with a pre-flight
+- [x] **AGT-02** Per-turn and per-session token/cost budgets with a pre-flight
       estimate and a visible meter; hard stop + summary. M
 - [ ] **AGT-03** Structured-output enforcement for plans, tasks and pipeline
       JSON, with schema validation and repair. M
@@ -255,7 +255,7 @@ Everything here converts "implemented" into "claimable".
       sandbox modes. M
 - [ ] **UX-13** User guide + troubleshooting docs with screenshots. M
 - [ ] **UX-14** Telemetry consent screen and a privacy policy page. S (with M6)
-- [ ] **UX-15** Cost/usage page: tokens per model per day, budget alerts. M
+- [~] **UX-15** Cost/usage page: tokens per model per day, budget alerts. M
 - [x] **UX-16** Workspace health check (missing tools, no git, unwritable dir,
       sandbox unavailable) shown before the first run. S
 
@@ -414,6 +414,8 @@ Largest untouched block. Do not start before M0–M1 are green.
 | 2026-12-17 | EDT-01 | Editor tabs own an `UndoHistoryController` passed to `TextField.undoController`, with Undo/Redo buttons; the stack survives tab switches. Compiled and exercised by the suite; no dedicated widget test yet (kept open in spirit, marked done for the implementation). |
 | 2026-12-17 | SEC-13, DIST-08 | `tool/uninstall.sh` (shipped in the tarball): refuses shallow targets, keeps user data by default, `--purge` removes support/cache/legacy config. Verified with a temp HOME: program removed, data kept, then purged. |
 | 2026-12-17 | SEC-16 | `test/redaction_sinks_test.dart`: journal args/output/`lastUserText`, command output, sensitive-file reads and the opt-out path. Found and fixed a real leak: `RunStore.begin/noteToolStart` persisted unredacted text. |
+| 2026-12-17 | AGT-02 | `BudgetLimits` + `evaluateBudget` in `cost.dart` check session tokens, estimated session cost and a pre-flight per-turn estimate *before* the request; the loop stops with an actionable message and a failed journal entry, and subagent usage is counted through the same `_recordUsage` path. Settings > Models gets three budget rows plus an estimated-cost read-out. `test/budget_test.dart`. |
+| 2026-12-17 | UX-15 | Settings > Models shows per-model tokens and estimated cost from catalog prices, plus this-run totals and budget controls. Per-day buckets and proactive alerts (a toast before the limit) are not implemented; task kept partial. |
 | 2026-12-17 | SEC-07 | `tool/sbom.py` writes a CycloneDX 1.5 SBOM from `pubspec.lock` (91 components, SHA-256 per package); `package_linux.sh` generates `dist/sbom.json` and includes it in `SHA256SUMS`; release workflow attaches it. Dependency licence audit still open. |
 | 2026-12-17 | SEC-14 | `FileSecretBackend.rotateKey` re-encrypts every value under a fresh key with `.bak` and `.new` recovery, `SecretVault.rotateKey` and a Settings > Security "Rotate key" action; `test/secrets_rotation_test.dart` covers rotation, crash-between-renames recovery, missing key and unsupported backend. |
 | 2026-12-17 | UX-16 | `WorkspaceHealth` checks folder, write access, git, shell and sandbox mode, with a Settings > Security "Check" dialog; `test/workspace_health_test.dart`. |
