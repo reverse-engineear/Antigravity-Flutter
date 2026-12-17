@@ -1500,6 +1500,44 @@ class AppState extends ChangeNotifier {
     await terminalTab?.session?.run(command);
   }
 
+  /// The last [maxLines] terminal lines, with credential-shaped values
+  /// redacted. Used by the explicit "share with agent" action only.
+  String terminalTranscript({int maxLines = 200}) {
+    final log = terminalTab?.log ?? const <String>[];
+    if (log.isEmpty) return '';
+    final start = log.length > maxLines ? log.length - maxLines : 0;
+    return [
+      for (final line in log.sublist(start)) redactor.redact(line),
+    ].join('\n');
+  }
+
+  /// Adds the current terminal transcript to the conversation as a user
+  /// message. Nothing is shared automatically: the panel calls this only after
+  /// a preview dialog. If a run is active the text is queued for the next safe
+  /// boundary instead of interrupting a tool batch.
+  int shareTerminalTranscript({int maxLines = 200}) {
+    final transcript = terminalTranscript(maxLines: maxLines);
+    if (transcript.trim().isEmpty) return 0;
+    final text = 'Terminal output shared with the agent '
+        '(${terminalTab?.title ?? 'shell'}, last '
+        '${transcript.split('\n').length} lines):\n\n```\n$transcript\n```';
+    if (streaming) {
+      steer(text);
+      return transcript.split('\n').length;
+    }
+    final conversation = current ?? (current = _newConversationObject());
+    if (!conversations.contains(conversation)) {
+      conversations.insert(0, conversation);
+    }
+    conversation.messages.add(
+      ChatMessage(id: uniqueId(), role: ChatRole.user, text: text),
+    );
+    conversation.updatedAt = DateTime.now();
+    _persist();
+    notifyListeners();
+    return transcript.split('\n').length;
+  }
+
   void clearTerminal() {
     terminalTab?.log.clear();
     notifyListeners();

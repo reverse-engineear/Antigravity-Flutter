@@ -154,6 +154,7 @@ broken
       );
       expect(find.text('Default shell'), findsOneWidget);
       expect(find.byTooltip('Terminal profile'), findsOneWidget);
+      expect(find.byTooltip('Share output with the agent'), findsOneWidget);
     });
 
     test('restore can be turned off', () async {

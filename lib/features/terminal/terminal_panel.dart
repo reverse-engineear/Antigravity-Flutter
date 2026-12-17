@@ -281,6 +281,88 @@ class _TerminalPanelState extends State<TerminalPanel> {
     );
   }
 
+  Future<void> _shareWithAgent() async {
+    final transcript = widget.state.terminalTranscript();
+    if (transcript.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This terminal has no output to share.')),
+      );
+      return;
+    }
+    final lines = transcript.split('\n');
+    final preview = lines.length > 40
+        ? '${lines.take(40).join('\n')}\n… ${lines.length - 40} more lines'
+        : transcript;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AgColors.surface,
+        title: const Text('Share terminal output with the agent?'),
+        content: SizedBox(
+          width: 560,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'The last 200 lines of this tab (commands and output) are added '
+                'to the conversation. Credential-shaped values are redacted. '
+                'The agent will see them in your next message; nothing is sent '
+                'to a provider until you send a prompt.',
+                style: TextStyle(fontSize: 12, height: 1.5),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                height: 180,
+                width: double.infinity,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AgColors.canvas,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: AgColors.border),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    preview,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontFamily: 'monospace',
+                      height: 1.4,
+                      color: AgColors.textDim,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Share'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final shared =
+        widget.state.shareTerminalTranscript(maxLines: 200);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          shared == 0
+              ? 'Nothing to share.'
+              : 'Shared $shared terminal lines. Ask the agent about them.',
+        ),
+      ),
+    );
+  }
+
   Widget _profileMenu() {
     final tab = widget.state.terminalTab;
     final currentId = tab?.profileId ?? '';
@@ -387,6 +469,11 @@ class _TerminalPanelState extends State<TerminalPanel> {
                   const SizedBox(width: 10),
                   _profileMenu(),
                   const Spacer(),
+                  IconSquareButton(
+                    icon: Icons.upload_file_outlined,
+                    tooltip: 'Share output with the agent',
+                    onPressed: _shareWithAgent,
+                  ),
                   IconSquareButton(
                     icon: Icons.add,
                     tooltip: 'New terminal',
