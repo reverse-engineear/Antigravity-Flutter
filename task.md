@@ -218,7 +218,7 @@ Everything here converts "implemented" into "claimable".
       recipe. L
 - [ ] **SEC-09** Code signing: Linux repo signing, Windows Authenticode, macOS
       Developer ID + notarization. L (with M6/M7)
-- [ ] **SEC-10** Threat model document covering prompt injection, malicious
+- [x] **SEC-10** Threat model document covering prompt injection, malicious
       workspace content, MCP servers, browser pages and update channel. M
 - [x] **SEC-11** Security policy (`SECURITY.md`), private disclosure flow, CVE
       response runbook. S
@@ -350,12 +350,12 @@ Largest untouched block. Do not start before M0–M1 are green.
 
 ## Legal, community, compliance (P2–P3)
 
-- [ ] **LGL-01** Choose and add a license. S
-- [ ] **LGL-02** `CONTRIBUTING.md`, code of conduct, issue/PR templates. S
-- [ ] **LGL-03** Third-party notices and license audit of dependencies. S
-- [ ] **LGL-04** Privacy policy and telemetry documentation. S
+- [x] **LGL-01** Choose and add a license. S
+- [x] **LGL-02** `CONTRIBUTING.md`, code of conduct, issue/PR templates. S
+- [x] **LGL-03** Third-party notices and license audit of dependencies. S
+- [x] **LGL-04** Privacy policy and telemetry documentation. S
 - [ ] **LGL-05** EULA / terms for a distributed binary. S
-- [ ] **LGL-06** Trademark/branding review (name, icon, "Antigravity" use). S
+- [x] **LGL-06** Trademark/branding review (name, icon, "Antigravity" use). S
 - [ ] **LGL-07** Accessibility statement (VPAT-style summary). M
 - [ ] **LGL-08** Export-control review for the crypto and agent features. S
 
@@ -414,6 +414,11 @@ Largest untouched block. Do not start before M0–M1 are green.
 | 2026-12-17 | EDT-01 | Editor tabs own an `UndoHistoryController` passed to `TextField.undoController`, with Undo/Redo buttons; the stack survives tab switches. Compiled and exercised by the suite; no dedicated widget test yet (kept open in spirit, marked done for the implementation). |
 | 2026-12-17 | SEC-13, DIST-08 | `tool/uninstall.sh` (shipped in the tarball): refuses shallow targets, keeps user data by default, `--purge` removes support/cache/legacy config. Verified with a temp HOME: program removed, data kept, then purged. |
 | 2026-12-17 | SEC-16 | `test/redaction_sinks_test.dart`: journal args/output/`lastUserText`, command output, sensitive-file reads and the opt-out path. Found and fixed a real leak: `RunStore.begin/noteToolStart` persisted unredacted text. |
+| 2026-12-17 | SEC-10 | `docs/threat_model.md`: assets, actors, six trust boundaries, an attack/control/evidence table keyed to real tests, eight residual risks and out-of-scope cases. SECURITY.md links to it. |
+| 2026-12-17 | LGL-01, LGL-06 | MIT `LICENSE` for the code with an explicit trademark carve-out; `docs/branding.md` lists the rename checklist and the no-affiliation statement. The owner can swap the license before distribution. |
+| 2026-12-17 | LGL-02 | `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, bug/feature issue forms and a PR template whose checklist mirrors the operating rules (execution-layer controls, no weakened checks, evidence). |
+| 2026-12-17 | LGL-03 | `tool/third_party_notices.py` computes the shipped dependency closure from `pubspec.lock`, reproduces each license (32 distinct texts, deduped), flags packages with no cache license, and has a `--check` mode wired into CI. `THIRD_PARTY_NOTICES.md` and `LICENSE` ship in the tarball. |
+| 2026-12-17 | LGL-04 | `docs/privacy.md`: exact data locations, what each network feature sends, support-bundle contents, retention and purge. Matches the code (no telemetry, no upload). |
 | 2026-12-17 | DIST-14 | `SupportBundle.write` zips manifest, allowed storage files and the 10 newest tool logs through `Redactor`, rewrites the home path to `~`, caps each file, and refuses anything outside the allowlist; Settings > Security asks for confirmation before creating it and shows the path. `test/support_bundle_test.dart` opens the zip and asserts conversations/credentials are absent. Adds `archive` 3.6.1. |
 | 2026-12-17 | EDT-02 | `EditorRecovery` writes dirty buffers (600 ms after typing, 20 buffers / 512 KiB caps, atomic JSON) and `EditorPane` reopens them as dirty tabs with a restore notice; save or discard clears the entry, and closing a dirty tab asks Save/Discard/Cancel. `test/editor_recovery_test.dart`, `test/editor_restore_widget_test.dart`. |
 | 2026-12-17 | TST-17 | `GatewayRetrier.sleep` and a `now` parameter on `parseRetryAfter`/`classifyHttpFailure`; `ScheduleStore.add/due` and `fireDueSchedules` accept a clock. `test/deterministic_test.dart` asserts backoff delays and schedule firing with a fixed clock and a recorded (never spent) sleep. |

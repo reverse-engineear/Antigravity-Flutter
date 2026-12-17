@@ -92,6 +92,8 @@ mkdir -p "${stage}/${name}/share/applications" \
 cp -a "${bundle}/." "${stage}/${name}/"
 install -m 755 packaging/install.sh "${stage}/${name}/install.sh"
 install -m 755 tool/uninstall.sh "${stage}/${name}/uninstall.sh"
+install -m 644 LICENSE "${stage}/${name}/LICENSE"
+install -m 644 THIRD_PARTY_NOTICES.md "${stage}/${name}/THIRD_PARTY_NOTICES.md"
 install -m 644 packaging/antigravity.desktop \
   "${stage}/${name}/share/applications/antigravity.desktop"
 install -m 644 packaging/antigravity.svg \

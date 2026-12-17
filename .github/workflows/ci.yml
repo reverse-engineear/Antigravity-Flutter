@@ -23,6 +23,11 @@ jobs:
       - run: flutter pub get
       - name: Analyze (warnings and infos are errors)
         run: flutter analyze --fatal-infos
+      - name: Dependency notices and SBOM
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 tool/third_party_notices.py --check
+          python3 tool/sbom.py --out /tmp/sbom.json
 
   test:
     runs-on: ubuntu-22.04

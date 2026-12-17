@@ -1,0 +1,65 @@
+name: Bug report
+description: Something in the app does not work as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not report security issues here.** Use a private security advisory
+        (Security → Advisories). Issues are public and are indexed.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: "Settings → About, or the value in VERSION / `kAppVersion`."
+      placeholder: "0.10.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Linux x64
+        - Linux arm64
+        - macOS (unverified build)
+        - Windows (unverified build)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The expected result versus the actual result.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a workspace at …
+        2. Ask the agent to …
+        3. Approve / deny the command
+        4. See …
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: |
+        Paste the transcript, error text or command output. Remove keys and
+        private paths first. A support bundle is optional and never uploaded
+        automatically (`Settings → Security → Support bundle`).
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I removed credentials, tokens and private data from this report.
+          required: true
+        - label: I searched existing issues for the same problem.
+          required: true
