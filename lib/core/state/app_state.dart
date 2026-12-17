@@ -205,6 +205,13 @@ class AppState extends ChangeNotifier {
   Timer? _scheduleTimer;
   bool _finishRequested = false;
 
+  /// Messages typed while the agent is working. They are injected at the next
+  /// safe boundary (between a finished tool batch and the next model call), so
+  /// a strict provider never sees a user turn in the middle of tool results.
+  final List<ChatMessage> _steering = [];
+
+  int get pendingSteering => _steering.length;
+
   final LaunchRequest launchRequest;
 
   /// Test and integration seam: when set, every model turn goes through this
@@ -2023,6 +2030,42 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     notifyListeners();
   }
 
+  /// Queues a message for the running agent. Returns false when no run is
+  /// active (the composer sends normally in that case). The message is not
+  /// added to the history yet: doing so mid-batch would break providers that
+  /// require tool results to follow their tool calls immediately.
+  bool steer(String text, {List<Attachment> attachments = const []}) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || !streaming) return false;
+    _steering.add(
+      ChatMessage(
+        id: uniqueId(),
+        role: ChatRole.user,
+        text: trimmed,
+        attachments: attachments,
+      ),
+    );
+    runStatus = 'Steering queued (${_steering.length})';
+    notifyListeners();
+    return true;
+  }
+
+  /// Moves queued steering messages into the conversation. Called only at a
+  /// boundary where every tool call already has its result.
+  void _flushSteering(Conversation conversation) {
+    if (_steering.isEmpty) return;
+    conversation.messages.addAll(_steering);
+    if (conversation.messages.where((m) => m.role == ChatRole.user).length ==
+        _steering.length) {
+      final first = _steering.first.text;
+      conversation.title =
+          first.length > 58 ? '${first.substring(0, 58)}\u2026' : first;
+    }
+    conversation.updatedAt = DateTime.now();
+    _steering.clear();
+    _persist();
+  }
+
   Future<void> send(
     String text, {
     List<Attachment> attachments = const [],
@@ -2800,6 +2843,14 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
 
         if (run.cancelled) break;
         if (calls.isEmpty) {
+          // The assistant turn ended with no tool call: a safe boundary. A
+          // queued steering message starts another turn instead of being lost.
+          if (_steering.isNotEmpty) {
+            _flushSteering(conversation);
+            runStatus = 'Working';
+            notifyListeners();
+            continue;
+          }
           if (settings.selfCheckOnFinish &&
               mutatedThisRun &&
               mode != 'Plan' &&
@@ -3006,6 +3057,13 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           runner.journal = null;
           _activeJournal = null;
         }
+        // Every call in the batch now has its result, so a queued user message
+        // can be appended without interleaving tool messages.
+        if (_steering.isNotEmpty && !run.cancelled) {
+          _flushSteering(conversation);
+          runStatus = 'Working';
+          notifyListeners();
+        }
         // Bound the repair loop: three turns in a row where every call was
         // malformed means the model cannot produce the schema, so stop rather
         // than spend the step budget on repeated failures.
@@ -3033,6 +3091,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         notifyListeners();
       }
     } finally {
+      // A message queued just as the run stopped must not disappear. It is
+      // appended to the history so the user sees it and the next turn answers.
+      if (_steering.isNotEmpty) _flushSteering(conversation);
       streaming = false;
       unawaited(_runSessionHooks('session_end'));
       final completed = runStatus != 'Error' &&

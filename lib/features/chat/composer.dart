@@ -45,7 +45,7 @@ class _ComposerState extends State<Composer> {
 
   void _send() {
     final text = _controller.text;
-    if (text.trim().isEmpty || widget.state.streaming) return;
+    if (text.trim().isEmpty) return;
     final slash = parseSlashCommand(text);
     if (slash != null) {
       if (!slash.known) {
@@ -55,6 +55,17 @@ class _ComposerState extends State<Composer> {
       _controller.clear();
       setState(() {});
       _runSlash(slash);
+      return;
+    }
+    if (widget.state.streaming) {
+      // The agent is mid-run: queue the message for the next safe boundary
+      // instead of dropping it or interrupting a tool batch.
+      final attachments = List<Attachment>.from(_attachments);
+      if (!widget.state.steer(text, attachments: attachments)) return;
+      _controller.clear();
+      _attachments.clear();
+      setState(() {});
+      _snack('Queued: the agent will see this at the next step.');
       return;
     }
     final attachments = List<Attachment>.from(_attachments);
