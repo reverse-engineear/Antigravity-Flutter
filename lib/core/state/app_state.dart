@@ -518,8 +518,8 @@ class AppState extends ChangeNotifier {
   /// Runs prompts whose scheduled time has arrived. A free agent runs the prompt
   /// in a fresh conversation; otherwise the prompt is queued in the Inbox so it
   /// is not lost while the user is mid-turn.
-  Future<void> fireDueSchedules() async {
-    for (final item in hub.schedules.due()) {
+  Future<void> fireDueSchedules({DateTime? now}) async {
+    for (final item in hub.schedules.due(now: now)) {
       if (streaming) {
         hub.inbox.add(
           title: item.title.isEmpty ? 'Scheduled prompt' : item.title,

@@ -10,6 +10,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import './redact.dart';
+
 enum GatewayFailureKind {
   /// 429 or a provider "rate limit" message.
   rateLimit,
@@ -69,6 +71,14 @@ class GatewayFailure implements Exception {
         _ => false,
       };
 
+  /// A provider body is echoed only after redaction and truncation. A 400 can
+  /// quote a request fragment, and a proxy error page can be arbitrarily large.
+  String get _safeMessage {
+    final scrubbed = Redactor().redact(message).trim();
+    if (scrubbed.length <= 400) return scrubbed;
+    return '${scrubbed.substring(0, 400)}…';
+  }
+
   /// Message shown in the transcript. Says what happened and what the app did,
   /// without leaking a response body that may contain a key.
   String get userMessage => switch (kind) {
@@ -89,7 +99,7 @@ class GatewayFailure implements Exception {
               'Compact the conversation or start a new one.',
         GatewayFailureKind.badRequest =>
           'The provider rejected the request (${statusCode ?? 'no status'})'
-              '${message.isEmpty ? '.' : ': $message'}',
+              '${message.isEmpty ? '.' : ': $_safeMessage'}',
         GatewayFailureKind.network =>
           'Could not reach the model provider after $attempt attempt(s). '
               'Check the connection and endpoint URL.',
@@ -100,7 +110,8 @@ class GatewayFailure implements Exception {
           'The response ended before it was complete. The partial reply is '
               'kept; send "continue" to resume.',
         GatewayFailureKind.unknown =>
-          'The model request failed: ${message.isEmpty ? 'unknown error' : message}',
+          'The model request failed: '
+              '${message.isEmpty ? 'unknown error' : _safeMessage}',
       };
 
   @override
@@ -188,7 +199,7 @@ bool looksLikeUnavailable(String text) {
       value.contains('gateway timeout');
 }
 
-Duration? parseRetryAfter(String? raw) {
+Duration? parseRetryAfter(String? raw, {DateTime? now}) {
   final value = raw?.trim() ?? '';
   if (value.isEmpty) return null;
   final seconds = int.tryParse(value);
@@ -198,7 +209,7 @@ Duration? parseRetryAfter(String? raw) {
   }
   try {
     final at = parseHttpDate(value);
-    final delta = at.difference(DateTime.now().toUtc());
+    final delta = at.difference((now ?? DateTime.now()).toUtc());
     if (delta.isNegative) return Duration.zero;
     return delta > const Duration(hours: 1)
         ? const Duration(hours: 1)
@@ -265,10 +276,12 @@ GatewayFailure classifyHttpFailure({
   String? body,
   Map<String, String>? headers,
   int attempt = 0,
+  DateTime? now,
 }) {
   final text = body ?? '';
   final retryAfter = parseRetryAfter(
     headers?['retry-after'] ?? headers?['Retry-After'],
+    now: now,
   );
   if (status == 429 || looksLikeRateLimit(text)) {
     return GatewayFailure(
@@ -426,11 +439,17 @@ class GatewayRetrier {
       onRetry;
   final Random _random;
 
+  /// Test seam: replace the real wait. Production uses `Future.delayed`; a
+  /// test records the delays instead of spending them, so backoff behaviour is
+  /// asserted without wall-clock time.
+  final Future<void> Function(Duration)? sleep;
+
   GatewayRetrier({
     this.policy = const GatewayPolicy(),
     this.isCancelled,
     this.onRetry,
     Random? random,
+    this.sleep,
   }) : _random = random ?? Random();
 
   Future<T> run<T>(Future<T> Function(int attempt) operation) async {
@@ -471,7 +490,12 @@ class GatewayRetrier {
         random: _random.nextDouble(),
       );
       onRetry?.call(last, delay, attempt);
-      await Future<void>.delayed(delay);
+      final wait = sleep;
+      if (wait != null) {
+        await wait(delay);
+      } else {
+        await Future<void>.delayed(delay);
+      }
     }
     throw last ??
         const GatewayFailure(

@@ -51,15 +51,17 @@ class ScheduleStore {
     String title = '',
     String recurrence = 'once',
     String conversationId = '',
+    DateTime? now,
   }) {
+    final at = now ?? DateTime.now();
     final item = ScheduleItem(
-      id: 'sch_${DateTime.now().microsecondsSinceEpoch}',
+      id: 'sch_${at.microsecondsSinceEpoch}_${items.length}',
       prompt: prompt,
       title: title,
       recurrence: recurrence,
       nextRun: when.toUtc(),
       conversationId: conversationId,
-      createdAt: DateTime.now().toUtc(),
+      createdAt: at.toUtc(),
     );
     items.add(item);
     items.sort((a, b) => a.nextRun.compareTo(b.nextRun));

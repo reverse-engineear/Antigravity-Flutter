@@ -101,7 +101,7 @@ Everything here converts "implemented" into "claimable".
       checkpoint snapshots (parallel agents). M
 - [~] **TST-07** Agent evaluation harness: scripted tool-call trajectories,
       replayable against a fake provider, with pass/fail per scenario. L
-- [ ] **TST-08** Regression corpus for real provider failure bodies (429, 503,
+- [x] **TST-08** Regression corpus for real provider failure bodies (429, 503,
       context overflow, truncated streams). S
 - [x] **TST-09** Coverage measurement + a floor (suggest 70 % lines, 80 % for
       `core/services`). S
@@ -117,7 +117,7 @@ Everything here converts "implemented" into "claimable".
 - [x] **TST-15** Make `flutter analyze` usable again (it hangs here) and gate on
       it. S
 - [x] **TST-16** Screenshot/smoke job under Xvfb for every PR. S
-- [ ] **TST-17** Deterministic clock/network fakes for gateway and scheduler
+- [x] **TST-17** Deterministic clock/network fakes for gateway and scheduler
       tests. S
 - [x] **TST-18** Document the test pyramid and how to add a test with evidence. S
 
@@ -414,6 +414,8 @@ Largest untouched block. Do not start before M0–M1 are green.
 | 2026-12-17 | EDT-01 | Editor tabs own an `UndoHistoryController` passed to `TextField.undoController`, with Undo/Redo buttons; the stack survives tab switches. Compiled and exercised by the suite; no dedicated widget test yet (kept open in spirit, marked done for the implementation). |
 | 2026-12-17 | SEC-13, DIST-08 | `tool/uninstall.sh` (shipped in the tarball): refuses shallow targets, keeps user data by default, `--purge` removes support/cache/legacy config. Verified with a temp HOME: program removed, data kept, then purged. |
 | 2026-12-17 | SEC-16 | `test/redaction_sinks_test.dart`: journal args/output/`lastUserText`, command output, sensitive-file reads and the opt-out path. Found and fixed a real leak: `RunStore.begin/noteToolStart` persisted unredacted text. |
+| 2026-12-17 | TST-17 | `GatewayRetrier.sleep` and a `now` parameter on `parseRetryAfter`/`classifyHttpFailure`; `ScheduleStore.add/due` and `fireDueSchedules` accept a clock. `test/deterministic_test.dart` asserts backoff delays and schedule firing with a fixed clock and a recorded (never spent) sleep. |
+| 2026-12-17 | TST-08 | `test/provider_errors_test.dart`: 11 real provider bodies (Gemini, OpenAI, Anthropic, Cloudflare, OpenRouter) plus client-prefixed and SSE-wrapped failures map to the expected kind; credential material in a 400 body is redacted and the echoed body is truncated. |
 | 2026-12-17 | AGT-02 | `BudgetLimits` + `evaluateBudget` in `cost.dart` check session tokens, estimated session cost and a pre-flight per-turn estimate *before* the request; the loop stops with an actionable message and a failed journal entry, and subagent usage is counted through the same `_recordUsage` path. Settings > Models gets three budget rows plus an estimated-cost read-out. `test/budget_test.dart`. |
 | 2026-12-17 | UX-15 | Settings > Models shows per-model tokens and estimated cost from catalog prices, plus this-run totals and budget controls. Per-day buckets and proactive alerts (a toast before the limit) are not implemented; task kept partial. |
 | 2026-12-17 | SEC-07 | `tool/sbom.py` writes a CycloneDX 1.5 SBOM from `pubspec.lock` (91 components, SHA-256 per package); `package_linux.sh` generates `dist/sbom.json` and includes it in `SHA256SUMS`; release workflow attaches it. Dependency licence audit still open. |
