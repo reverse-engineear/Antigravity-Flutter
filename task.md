@@ -1,0 +1,397 @@
+# Task backlog: complete AI agent app
+
+Working backlog for turning the Flutter Antigravity clone (0.10.0) into a
+complete, shippable AI agent product. Every item is scoped so it can be closed
+with evidence, not just code.
+
+- **Baseline:** 253 passing tests, signed Linux tarball + `.deb`, install/upgrade
+  verified, five audit reports in the repo.
+- **Honest position:** ~85 % of a single-user Linux dev-agent surface, ~50–55 %
+  of a complete product. The gap is verification, distribution and team/cloud,
+  not more tools.
+- **Evidence rule:** a task is done only when the matching report
+  (`SECURITY_AUDIT.md`, `CRASH_RECOVERY_REPORT.md`,
+  `GATEWAY_RELIABILITY_REPORT.md`, `BROWSER_RUNTIME_REPORT.md`,
+  `RELEASE_READINESS.md`) gets an entry under *Runtime verified* or
+  *Automated-test verified* with the command and its output.
+
+## Legend
+
+| Mark | Meaning |
+| --- | --- |
+| `[ ]` | not started |
+| `[~]` | in progress |
+| `[x]` | done (evidence recorded) |
+| `P0` | blocks any release claim |
+| `P1` | blocks a public beta |
+| `P2` | blocks 1.0 |
+| `P3` | platform / ecosystem |
+| size | S ≤ 2 d, M ≈ 3–5 d, L ≈ 2–3 w, XL > 1 month |
+
+## Milestone summary
+
+| Milestone | Goal | Priority | Tasks | Estimate |
+| --- | --- | --- | --- | --- |
+| M0 | Verification & release hardening | P0 | 14 | 3–5 person-weeks |
+| M1 | Test infrastructure & CI | P1 | 18 | 2–4 person-weeks |
+| M2 | Agent capability depth | P1–P2 | 22 | 4–6 person-weeks |
+| M3 | Editor / browser / terminal / git depth | P2 | 16 | 3–4 person-weeks |
+| M4 | Security & trust | P1–P2 | 16 | 3–5 person-weeks |
+| M5 | Product UX, docs, i18n, a11y | P2 | 16 | 3–4 person-weeks |
+| M6 | Distribution, updates & ops | P1–P2 | 15 | 3–4 person-weeks |
+| M7 | macOS & Windows support | P1 | 14 | 6–10 person-weeks |
+| M8 | Team / cloud platform | P3 | 18 | 5–10 person-months |
+| M9 | Performance budgets | P2 | 8 | 1–2 person-weeks |
+| — | Legal, community, compliance | P2–P3 | 8 | 1–2 person-weeks |
+
+**Total:** ~12–21 person-months solo to "complete product + platform";
+~6–9 calendar months with a small parallel team. Linux daily-driver milestone
+(M0 + M1) is 5–9 person-weeks.
+
+---
+
+## M0 — Verification & release hardening (P0)
+
+Everything here converts "implemented" into "claimable".
+
+- [ ] **VER-01** Prove `bwrap` enforcement on a kernel where `--ro-bind / /` is
+      read-only. Run the canary probe; record exit status and mount flags.
+      *Done when:* `tool/browser_probe`-style evidence shows the canary blocked
+      and `SECURITY_AUDIT.md` moves sandbox from *negative* to *verified*.
+- [ ] **VER-02** Prove network isolation. Show `--unshare-net` blocks egress
+      (DNS + TCP) and that the toggle changes behaviour. S
+- [ ] **VER-03** Runtime-verify the libsecret path on a D-Bus session host
+      (`secret-tool` store/lookup). M
+- [ ] **VER-04** Runtime-verify the macOS Keychain path. M (with M7)
+- [ ] **VER-05** Make the browser render a real page: `tool/browser_probe.dart`
+      prints `PASS`. S (host-dependent)
+- [ ] **VER-06** Verify browser headful mode, tab switching, download to
+      workspace and upload at runtime. M
+- [ ] **VER-07** Live-provider verification: Gemini, OpenAI-compatible and one
+      local (Ollama) endpoint, including a real 429 and a real 503. M
+- [ ] **VER-08** End-to-end auto-update: local channel → download → checksum →
+      signature → replace → restart, plus a tampered-artifact rejection. M
+- [ ] **VER-09** Automate the approval bar: widget test that a destructive
+      command blocks, the dialog appears, Allow runs it and Deny does not. S
+- [ ] **VER-10** Automate crash recovery UI: seed an interrupted journal, click
+      Resume / Retry / Discard, assert the workspace and journal effects. M
+- [ ] **VER-11** Install/upgrade matrix: Debian and Ubuntu LTS images, plus
+      Fedora (rpm) and Arch once packages exist. M
+- [ ] **VER-12** Verify the app under a non-root user with a normal session
+      (keyring, notifications, file dialogs). S
+- [ ] **VER-13** Replace the placeholder update host and throwaway signing key
+      with a real channel; publish the public key in the app. S
+- [ ] **VER-14** Re-run the full suite and every package/install check on the
+      release commit; attach hashes to `RELEASE_READINESS.md`. S
+
+## M1 — Test infrastructure & CI (P1)
+
+- [ ] **TST-01** Add `integration_test/` with `flutter drive` on Linux covering:
+      cold start, open workspace, run a prompt against a loopback provider, tool
+      approval, recovery banner. L
+- [ ] **TST-02** Widget tests for the hub shell, settings sections, composer,
+      model picker, project menu, recovery bar, browser panel and artifacts
+      panel. L
+- [ ] **TST-03** Golden tests for the hub at 1440×900 and 1280×800. M
+- [ ] **TST-04** Parser fuzz tests: diff/patch, markdown, SSE chunks, MCP JSON,
+      `hooks.json`, frontmatter, command classifier. M
+- [ ] **TST-05** Property tests for path containment (lexical + realpath),
+      including symlink loops and `..` sequences. S
+- [ ] **TST-06** Concurrency tests for `RunStore`, storage atomic writes and
+      checkpoint snapshots (parallel agents). M
+- [ ] **TST-07** Agent evaluation harness: scripted tool-call trajectories,
+      replayable against a fake provider, with pass/fail per scenario. L
+- [ ] **TST-08** Regression corpus for real provider failure bodies (429, 503,
+      context overflow, truncated streams). S
+- [ ] **TST-09** Coverage measurement + a floor (suggest 70 % lines, 80 % for
+      `core/services`). S
+- [ ] **TST-10** Quarantine policy for flaky tests (owner + issue + expiry), and
+      a nightly run. S
+- [ ] **TST-11** CI workflow: format check, `flutter analyze`, tests, release
+      build, package, install/upgrade test on Linux. M
+- [ ] **TST-12** CI matrix: Linux x64 + arm64, macOS arm64/x64, Windows x64. M
+      (with M7)
+- [ ] **TST-13** Tag-driven release workflow: build, sign, checksum, manifest,
+      SBOM, publish, rollback artifact. M (with M6)
+- [ ] **TST-14** Cache Flutter/pub artifacts in CI; target < 10 min per job. S
+- [ ] **TST-15** Make `flutter analyze` usable again (it hangs here) and gate on
+      it. S
+- [ ] **TST-16** Screenshot/smoke job under Xvfb for every PR. S
+- [ ] **TST-17** Deterministic clock/network fakes for gateway and scheduler
+      tests. S
+- [ ] **TST-18** Document the test pyramid and how to add a test with evidence. S
+
+## M2 — Agent capability depth (P1–P2)
+
+- [ ] **AGT-01** Tool-call validation and one-shot repair: reject malformed
+      JSON, ask the model to fix it, cap retries, never execute a partial call. M
+- [ ] **AGT-02** Per-turn and per-session token/cost budgets with a pre-flight
+      estimate and a visible meter; hard stop + summary. M
+- [ ] **AGT-03** Structured-output enforcement for plans, tasks and pipeline
+      JSON, with schema validation and repair. M
+- [ ] **AGT-04** Repository map / semantic retrieval: tree-sitter symbol index,
+      incremental updates, ranking for context selection. L
+- [ ] **AGT-05** Optional embedding index with a local store, privacy default
+      off, explicit enablement. L
+- [ ] **AGT-06** Context compaction quality: keep tool results, drop chatter,
+      summarize with the cheap model, test on long transcripts. M
+- [ ] **AGT-07** Subagent worktree isolation: each child gets a worktree, with
+      diff/merge review and conflict resolution. L
+- [ ] **AGT-08** Parallel tool execution for independent read-only calls, with
+      ordering guarantees in the transcript. M
+- [ ] **AGT-09** Model routing: per-task model choice (planner/editor/summarizer)
+      and a fallback chain, not a single fallback. M
+- [ ] **AGT-10** Long-running job manager: background runs survive panel
+      switches, are resumable, and report progress in the inbox. L
+- [ ] **AGT-11** Mid-run steering: queue a user message while the agent works
+      and inject it at the next safe boundary. M
+- [ ] **AGT-12** Prompt-injection defense: mark web/file/MCP output as untrusted,
+      require confirmation for state-changing actions derived from it, and log
+      blocked attempts. L
+- [ ] **AGT-13** Memory retrieval (not just storage): relevance-ranked recall
+      with decay, user editing, per-project scoping. M
+- [ ] **AGT-14** Plan persistence: the task list survives restart and is
+      editable by the user. S
+- [ ] **AGT-15** Cross-conversation task continuation ("continue what you did
+      yesterday in this project"). M
+- [ ] **AGT-16** Tool result budget: clip large outputs with a "read more"
+      artifact link instead of truncation. S
+- [ ] **AGT-17** Deterministic tool ordering and idempotency keys for retries
+      after gateway failures. M
+- [ ] **AGT-18** MCP hardening: health checks, reconnect, schema cache,
+      per-server permissions, tool allowlist. M
+- [ ] **AGT-19** Local model profile: detect no-tool-call support, degrade to
+      text protocol, warn in the picker. M
+- [ ] **AGT-20** Multi-root / monorepo workspaces with per-root rules and
+      search scope. M
+- [ ] **AGT-21** Codebase-wide rename/refactor tool backed by LSP, with preview
+      and checkpoint. L
+- [ ] **AGT-22** Agent self-check before "done": run tests/linters when the
+      workspace defines them, and report failures instead of claiming success. M
+
+## M3 — Editor / browser / terminal / git depth (P2)
+
+- [ ] **EDT-01** Undo/redo stack in the editor, per tab, surviving tab switch. M
+- [ ] **EDT-02** Unsaved-buffer recovery after a crash (autosave + restore
+      prompt). M
+- [ ] **EDT-03** Large-file guard: binary detection, size cap, read-only mode. S
+- [ ] **EDT-04** External file-change watcher: reload or warn on conflict. M
+- [ ] **EDT-05** LSP server lifecycle: install/update, per-workspace restart,
+      crash recovery, diagnostics panel. M
+- [ ] **EDT-06** LSP UX: code actions menu, rename preview, format-on-save
+      toggle surfaced. M
+- [ ] **EDT-07** Terminal profiles (shell, env, cwd), session restore, and a
+      clear warning that terminal tabs bypass the sandbox. S
+- [ ] **EDT-08** Terminal command capture for the agent: let the model see the
+      last N commands and output with consent. M
+- [ ] **EDT-09** Git: merge/rebase conflict UI, stash, tags, submodules,
+      worktrees panel. L
+- [ ] **EDT-10** Git credentials: never store tokens in the repo; keyring
+      integration and failure messages that name the auth method. M
+- [ ] **EDT-11** Search: replace preview, per-result toggle, ignore-rule editor,
+      binary/large-file skip, result cap. M
+- [ ] **EDT-12** Browser: persistent-profile opt-in with a clear cookie warning. M
+- [ ] **EDT-13** Browser: proxy, basic auth and client certificates. M
+- [ ] **EDT-14** Browser: downloads land in the workspace only with approval;
+      show a download shelf. S
+- [ ] **EDT-15** Browser: per-domain policy (allow/deny navigation) for agent
+      runs. M
+- [ ] **EDT-16** Computer use: Windows and macOS backends verified, HiDPI
+      mapping, permission onboarding, per-action approval. L (with M7)
+
+## M4 — Security & trust (P1–P2)
+
+- [ ] **SEC-01** Per-tool permission scopes: once / this session / this project /
+      always, with a visible grant list and revocation. M
+- [ ] **SEC-02** Audit log: every allowed/denied action, exportable, redacted. M
+- [ ] **SEC-03** Egress policy: per-tool network allowlist, proxy support,
+      block-by-default option for the sandbox. L
+- [ ] **SEC-04** Secret scanning before context injection: detect keys in files
+      about to be read and warn/mask. M
+- [ ] **SEC-05** Windows sandbox backend (Job Objects + restricted token) and
+      macOS sandbox profile; verify with the same canary methodology. L (with M7)
+- [ ] **SEC-06** TOCTOU-safe path handling via a native helper
+      (`openat2(RESOLVE_BENEATH)` on Linux, `O_NOFOLLOW` walks elsewhere). L
+- [ ] **SEC-07** Supply chain: pinned dependency versions, `pub deps` audit,
+      SBOM (SPDX/CycloneDX), dependency-update policy. M
+- [ ] **SEC-08** Reproducible release builds or a documented, verified build
+      recipe. L
+- [ ] **SEC-09** Code signing: Linux repo signing, Windows Authenticode, macOS
+      Developer ID + notarization. L (with M6/M7)
+- [ ] **SEC-10** Threat model document covering prompt injection, malicious
+      workspace content, MCP servers, browser pages and update channel. M
+- [ ] **SEC-11** Security policy (`SECURITY.md`), private disclosure flow, CVE
+      response runbook. S
+- [ ] **SEC-12** Crash reporter with scrubbed payloads and explicit consent. M
+      (with M6)
+- [ ] **SEC-13** Data retention controls: purge conversations, journals, logs,
+      artifacts; documented locations and an uninstall `--purge`. S
+- [ ] **SEC-14** Encryption key rotation and recovery flow for the file vault. M
+- [ ] **SEC-15** Independent penetration test of the tool-execution boundary;
+      publish the summary. L
+- [ ] **SEC-16** Redaction coverage test: feed known secret shapes through every
+      sink (transcript, logs, journal, crash dump) and diff for leaks. M
+
+## M5 — Product UX, docs, i18n, a11y (P2)
+
+- [ ] **UX-01** First-run onboarding: workspace choice, provider/key setup, test
+      connection, sample task. M
+- [ ] **UX-02** Settings search and a "reset section" action. S
+- [ ] **UX-03** i18n infrastructure (`flutter_localizations` + ARB), extract all
+      strings, ship one extra language to prove the pipeline. L
+- [ ] **UX-04** Accessibility: semantics labels, focus order, keyboard-only
+      navigation, visible focus, high-contrast theme, reduced motion. L
+- [ ] **UX-05** Light theme parity and a theme audit. M
+- [ ] **UX-06** Shortcut customization with conflict detection and reset. M
+- [ ] **UX-07** Actionable errors everywhere: cause, next step, copyable
+      diagnostics, "open logs". M
+- [ ] **UX-08** Empty/loading/error states for every panel. S
+- [ ] **UX-09** Update UX: progress, channel selection, rollback on failed start. M
+- [ ] **UX-10** Multi-window support and state sync (or an explicit single-window
+      decision documented). L
+- [ ] **UX-11** Notifications: verify delivery on Linux/macOS/Windows, make them
+      actionable (open run, cancel). M (with M7)
+- [ ] **UX-12** In-app help: command reference, tool list, permission semantics,
+      sandbox modes. M
+- [ ] **UX-13** User guide + troubleshooting docs with screenshots. M
+- [ ] **UX-14** Telemetry consent screen and a privacy policy page. S (with M6)
+- [ ] **UX-15** Cost/usage page: tokens per model per day, budget alerts. M
+- [ ] **UX-16** Workspace health check (missing tools, no git, unwritable dir,
+      sandbox unavailable) shown before the first run. S
+
+## M6 — Distribution, updates & ops (P1–P2)
+
+- [ ] **DIST-01** `rpm` package and a Fedora install test. S
+- [ ] **DIST-02** AppImage build + smoke test. M
+- [ ] **DIST-03** Flatpak (sandbox-aware manifest) and Snap. M
+- [ ] **DIST-04** apt repository with signed `Release`/`Packages` and a GPG key. M
+- [ ] **DIST-05** Update server: manifest hosting, staged rollout by channel,
+      kill-switch for a bad build, rollback. L
+- [ ] **DIST-06** Key management: production signing key in an HSM or CI secret,
+      rotation plan, published fingerprint. M
+- [ ] **DIST-07** Delta updates or at least compressed artifact size budget
+      (< 12 MB tarball). S
+- [ ] **DIST-08** Uninstall/purge script and documented data locations. S
+- [ ] **DIST-09** Desktop integration: `%U` file/URL handling, MIME types,
+      "Open with", taskbar grouping on all three platforms. M
+- [ ] **DIST-10** Crash-report backend with symbol/dSYM upload and consent. M
+- [ ] **DIST-11** Metrics: opt-in crash-free sessions, startup time, update
+      success rate. M
+- [ ] **DIST-12** Release notes generation from conventional commits. S
+- [ ] **DIST-13** Version bump automation: pubspec + `kAppVersion` + changelog in
+      one command. S
+- [ ] **DIST-14** Support bundle: one-click diagnostics zip with redaction. S
+- [ ] **DIST-15** Beta channel with a separate app id/data dir so beta and stable
+      can coexist. M
+
+## M7 — macOS & Windows support (P1)
+
+- [ ] **PLT-01** macOS build on a real host (arm64 + x64), CI runner, launch
+      verification. L
+- [ ] **PLT-02** Windows build on a real host, CI runner, launch verification. L
+- [ ] **PLT-03** macOS keychain credential backend verified. S
+- [ ] **PLT-04** Windows Credential Manager / DPAPI backend. M
+- [ ] **PLT-05** macOS sandbox profile + canary verification. L
+- [ ] **PLT-06** Windows sandbox (Job Objects, restricted token, ACL workspace)
+      + canary verification. L
+- [ ] **PLT-07** macOS notarization, stapling and Gatekeeper check. M
+- [ ] **PLT-08** Windows Authenticode signing and SmartScreen check. M
+- [ ] **PLT-09** macOS notification + accessibility-permission onboarding. S
+- [ ] **PLT-10** Windows notification + input backend for computer use. M
+- [ ] **PLT-11** Path handling audit: case-insensitive volumes, UNC paths, drive
+      letters, 260-char limits. M
+- [ ] **PLT-12** Terminal: PowerShell/cmd profiles on Windows, login shell on
+      macOS, PTY edge cases. M
+- [ ] **PLT-13** Platform test matrix in CI and a published support matrix. M
+- [ ] **PLT-14** Update all docs/reports to state per-platform verification
+      status honestly. S
+
+## M8 — Team / cloud platform (P3)
+
+Largest untouched block. Do not start before M0–M1 are green.
+
+- [ ] **CLD-01** Accounts and auth (OIDC), device flow for the desktop client. L
+- [ ] **CLD-02** Org / workspace / project model with membership and roles. L
+- [ ] **CLD-03** Settings and agent-config sync across devices. L
+- [ ] **CLD-04** Conversation sync with end-to-end encryption option and a clear
+      key-recovery story. XL
+- [ ] **CLD-05** Shared sessions: invite, read-only vs co-drive, presence. XL
+- [ ] **CLD-06** Cloud agent execution: container per run, artifact upload,
+      quota, logs. XL
+- [ ] **CLD-07** Job queue with fair scheduling, cancellation and retries. L
+- [ ] **CLD-08** RBAC + SSO (SAML/OIDC) + SCIM provisioning. XL
+- [ ] **CLD-09** Org policy: enforced sandbox mode, model allowlist, egress
+      rules, managed config. L
+- [ ] **CLD-10** Audit log streaming (SIEM export). M
+- [ ] **CLD-11** Usage metering, plans, quotas and billing integration. XL
+- [ ] **CLD-12** Admin console (users, usage, policy, billing). XL
+- [ ] **CLD-13** Marketplace for skills / agents / MCP presets with review and
+      signing. XL
+- [ ] **CLD-14** Remote MCP registry with OAuth verification and trust labels. L
+- [ ] **CLD-15** Compliance groundwork: GDPR/DPA, data residency, retention,
+      subprocessor list. L
+- [ ] **CLD-16** SOC 2 readiness (controls, evidence, incident process). XL
+- [ ] **CLD-17** Abuse controls: rate limits, content policy hooks, spend caps. M
+- [ ] **CLD-18** Status page, SLOs and on-call runbooks. M
+
+## M9 — Performance budgets (P2)
+
+- [ ] **PERF-01** Startup budget: cold start < 2 s to first frame on a mid-range
+      machine; measure in CI. M
+- [ ] **PERF-02** Idle CPU/memory budget; no background polling when unfocused. M
+- [ ] **PERF-03** Large-repo indexing: 100k-file tree opens and searches within
+      a stated budget; incremental updates. L
+- [ ] **PERF-04** Streaming UI at 60 fps under token flood; virtualize the
+      transcript and tool cards. M
+- [ ] **PERF-05** Memory ceiling for long sessions; journal and artifact caps. M
+- [ ] **PERF-06** Battery/thermal check on laptops for idle and streaming. S
+- [ ] **PERF-07** Benchmark suite wired into CI with regression thresholds. M
+- [ ] **PERF-08** Document measured numbers in the release report. S
+
+## Legal, community, compliance (P2–P3)
+
+- [ ] **LGL-01** Choose and add a license. S
+- [ ] **LGL-02** `CONTRIBUTING.md`, code of conduct, issue/PR templates. S
+- [ ] **LGL-03** Third-party notices and license audit of dependencies. S
+- [ ] **LGL-04** Privacy policy and telemetry documentation. S
+- [ ] **LGL-05** EULA / terms for a distributed binary. S
+- [ ] **LGL-06** Trademark/branding review (name, icon, "Antigravity" use). S
+- [ ] **LGL-07** Accessibility statement (VPAT-style summary). M
+- [ ] **LGL-08** Export-control review for the crypto and agent features. S
+
+---
+
+## Release blockers → task mapping
+
+| Blocker (from `RELEASE_READINESS.md`) | Tasks |
+| --- | --- |
+| Sandbox enforcement unproven | VER-01, VER-02, SEC-05, SEC-06, PLT-05, PLT-06 |
+| Browser rendering unverified | VER-05, VER-06, EDT-12..15 |
+| OS keyring unverified | VER-03, VER-04, PLT-03, PLT-04 |
+| Linux-only | PLT-01..14 |
+| Placeholder update channel / key | VER-13, DIST-05, DIST-06, TST-13 |
+| TOCTOU path race | SEC-06 |
+| Terminal bypasses gate | EDT-07, EDT-08 |
+| No CI | TST-11, TST-12, TST-13 |
+| No live provider evidence | VER-07, TST-08 |
+| Approval/recovery UI unautomated | VER-09, VER-10, TST-02 |
+
+## Suggested first 10 (one week)
+
+1. TST-11 — CI workflow (tests + build + install test).
+2. VER-01 — sandbox canary on a real kernel.
+3. VER-09 / VER-10 — automate approval and recovery UI.
+4. VER-05 — browser probe PASS (pick a host where Chromium runs).
+5. TST-15 — fix `flutter analyze` and gate on it.
+6. TST-09 — coverage measurement with a floor.
+7. VER-13 + DIST-05 — real update channel.
+8. SEC-01 — per-tool permission scopes.
+9. AGT-01 — tool-call repair loop.
+10. UX-01 — first-run onboarding.
+
+## Explicit non-goals
+
+- No embedded webview, no Electron, no VS Code shell (product constraint).
+- No mobile or web client in this plan; the desktop app is the product.
+- No unverifiable claims: a task stays open until its evidence exists, and
+  `RELEASE_READINESS.md` is the single source of truth for what ships.

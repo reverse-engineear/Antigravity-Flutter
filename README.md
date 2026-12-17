@@ -103,6 +103,9 @@ ready):
   surface, host probe result and the unverified rendering path.
 - [`RELEASE_READINESS.md`](RELEASE_READINESS.md) — build, package, install and
   upgrade evidence, plus the prioritized release blockers.
+- [`task.md`](task.md) — the full backlog to a complete, shippable product:
+  165 tasks across verification, tests, agent depth, security, UX, distribution,
+  cross-platform and cloud, with milestones and estimates.
 
 ## Run it
 
