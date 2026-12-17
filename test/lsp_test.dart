@@ -207,6 +207,13 @@ void main() {
     });
   });
 
+  test('install hints are actionable and never run anything', () {
+    expect(lspInstallHint('gopls'), contains('go install'));
+    expect(lspInstallHint('pyright'), contains('npm install'));
+    expect(lspInstallHint('dart'), contains('Flutter'));
+    expect(lspInstallHint('unknown-ls'), contains('lsp.json'));
+  });
+
   group('client', () {
     test('starts a server, publishes diagnostics and serves every feature',
         () async {
@@ -341,6 +348,52 @@ void main() {
 
       await manager.close(path);
       expect(manager.diagnosticsFor(path), isEmpty);
+      await manager.dispose();
+      await dir.delete(recursive: true);
+    });
+
+
+    test('a crashed server restarts once, then stays down until restart',
+        () async {
+      final dir = await Directory.systemTemp.createTemp('lsp-crash');
+      await Directory('${dir.path}/lib').create(recursive: true);
+      final manager = LspManager(servers: [
+        LspServerConfig(
+          name: 'crash',
+          command: _dartExecutable,
+          args: [
+            '${Directory.current.path}/test/fixtures/crashing_lsp_server.dart',
+          ],
+          extensions: ['.dart'],
+        ),
+      ])
+        ..workspace = dir.path;
+      final exits = <String>[];
+      manager.onServerExit = (server, reason) => exits.add('$server: $reason');
+
+      await manager.open('lib/a.dart', 'int x;\n');
+      final first = DateTime.now().add(const Duration(seconds: 20));
+      while (DateTime.now().isBefore(first) &&
+          manager.crashCountFor('crash') < 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(manager.crashCountFor('crash'), 1);
+      expect(exits.single, contains('crash:'));
+      expect(manager.isBlocked('crash'), isFalse,
+          reason: 'the first crash gets one lazy restart');
+
+      // The next request starts the replacement, which crashes again.
+      await manager.change('lib/a.dart', 'int y;\n');
+      final second = DateTime.now().add(const Duration(seconds: 20));
+      while (DateTime.now().isBefore(second) &&
+          manager.crashCountFor('crash') < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(manager.crashCountFor('crash'), 2);
+      expect(manager.isBlocked('crash'), isTrue);
+      expect(manager.failureFor('crash'), contains('Restart servers'));
+      expect(await manager.clientFor('lib/a.dart'), isNull);
+
       await manager.dispose();
       await dir.delete(recursive: true);
     });

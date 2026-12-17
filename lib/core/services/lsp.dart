@@ -502,6 +502,39 @@ class LspServerConfig {
 /// Servers the editor tries when the workspace does not configure its own.
 /// Each one is probed first, so a machine without `gopls` simply gets no Go
 /// intelligence instead of a broken tab.
+/// A copyable install/update command for the common servers. The app never
+/// runs a package manager on its own: the Settings chip shows this text so a
+/// missing binary is actionable without silently changing the host.
+String lspInstallHint(String name) {
+  switch (name.toLowerCase()) {
+    case 'dart':
+      return 'Ships with the Flutter/Dart SDK on PATH; run `flutter upgrade` to update.';
+    case 'typescript':
+    case 'typescript-language-server':
+      return 'npm install -g typescript typescript-language-server';
+    case 'pyright':
+      return 'npm install -g pyright';
+    case 'gopls':
+      return 'go install golang.org/x/tools/gopls@latest';
+    case 'rust-analyzer':
+      return 'rustup component add rust-analyzer';
+    case 'clangd':
+      return 'Install clangd from your distribution (clangd package) or LLVM releases.';
+    case 'bashls':
+      return 'npm install -g bash-language-server';
+    case 'lua':
+    case 'lua-language-server':
+      return 'Install lua-language-server from your package manager or its releases.';
+    case 'css':
+    case 'html':
+    case 'json':
+    case 'eslint':
+      return 'npm install -g vscode-langservers-extracted (or the matching server).';
+    default:
+      return 'Install the command on PATH, or set command/args in .antigravity/lsp.json.';
+  }
+}
+
 const List<LspServerConfig> kDefaultLspServers = [
   LspServerConfig(
     name: 'dart',
@@ -1129,6 +1162,9 @@ class LspManager {
   final Map<String, LspClient> _clients = {};
   final Map<String, Future<LspClient?>> _starting = {};
   final Map<String, String> _failures = {};
+  final Set<String> _blocked = {};
+  final Map<String, int> _crashCounts = {};
+  final Map<String, DateTime> _lastCrash = {};
   final Map<String, List<LspDiagnostic>> diagnostics = {};
   final Map<String, int> _versions = {};
   final Map<String, String> _texts = {};
@@ -1176,9 +1212,17 @@ class LspManager {
       .where((d) => d.severity == LspSeverity.warning)
       .length;
 
+  /// Crashes seen for a server since it was last restarted explicitly.
+  int crashCountFor(String server) => _crashCounts[server] ?? 0;
+
+  /// A server that crashed twice inside the restart window stays down until the
+  /// user presses *Restart servers*, so a broken binary cannot spawn-loop.
+  bool isBlocked(String server) => _blocked.contains(server);
+
   Future<LspClient?> clientFor(String path) {
     final config = configFor(path);
     if (config == null) return Future.value(null);
+    if (_blocked.contains(config.name)) return Future.value(null);
     final existing = _clients[config.name];
     if (existing != null) return Future.value(existing);
     final pending = _starting[config.name];
@@ -1198,12 +1242,38 @@ class LspManager {
         root: workspace,
         onNotification: _onNotification,
       );
+      // A running server can still die later. Remove it and allow one lazy
+      // restart; a second crash within the window blocks it.
+      connection.onExit = (reason) => _onClientExit(config, reason);
       _clients[config.name] = client;
       return client;
     } catch (error) {
       _failures[config.name] = '$error';
       return null;
     }
+  }
+
+  void _onClientExit(LspServerConfig config, String reason) {
+    _clients.remove(config.name);
+    _failures[config.name] = 'crashed: $reason';
+    onServerExit?.call(config.name, reason);
+    final now = DateTime.now();
+    final last = _lastCrash[config.name];
+    final withinWindow =
+        last != null && now.difference(last) < const Duration(seconds: 30);
+    final count = withinWindow ? (_crashCounts[config.name] ?? 1) + 1 : 1;
+    _crashCounts[config.name] = count;
+    _lastCrash[config.name] = now;
+    final hasOpenDocs =
+        _open.any((path) => configFor(path)?.name == config.name);
+    if (count == 1 && hasOpenDocs) {
+      // The next request starts a fresh process and reopens its document.
+      _failures[config.name] = 'crashed: $reason (restarted once)';
+      return;
+    }
+    _blocked.add(config.name);
+    _failures[config.name] =
+        'crashed twice: $reason. Restart servers to try again.';
   }
 
   void _onNotification(String method, Map<String, dynamic> params) {
@@ -1496,6 +1566,9 @@ class LspManager {
     }
     _clients.clear();
     _starting.clear();
+    _blocked.clear();
+    _crashCounts.clear();
+    _lastCrash.clear();
     diagnostics.clear();
     _versions.clear();
     _texts.clear();

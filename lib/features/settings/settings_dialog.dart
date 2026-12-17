@@ -700,6 +700,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
                                           .contains(config.name),
                                       failure:
                                           state.lsp.failureFor(config.name),
+                                      blocked:
+                                          state.lsp.isBlocked(config.name),
                                     ),
                                 ],
                               ),
@@ -1544,11 +1546,13 @@ class _ServerChip extends StatelessWidget {
   final String name;
   final bool running;
   final String? failure;
+  final bool blocked;
 
   const _ServerChip({
     required this.name,
     required this.running,
     required this.failure,
+    this.blocked = false,
   });
 
   @override
@@ -1562,9 +1566,15 @@ class _ServerChip extends StatelessWidget {
         ? 'running'
         : failure == null
             ? 'idle'
-            : 'unavailable';
+            : blocked
+                ? 'crashed'
+                : 'unavailable';
+    final hint = lspInstallHint(name);
     return Tooltip(
-      message: failure ?? 'Starts the first time a matching file is opened.',
+      message: [
+        failure ?? 'Starts the first time a matching file is opened.',
+        hint,
+      ].join('\n\n'),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
