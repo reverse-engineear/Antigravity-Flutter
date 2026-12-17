@@ -42,6 +42,11 @@ class Storage {
     }
   }
 
+  /// Resolves and creates the support directory. Most callers go through
+  /// [readJson]/[writeJson]; this is for services that need a real path (the
+  /// support bundle, the tool-output log) before their first file operation.
+  Future<void> ensureDirectory() => _ensure();
+
   Future<void> _restrict(String path, String mode) async {
     if (!enforcePermissions || Platform.isWindows) return;
     try {

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../core/models/models.dart';
 import '../../core/services/mcp.dart';
 import '../../core/services/cost.dart';
+import '../../core/services/support_bundle.dart';
 import '../../core/services/updates.dart';
 import '../../core/services/workspace_health.dart';
 import '../../core/state/app_state.dart';
@@ -564,6 +565,18 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
           _divider(),
           HubSettingRow(
+            label: 'Support bundle',
+            description: 'A zip with the app version, platform, settings, run '
+                'journal and recent tool logs for a bug report. Conversations, '
+                'credentials, OAuth tokens and editor buffers are excluded; '
+                'paths are rewritten to ~.',
+            trailing: HubGhostButton(
+              label: 'Create',
+              onTap: _createSupportBundle,
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
             label: 'Workspace health',
             description: 'Folder, write access, git, shell and the active '
                 'sandbox mode. Run this before pointing the agent at a new '
@@ -951,6 +964,85 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             '(${widget.state.secretsDescription}).';
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _createSupportBundle() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: HubColors.panel,
+        title: Text('Create support bundle?', style: hubText(15)),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Included: app version, OS, settings, run journal, usage '
+                'counters, permissions and the 10 most recent tool-output logs.',
+                style: hubText(12.5, color: HubColors.textDim),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Not included: conversations, API keys, the credential vault, '
+                'MCP OAuth tokens and unsaved editor buffers. Included text is '
+                'redacted before zipping. Nothing is uploaded.',
+                style: hubText(12.5, color: HubColors.textDim),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(false),
+          ),
+          HubGhostButton(
+            label: 'Create bundle',
+            onTap: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final result = await widget.state.createSupportBundle();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: HubColors.panel,
+        title: Text('Support bundle created', style: hubText(15)),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SelectableText(result.path, style: hubText(12.5)),
+              const SizedBox(height: 8),
+              Text(
+                '${(result.bytes / 1024).toStringAsFixed(1)} KiB · '
+                '${result.entries.length} files · '
+                '${result.redactions} redaction(s)',
+                style: hubText(12, color: HubColors.textDim),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                result.entries.join(', '),
+                style: hubText(11.5, color: HubColors.textFaint),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          HubGhostButton(
+            label: 'Close',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
     );
   }
 

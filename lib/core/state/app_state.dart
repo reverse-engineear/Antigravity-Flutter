@@ -32,6 +32,7 @@ import '../services/policy.dart';
 import '../services/pipeline.dart';
 import '../services/rules.dart';
 import '../services/storage.dart';
+import '../services/support_bundle.dart';
 import '../services/subagent.dart';
 import '../services/terminal.dart';
 import '../services/tools.dart';
@@ -3299,6 +3300,24 @@ Guidelines:
     _persist();
     notifyListeners();
     return report.moved > 0;
+  }
+
+  /// Builds a redacted diagnostics zip on explicit request. Conversations,
+  /// credentials, OAuth tokens and editor buffers are on the service's
+  /// exclusion list.
+  Future<SupportBundleResult> createSupportBundle({String? destination}) {
+    return SupportBundle.write(
+      storage: settingsStore.storage,
+      redactor: redactor,
+      appVersion: kAppVersion,
+      destination: destination ?? '',
+      extra: {
+        'workspace': settings.workspacePath,
+        'sandboxMode': sandboxMode.name,
+        'secretsBackend': settings.secretsBackend,
+        'model': selectedModel.label,
+      },
+    );
   }
 
   Future<void> stashEditorBuffer(String path, String text) =>

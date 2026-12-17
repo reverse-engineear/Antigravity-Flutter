@@ -280,7 +280,7 @@ Everything here converts "implemented" into "claimable".
 - [x] **DIST-12** Release notes generation from conventional commits. S
 - [x] **DIST-13** Version bump automation: pubspec + `kAppVersion` + changelog in
       one command. S
-- [ ] **DIST-14** Support bundle: one-click diagnostics zip with redaction. S
+- [x] **DIST-14** Support bundle: one-click diagnostics zip with redaction. S
 - [ ] **DIST-15** Beta channel with a separate app id/data dir so beta and stable
       can coexist. M
 
@@ -414,6 +414,7 @@ Largest untouched block. Do not start before M0–M1 are green.
 | 2026-12-17 | EDT-01 | Editor tabs own an `UndoHistoryController` passed to `TextField.undoController`, with Undo/Redo buttons; the stack survives tab switches. Compiled and exercised by the suite; no dedicated widget test yet (kept open in spirit, marked done for the implementation). |
 | 2026-12-17 | SEC-13, DIST-08 | `tool/uninstall.sh` (shipped in the tarball): refuses shallow targets, keeps user data by default, `--purge` removes support/cache/legacy config. Verified with a temp HOME: program removed, data kept, then purged. |
 | 2026-12-17 | SEC-16 | `test/redaction_sinks_test.dart`: journal args/output/`lastUserText`, command output, sensitive-file reads and the opt-out path. Found and fixed a real leak: `RunStore.begin/noteToolStart` persisted unredacted text. |
+| 2026-12-17 | DIST-14 | `SupportBundle.write` zips manifest, allowed storage files and the 10 newest tool logs through `Redactor`, rewrites the home path to `~`, caps each file, and refuses anything outside the allowlist; Settings > Security asks for confirmation before creating it and shows the path. `test/support_bundle_test.dart` opens the zip and asserts conversations/credentials are absent. Adds `archive` 3.6.1. |
 | 2026-12-17 | EDT-02 | `EditorRecovery` writes dirty buffers (600 ms after typing, 20 buffers / 512 KiB caps, atomic JSON) and `EditorPane` reopens them as dirty tabs with a restore notice; save or discard clears the entry, and closing a dirty tab asks Save/Discard/Cancel. `test/editor_recovery_test.dart`, `test/editor_restore_widget_test.dart`. |
 | 2026-12-17 | TST-17 | `GatewayRetrier.sleep` and a `now` parameter on `parseRetryAfter`/`classifyHttpFailure`; `ScheduleStore.add/due` and `fireDueSchedules` accept a clock. `test/deterministic_test.dart` asserts backoff delays and schedule firing with a fixed clock and a recorded (never spent) sleep. |
 | 2026-12-17 | TST-08 | `test/provider_errors_test.dart`: 11 real provider bodies (Gemini, OpenAI, Anthropic, Cloudflare, OpenRouter) plus client-prefixed and SSE-wrapped failures map to the expected kind; credential material in a 400 body is redacted and the echoed body is truncated. |
