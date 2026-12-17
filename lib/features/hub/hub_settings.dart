@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/services/mcp.dart';
+import '../../core/services/model_profile.dart';
 import '../../core/services/cost.dart';
 import '../../core/services/support_bundle.dart';
 import '../../core/services/updates.dart';
@@ -1681,6 +1682,16 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           )),
       _section('Model Quota'),
       HubCard(children: [
+        HubSettingRow(
+          label: widget.state.selectedModel.label,
+          eyebrow: 'Selected model',
+          description: 'Capabilities: '
+              '${profileFor(widget.state.selectedModel).description}. A model without '
+              'tool calls answers in text only; switch models to edit files.',
+          trailing: const Icon(Icons.memory, size: 15,
+              color: HubColors.textDim),
+        ),
+        _divider(),
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
