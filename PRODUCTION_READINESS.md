@@ -21,13 +21,16 @@ them is hidden behind a success claim.
 | Hub chat thread + streaming bubbles | Runtime verified (UI), Automated-test verified (streaming) | Seeded conversation rendered; `test/streaming_test.dart` |
 | Composer menus (model, project, “+”, slash, @) | Runtime verified (UI) | Screenshots `w_model`, `w_proj`, `w_plus`; real model list loaded from settings |
 | Settings persistence | Runtime verified | `/root/.local/share/com.example.antigravity_flutter/antigravity_flutter/settings.json` survives restarts |
+| Hub settings pages (General, Application, Appearance, Shortcuts, Notifications, Models, Plugins, Browser) | Runtime verified | Each page opened and captured; Interface Layout, Application toggles and Notification volume persisted to `settings.json` |
+| Hub projects + sidebar 3-dot menu | Runtime verified | Project row selected, menu opened, Archive hid the row, Archived Only revealed it, Unarchive restored it, state persisted |
+| MCP registration (form + JSON import) | Runtime verified | Imported `{"mcpServers":{"echo-py":{"command":"python3 …/mcp_echo_server.py"}}}`; row reached `Connected · 1 tool`; full command line split into command + args |
 | Automations scheduling | Runtime verified + unit tested | 30 s ticker, `fireDueSchedules`, inbox fallback; `test/automation_test.dart` |
 | Development pipeline (Node, Python, Flutter) | Runtime verified | Three `verified` reports (`E2E_TEST_RESULTS.md`) |
 | Development pipeline (Android) | Blocked | No gradle/SDK/device in this image |
 | Autonomous repair loop | Runtime verified | Flutter package-name repair, rebuild and retest green |
 | Multi-agent delegation | Runtime verified | 4 agents, exclusive ownership, 22 tests pass |
 | Subagent cancellation | Runtime verified | Cancelled a live run at 3 s, reported `cancelled`, exit 2 |
-| Test suite | Runtime verified | 184 tests pass (`flutter test`) |
+| Test suite | Runtime verified | 189 tests pass (`flutter test`) |
 | MCP stdio (live model) | Runtime verified | Server added in Plugins, tools advertised, model called `mcp__…` tools, results rendered; enable switch and Connecting→Connected states captured |
 | Local workspace/git/terminal/LSP | Automated-test verified | 20+ test files; not re-exercised against live services here |
 | MCP streamable HTTP + OAuth | Automated-test verified | `test/mcp_test.dart`, `test/mcp_oauth_test.dart`; no live remote server reachable from this image |

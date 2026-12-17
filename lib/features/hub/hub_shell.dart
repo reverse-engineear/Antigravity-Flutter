@@ -73,7 +73,7 @@ class _HubShellState extends State<HubShell> {
                   _automationsOpen = true;
                   _settingsOpen = false;
                 }),
-                onPlugins: () => _openSettings(4),
+                onPlugins: () => _openSettings(HubSettingsModal.tabIndex('Plugins')),
                 onSettings: () => _openSettings(0),
                 onSelect: (c) => _select(state, c),
               ),
@@ -117,7 +117,7 @@ class _HubShellState extends State<HubShell> {
                                     onTab: (tab) => setState(() {
                                       _sideTab = _sideTab == tab ? null : tab;
                                     }),
-                                    onPlugins: () => _openSettings(4),
+                                    onPlugins: () => _openSettings(HubSettingsModal.tabIndex('Plugins')),
                                     onClose: () => setState(() {
                                       _rightPanelOpen = false;
                                       _sideTab = null;
@@ -257,6 +257,25 @@ class _Sidebar extends StatelessWidget {
               ],
             ),
           ),
+          for (final project in state.visibleProjects)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: _ProjectRow(
+                state: state,
+                project: project,
+                selected: project.id == state.settings.activeProjectId &&
+                    !automationsOpen,
+                onOpen: () => state.selectProject(project.id),
+                onNewConversation: () {
+                  state.selectProject(project.id);
+                  onNewConversation();
+                },
+                onSettings: () {
+                  state.selectProject(project.id);
+                  onSettings();
+                },
+              ),
+            ),
           if (conversations.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 10, 4),
@@ -307,6 +326,232 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
+class _ProjectRow extends StatefulWidget {
+  final AppState state;
+  final ProjectInfo project;
+  final bool selected;
+  final VoidCallback onOpen;
+  final VoidCallback onNewConversation;
+  final VoidCallback onSettings;
+
+  const _ProjectRow({
+    required this.state,
+    required this.project,
+    required this.selected,
+    required this.onOpen,
+    required this.onNewConversation,
+    required this.onSettings,
+  });
+
+  @override
+  State<_ProjectRow> createState() => _ProjectRowState();
+}
+
+class _ProjectRowState extends State<_ProjectRow> {
+  bool _hover = false;
+
+  Future<void> _rename() async {
+    final controller = TextEditingController(text: widget.project.name);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Rename project',
+        children: [
+          TextField(
+            controller: controller,
+            autofocus: true,
+            style: hubText(13),
+            decoration: InputDecoration(
+              hintText: 'Project name',
+              hintStyle: hubText(12.5, color: HubColors.textFaint),
+              filled: true,
+              fillColor: const Color(0xFF141416),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+              ),
+            ),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+          HubPrimaryButton(
+            label: 'Rename',
+            onTap: () => Navigator.of(context).pop(controller.text),
+          ),
+        ],
+      ),
+    );
+    if (value != null) widget.state.renameProject(widget.project.id, value);
+  }
+
+  Future<void> _remove() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Remove project',
+        subtitle:
+            'Removes ${widget.project.name} from the sidebar. Files on disk are not deleted.',
+        children: [
+          Text(widget.project.path,
+              style: hubText(12.5, color: HubColors.textDim)),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(false),
+          ),
+          HubPrimaryButton(
+            label: 'Remove',
+            onTap: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) widget.state.removeProject(widget.project.id);
+  }
+
+  void _action(String value) {
+    switch (value) {
+      case 'new':
+        widget.onNewConversation();
+      case 'open':
+        widget.onOpen();
+      case 'settings':
+        widget.onSettings();
+      case 'rename':
+        _rename();
+      case 'duplicate':
+        widget.state.duplicateProject(widget.project.id);
+      case 'archive':
+        widget.state.setProjectArchived(
+          widget.project.id,
+          !widget.project.archived,
+        );
+      case 'remove':
+        _remove();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final project = widget.project;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Container(
+        height: 30,
+        padding: const EdgeInsets.only(left: 8, right: 2),
+        decoration: BoxDecoration(
+          color: widget.selected
+              ? HubColors.selected
+              : (_hover ? HubColors.hover : Colors.transparent),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onOpen,
+                child: Row(
+                  children: [
+                    Icon(
+                      project.archived
+                          ? Icons.inventory_2_outlined
+                          : Icons.folder_outlined,
+                      size: 15,
+                      color: HubColors.textDim,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        project.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: hubText(13.5, color: HubColors.textBody),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            AnimatedOpacity(
+              opacity: _hover ? 1 : 0,
+              duration: const Duration(milliseconds: 100),
+              child: PopupMenuButton<String>(
+                tooltip: 'Project actions',
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.more_vert,
+                    size: 14, color: HubColors.textDim),
+                iconSize: 14,
+                color: HubColors.menu,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: const BorderSide(color: Color(0xFF303034)),
+                ),
+                onSelected: _action,
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'new',
+                    height: 34,
+                    child: Text('New Conversation',
+                        style: TextStyle(fontSize: 12.5)),
+                  ),
+                  PopupMenuItem(
+                    value: 'open',
+                    height: 34,
+                    child: Text('Open Project',
+                        style: TextStyle(fontSize: 12.5)),
+                  ),
+                  PopupMenuItem(
+                    value: 'settings',
+                    height: 34,
+                    child: Text('Project Settings',
+                        style: TextStyle(fontSize: 12.5)),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'rename',
+                    height: 34,
+                    child: Text('Rename…', style: TextStyle(fontSize: 12.5)),
+                  ),
+                  PopupMenuItem(
+                    value: 'duplicate',
+                    height: 34,
+                    child: Text('Duplicate',
+                        style: TextStyle(fontSize: 12.5)),
+                  ),
+                  PopupMenuItem(
+                    value: 'archive',
+                    height: 34,
+                    child: Text(
+                      project.archived ? 'Unarchive' : 'Archive',
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'remove',
+                    height: 34,
+                    child: const Text('Remove Project',
+                        style:
+                            TextStyle(fontSize: 12.5, color: HubColors.red)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ProjectsMenu extends StatelessWidget {
   final AppState state;
 
@@ -328,8 +573,12 @@ class _ProjectsMenu extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
             side: const BorderSide(color: Color(0xFF303034)),
           ),
-          onSelected: (value) {},
-          itemBuilder: (context) => const [
+          onSelected: (value) {
+            if (value == 'archived') {
+              state.setShowArchivedProjects(!state.showArchivedProjects);
+            }
+          },
+          itemBuilder: (context) => [
             PopupMenuItem(
               height: 34,
               child: Text('Group By Project', style: TextStyle(fontSize: 12.5)),
@@ -358,8 +607,19 @@ class _ProjectsMenu extends StatelessWidget {
               child: Text('Auto Pin', style: TextStyle(fontSize: 12.5)),
             ),
             PopupMenuItem(
+              value: 'archived',
               height: 34,
-              child: Text('Archived Only', style: TextStyle(fontSize: 12.5)),
+              child: Row(
+                children: [
+                  if (state.showArchivedProjects)
+                    const Padding(
+                      padding: EdgeInsets.only(right: 6),
+                      child: Icon(Icons.check,
+                          size: 14, color: HubColors.textBody),
+                    ),
+                  Text('Archived Only', style: TextStyle(fontSize: 12.5)),
+                ],
+              ),
             ),
             PopupMenuItem(
               height: 34,
@@ -416,7 +676,7 @@ class _ProjectsMenu extends StatelessWidget {
       ),
     );
     if (path != null && path.trim().isNotEmpty) {
-      state.updateWorkspace(path.trim());
+      state.addProject('', path.trim());
     }
   }
 }
@@ -678,9 +938,17 @@ class _SidePanelState extends State<_SidePanel> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
               children: [
-                _row(Icons.edit_note_outlined, 'Review', _SideTab.review),
-                _row(Icons.description_outlined, 'Open File', _SideTab.files),
-                _row(Icons.terminal, 'Terminal', _SideTab.terminal),
+                if (widget.state.settings.interfaceLayout != 'Knowledge Work')
+                  _row(Icons.edit_note_outlined, 'Review', _SideTab.review),
+                _row(
+                  Icons.description_outlined,
+                  widget.state.settings.interfaceLayout == 'Knowledge Work'
+                      ? 'Folders'
+                      : 'Open File',
+                  _SideTab.files,
+                ),
+                if (widget.state.settings.interfaceLayout != 'Knowledge Work')
+                  _row(Icons.terminal, 'Terminal', _SideTab.terminal),
                 _row(Icons.public, 'Browser', _SideTab.browser),
                 _row(Icons.extension_outlined, 'Plugins', _SideTab.plugins),
               ],

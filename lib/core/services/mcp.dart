@@ -44,6 +44,110 @@ List<String> splitCommandLine(String input) {
   return parts;
 }
 
+/// Parses MCP server definitions from the JSON shapes other clients use:
+///
+/// ```json
+/// {"mcpServers": {"filesystem": {"command": "npx", "args": ["-y", "..."]}}}
+/// ```
+///
+/// A bare map of name → config, or a single config carrying `name`, also work.
+/// Used by the Import JSON action so a server shown in another client's docs
+/// can be registered without retyping every field.
+List<McpServerConfig> parseMcpConfigJson(String text) {
+  final decoded = jsonDecode(text);
+  if (decoded is! Map) {
+    throw const FormatException('Expected a JSON object.');
+  }
+
+  Map<String, dynamic>? configMap;
+  String? inferredName;
+
+  final servers = decoded['mcpServers'];
+  if (servers is Map) {
+    // {"mcpServers": {"name": {...}}}
+    final result = <McpServerConfig>[];
+    for (final entry in servers.entries) {
+      if (entry.value is! Map) continue;
+      result.add(_mcpConfigFromJson(
+        entry.key.toString(),
+        (entry.value as Map).cast<String, dynamic>(),
+      ));
+    }
+    if (result.isNotEmpty) return result;
+  }
+
+  final direct = decoded.cast<String, dynamic>();
+  if (direct['command'] != null ||
+      direct['url'] != null ||
+      direct['transport'] != null ||
+      direct['type'] != null) {
+    configMap = direct;
+    inferredName = direct['name']?.toString();
+  } else {
+    // {"name": {"command": ...}, ...}
+    final result = <McpServerConfig>[];
+    for (final entry in direct.entries) {
+      if (entry.value is! Map) continue;
+      result.add(_mcpConfigFromJson(
+        entry.key.toString(),
+        (entry.value as Map).cast<String, dynamic>(),
+      ));
+    }
+    if (result.isNotEmpty) return result;
+  }
+
+  if (configMap == null) {
+    throw const FormatException('No MCP server definitions found.');
+  }
+  final name = (inferredName ?? '').trim();
+  if (name.isEmpty) {
+    throw const FormatException('The server needs a name.');
+  }
+  return [_mcpConfigFromJson(name, configMap)];
+}
+
+McpServerConfig _mcpConfigFromJson(
+  String name,
+  Map<String, dynamic> json,
+) {
+  final rawCommand = json['command']?.toString().trim() ?? '';
+  var args = (json['args'] as List?)?.map((e) => e.toString()).toList() ?? [];
+  var command = rawCommand;
+  if (args.isEmpty && rawCommand.contains(' ')) {
+    final parts = splitCommandLine(rawCommand);
+    if (parts.isNotEmpty) {
+      command = parts.first;
+      args = parts.sublist(1);
+    }
+  }
+  final url = json['url']?.toString().trim() ?? '';
+  final type = (json['transport'] ?? json['type'])?.toString().toLowerCase();
+  final transport = url.isNotEmpty ||
+          type == 'http' ||
+          type == 'streamable-http' ||
+          type == 'streamablehttp'
+      ? 'http'
+      : 'stdio';
+  Map<String, String> asStringMap(Object? value) =>
+      (value as Map?)?.map((k, v) => MapEntry(k.toString(), v.toString())) ??
+      <String, String>{};
+  return McpServerConfig(
+    name: (json['name']?.toString().trim().isNotEmpty ?? false)
+        ? json['name'].toString().trim()
+        : name,
+    transport: transport,
+    command: command,
+    args: args,
+    env: asStringMap(json['env']),
+    url: url,
+    headers: asStringMap(json['headers']),
+    enabled: json['enabled'] as bool? ?? json['disabled'] != true,
+    timeoutMs: (json['timeoutMs'] as num?)?.toInt() ??
+        (json['timeout'] as num?)?.toInt() ??
+        30000,
+  );
+}
+
 /// Raised for protocol, transport and server-side MCP failures.
 class McpException implements Exception {
   final String message;

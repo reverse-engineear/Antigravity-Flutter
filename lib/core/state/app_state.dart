@@ -16,6 +16,7 @@ import '../services/lsp.dart';
 import '../services/workspace_fs.dart';
 import '../services/mcp.dart';
 import '../services/mcp_oauth.dart';
+import '../services/notify.dart';
 import '../services/policy.dart';
 import '../services/pipeline.dart';
 import '../services/rules.dart';
@@ -103,6 +104,9 @@ class AppState extends ChangeNotifier {
 
   /// Live MCP connections and their discovered tools.
   final McpManager mcp = McpManager();
+
+  /// System notifications and chimes for finished agent turns.
+  final DesktopNotifier notifier = DesktopNotifier();
 
   /// Language servers for the open workspace. Started lazily per file type.
   LspManager lsp = LspManager();
@@ -292,6 +296,17 @@ class AppState extends ChangeNotifier {
     await settingsStore.load();
     await conversationStore.load();
     settings = settingsStore.settings;
+    if (settings.projects.isEmpty && settings.workspacePath.trim().isNotEmpty) {
+      // Existing installs predate the project list; expose their workspace as
+      // the first project so the sidebar row and its menu are reachable.
+      final project = ProjectInfo(
+        id: uniqueId(),
+        name: _projectNameFor(settings.workspacePath),
+        path: settings.workspacePath.trim(),
+      );
+      settings.projects.add(project);
+      settings.activeProjectId = project.id;
+    }
     selectedModel =
         _findModel(settings.defaultModelLabel) ?? kBuiltinModels.first;
     if (conversations.isEmpty) {
@@ -574,6 +589,180 @@ class AppState extends ChangeNotifier {
       _configureFs();
       unawaited(_configureLsp());
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Projects
+  // -------------------------------------------------------------------------
+
+  List<ProjectInfo> get projects => settings.projects;
+
+  ProjectInfo? get activeProject {
+    for (final project in settings.projects) {
+      if (project.id == settings.activeProjectId) return project;
+    }
+    return null;
+  }
+
+  /// Archived projects are hidden unless the Projects menu turns them on.
+  bool showArchivedProjects = false;
+
+  List<ProjectInfo> get visibleProjects => settings.projects
+      .where((p) => showArchivedProjects || !p.archived)
+      .toList(growable: false);
+
+  void setShowArchivedProjects(bool value) {
+    showArchivedProjects = value;
+    notifyListeners();
+  }
+
+  /// Adds a project and switches the workspace to its folder.
+  ProjectInfo addProject(String name, String path) {
+    final folder = path.trim();
+    final project = ProjectInfo(
+      id: uniqueId(),
+      name: name.trim().isEmpty ? _projectNameFor(folder) : name.trim(),
+      path: folder,
+    );
+    settings.projects.add(project);
+    settings.activeProjectId = project.id;
+    updateWorkspace(folder);
+    notifyListeners();
+    return project;
+  }
+
+  void selectProject(String id) {
+    ProjectInfo? project;
+    for (final item in settings.projects) {
+      if (item.id == id) project = item;
+    }
+    if (project == null) return;
+    settings.activeProjectId = project.id;
+    updateWorkspace(project.path);
+    notifyListeners();
+  }
+
+  /// Drops the project selection and runs in the local scratch folder.
+  void clearActiveProject() {
+    settings.activeProjectId = '';
+    updateWorkspace('');
+    notifyListeners();
+  }
+
+  void renameProject(String id, String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    for (final project in settings.projects) {
+      if (project.id == id) {
+        project.name = trimmed;
+        _persist();
+        notifyListeners();
+        return;
+      }
+    }
+  }
+
+  void duplicateProject(String id) {
+    for (final project in settings.projects) {
+      if (project.id != id) continue;
+      final copy = project.copy()
+        ..id = uniqueId()
+        ..name = '${project.name} copy'
+        ..archived = false;
+      settings.projects.add(copy);
+      _persist();
+      notifyListeners();
+      return;
+    }
+  }
+
+  void setProjectArchived(String id, bool archived) {
+    for (final project in settings.projects) {
+      if (project.id == id) {
+        project.archived = archived;
+        _persist();
+        notifyListeners();
+        return;
+      }
+    }
+  }
+
+  void removeProject(String id) {
+    settings.projects.removeWhere((p) => p.id == id);
+    if (settings.activeProjectId == id) {
+      settings.activeProjectId = settings.projects.isEmpty
+          ? ''
+          : settings.projects.first.id;
+      final next = settings.projects.isEmpty ? '' : settings.projects.first.path;
+      settings.workspacePath = next;
+      if (current != null) current!.workspace = next;
+      _configureFs();
+      unawaited(_configureLsp());
+      unawaited(reloadRules());
+      unawaited(refreshGit());
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  String _projectNameFor(String path) {
+    final normalized = path.replaceAll('\\', '/');
+    final trimmed = normalized.endsWith('/')
+        ? normalized.substring(0, normalized.length - 1)
+        : normalized;
+    final slash = trimmed.lastIndexOf('/');
+    final name = slash >= 0 ? trimmed.substring(slash + 1) : trimmed;
+    return name.isEmpty ? 'Project' : name;
+  }
+
+  /// Settings > Application.
+  void setAutomaticUpdates(bool value) {
+    settings.automaticUpdates = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setKeepInMenuBar(bool value) {
+    settings.keepInMenuBar = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setPreventSleep(bool value) {
+    settings.preventSleep = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setInterfaceLanguage(String value) {
+    settings.interfaceLanguage = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setInterfaceLayout(String value) {
+    settings.interfaceLayout = value;
+    _persist();
+    notifyListeners();
+  }
+
+  /// Settings > Notifications.
+  void setNotificationsEnabled(bool value) {
+    settings.notificationsEnabled = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setNotificationSounds(bool value) {
+    settings.notificationSounds = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setNotificationVolume(double value) {
+    settings.notificationVolume = value.clamp(0, 1).toDouble();
+    _persist();
+    notifyListeners();
   }
 
   /// The configured workspace target, built from the primitive settings.
@@ -2397,11 +2586,35 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     } finally {
       streaming = false;
       unawaited(_runSessionHooks('session_end'));
-      if (runStatus != 'Error' && runStatus != 'Stopped') runStatus = 'Ready';
+      final completed = runStatus != 'Error' && runStatus != 'Stopped';
+      if (completed) runStatus = 'Ready';
       conversation.updatedAt = DateTime.now();
       _persist();
       notifyListeners();
+      if (completed) _notifyAgentFinished(conversation);
     }
+  }
+
+  /// A finished turn raises a desktop notification and the completion chime,
+  /// following Settings > Notifications.
+  void _notifyAgentFinished(Conversation conversation) {
+    if (!settings.notificationsEnabled) return;
+    final title = conversation.title.trim().isEmpty
+        ? 'Antigravity'
+        : conversation.title.trim();
+    unawaited(notifier.send(title, 'The agent finished its response.'));
+    if (settings.notificationSounds) {
+      unawaited(notifier.play(settings.notificationVolume));
+    }
+  }
+
+  /// Backs the Test button in Settings > Notifications.
+  Future<String> testNotification() async {
+    await notifier.send('Antigravity', 'Notifications are enabled.');
+    if (settings.notificationSounds) {
+      await notifier.play(settings.notificationVolume);
+    }
+    return 'Notification sent.';
   }
 
   void _notifyThrottled() {

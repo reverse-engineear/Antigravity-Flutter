@@ -1585,6 +1585,38 @@ class McpServerConfig {
 // Settings
 // ---------------------------------------------------------------------------
 
+/// A project shown in the hub sidebar. The clone keeps one folder per project,
+/// matching the shipped app's "Local" project mode.
+class ProjectInfo {
+  String id;
+  String name;
+  String path;
+  bool archived;
+
+  ProjectInfo({
+    required this.id,
+    required this.name,
+    required this.path,
+    this.archived = false,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'path': path,
+        'archived': archived,
+      };
+
+  factory ProjectInfo.fromJson(Map<String, dynamic> json) => ProjectInfo(
+        id: json['id'] as String? ?? uniqueId(),
+        name: json['name'] as String? ?? '',
+        path: json['path'] as String? ?? '',
+        archived: json['archived'] as bool? ?? false,
+      );
+
+  ProjectInfo copy() => ProjectInfo.fromJson(toJson());
+}
+
 class AppSettings {
   String geminiApiKey;
   String openaiApiKey;
@@ -1613,6 +1645,24 @@ class AppSettings {
   String workspaceDistro;
   String workspaceContainer;
 
+  /// Hub projects and the folder currently active.
+  List<ProjectInfo> projects;
+  String activeProjectId;
+
+  /// Settings > General > Interface Layout.
+  String interfaceLayout;
+
+  /// Settings > Application.
+  bool automaticUpdates;
+  bool keepInMenuBar;
+  bool preventSleep;
+  String interfaceLanguage;
+
+  /// Settings > Notifications.
+  bool notificationsEnabled;
+  bool notificationSounds;
+  double notificationVolume;
+
   AppSettings({
     this.geminiApiKey = '',
     this.openaiApiKey = '',
@@ -1636,9 +1686,20 @@ class AppSettings {
     this.workspaceHost = '',
     this.workspaceDistro = '',
     this.workspaceContainer = '',
+    List<ProjectInfo>? projects,
+    this.activeProjectId = '',
+    this.interfaceLayout = 'Software Engineering',
+    this.automaticUpdates = true,
+    this.keepInMenuBar = false,
+    this.preventSleep = false,
+    this.interfaceLanguage = 'System default',
+    this.notificationsEnabled = true,
+    this.notificationSounds = true,
+    this.notificationVolume = 0.6,
   })  : customModels = customModels ?? [],
         mcpServers = mcpServers ?? [],
-        modelApiKeys = modelApiKeys ?? {};
+        modelApiKeys = modelApiKeys ?? {},
+        projects = projects ?? [];
 
   Map<String, dynamic> toJson() => {
         'geminiApiKey': geminiApiKey,
@@ -1663,6 +1724,16 @@ class AppSettings {
         'workspaceHost': workspaceHost,
         'workspaceDistro': workspaceDistro,
         'workspaceContainer': workspaceContainer,
+        'projects': projects.map((p) => p.toJson()).toList(),
+        'activeProjectId': activeProjectId,
+        'interfaceLayout': interfaceLayout,
+        'automaticUpdates': automaticUpdates,
+        'keepInMenuBar': keepInMenuBar,
+        'preventSleep': preventSleep,
+        'interfaceLanguage': interfaceLanguage,
+        'notificationsEnabled': notificationsEnabled,
+        'notificationSounds': notificationSounds,
+        'notificationVolume': notificationVolume,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -1701,6 +1772,22 @@ class AppSettings {
         workspaceHost: json['workspaceHost'] as String? ?? '',
         workspaceDistro: json['workspaceDistro'] as String? ?? '',
         workspaceContainer: json['workspaceContainer'] as String? ?? '',
+        projects: (json['projects'] as List?)
+                ?.map((e) => ProjectInfo.fromJson((e as Map).cast<String, dynamic>()))
+                .toList() ??
+            [],
+        activeProjectId: json['activeProjectId'] as String? ?? '',
+        interfaceLayout:
+            json['interfaceLayout'] as String? ?? 'Software Engineering',
+        automaticUpdates: json['automaticUpdates'] as bool? ?? true,
+        keepInMenuBar: json['keepInMenuBar'] as bool? ?? false,
+        preventSleep: json['preventSleep'] as bool? ?? false,
+        interfaceLanguage:
+            json['interfaceLanguage'] as String? ?? 'System default',
+        notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
+        notificationSounds: json['notificationSounds'] as bool? ?? true,
+        notificationVolume:
+            (json['notificationVolume'] as num?)?.toDouble() ?? 0.6,
       );
 
   String encode() => const JsonEncoder.withIndent('  ').convert(toJson());

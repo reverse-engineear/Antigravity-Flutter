@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/services/mcp.dart';
+import '../../core/services/updates.dart';
 import '../../core/state/app_state.dart';
 import 'hub_ui.dart';
 
@@ -18,22 +19,30 @@ class HubSettingsModal extends StatefulWidget {
     this.initialTab = 0,
   });
 
-  @override
-  State<HubSettingsModal> createState() => _HubSettingsModalState();
-}
-
-class _HubSettingsModalState extends State<HubSettingsModal> {
-  static const _tabs = [
+  static const tabs = [
     'General',
+    'Application',
     'Appearance',
     'Shortcuts',
+    'Notifications',
     'Models',
     'Plugins',
     'Browser',
     'Give Feedback',
   ];
 
-  late int _tab = widget.initialTab.clamp(0, 6);
+  /// Index of a named settings page, so callers do not hard-code positions.
+  static int tabIndex(String name) {
+    final index = tabs.indexOf(name);
+    return index < 0 ? 0 : index;
+  }
+
+  @override
+  State<HubSettingsModal> createState() => _HubSettingsModalState();
+}
+
+class _HubSettingsModalState extends State<HubSettingsModal> {
+  late int _tab = widget.initialTab.clamp(0, HubSettingsModal.tabs.length - 1);
 
   // Appearance state, mirroring the shipped controls.
   String _steps = 'Default';
@@ -101,12 +110,12 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             child: Text('Settings',
                 style: hubText(12.5, color: HubColors.textDim)),
           ),
-          for (var i = 0; i < _tabs.length; i++)
-            if (_tabs[i] != 'Give Feedback')
+          for (var i = 0; i < HubSettingsModal.tabs.length; i++)
+            if (i != HubSettingsModal.tabs.length - 1)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
                 child: HubRow(
-                  label: _tabs[i],
+                  label: HubSettingsModal.tabs[i],
                   height: 32,
                   selected: _tab == i,
                   onTap: () => setState(() => _tab = i),
@@ -118,8 +127,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             child: HubRow(
               label: 'Give Feedback',
               height: 32,
-              selected: _tab == 6,
-              onTap: () => setState(() => _tab = 6),
+              selected: _tab == HubSettingsModal.tabs.length - 1,
+              onTap: () => setState(() => _tab = HubSettingsModal.tabs.length - 1),
             ),
           ),
           const SizedBox(height: 8),
@@ -191,18 +200,22 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   }
 
   List<Widget> _tabContent() {
-    switch (_tab) {
-      case 0:
+    switch (HubSettingsModal.tabs[_tab]) {
+      case 'General':
         return _general();
-      case 1:
+      case 'Application':
+        return _application();
+      case 'Appearance':
         return _appearance();
-      case 2:
+      case 'Shortcuts':
         return _shortcuts();
-      case 3:
+      case 'Notifications':
+        return _notifications();
+      case 'Models':
         return _models();
-      case 4:
+      case 'Plugins':
         return _plugins();
-      case 5:
+      case 'Browser':
         return _browser();
       default:
         return _feedbackTab();
@@ -264,6 +277,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   List<Widget> _general() => [
         _title('General',
             'Configure agent execution, queued message delivery, and permissions.'),
+        _section('Interface Layout'),
+        _layoutCards(),
+        const SizedBox(height: 22),
         _section('Global Permissions'),
         HubCard(children: [
           _dropdownRow(
@@ -349,6 +365,300 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
         ]),
       ];
+
+  /// The two interface layouts from the shipped General page. The clone draws
+  /// the same cards and persists the choice; Software Engineering remains the
+  /// layout that exposes developer controls (documented delta).
+  Widget _layoutCards() {
+    final current = widget.state.settings.interfaceLayout;
+    Widget card(
+      String label,
+      String description,
+      IconData icon,
+    ) {
+      final selected = current == label;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () {
+            widget.state.setInterfaceLayout(label);
+            setState(() {});
+          },
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: selected ? const Color(0xFF101827) : const Color(0xFF101012),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: selected ? HubColors.accent : const Color(0xFF212124),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, size: 18, color: HubColors.textBody),
+                const SizedBox(height: 12),
+                Text(label, style: hubText(14, weight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text(description,
+                    style: hubText(12.5, color: HubColors.textDim, height: 1.45)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        card(
+          'Knowledge Work',
+          'Simplified interface for research, writing, and everyday tasks.',
+          Icons.work_outline,
+        ),
+        const SizedBox(width: 14),
+        card(
+          'Software Engineering',
+          'Full interface for coding, developer tools, and managing agents.',
+          Icons.code,
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _application() => [
+        _title('Application',
+            'Control startup, updates, language, and background behavior.'),
+        _section('Startup'),
+        HubCard(children: [
+          HubSettingRow(
+            label: 'Keep In Menu Bar',
+            description:
+                'Keep the app accessible from the menu bar and running in the background when all windows are closed.',
+            trailing: HubSwitch(
+              value: widget.state.settings.keepInMenuBar,
+              onChanged: (v) {
+                widget.state.setKeepInMenuBar(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Prevent Sleep',
+            description:
+                'Prevent the computer from sleeping while the app is running.',
+            trailing: HubSwitch(
+              value: widget.state.settings.preventSleep,
+              onChanged: (v) {
+                widget.state.setPreventSleep(v);
+                setState(() {});
+              },
+            ),
+          ),
+        ]),
+        _section('Updates'),
+        HubCard(children: [
+          HubSettingRow(
+            label: 'Automatic Check for Updates',
+            description:
+                'Automatically check for a new version and prompt you to restart. When disabled, use Check for Updates.',
+            trailing: HubSwitch(
+              value: widget.state.settings.automaticUpdates,
+              onChanged: (v) {
+                widget.state.setAutomaticUpdates(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Check for Updates',
+            description: 'Antigravity Flutter ${kAppVersion}',
+            trailing: HubGhostButton(
+              label: 'Check',
+              onTap: () => _checkUpdates(),
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Update manifest URL',
+            description: widget.state.updateManifestUrl.isEmpty
+                ? 'No manifest configured; update checks are local.'
+                : widget.state.updateManifestUrl,
+            descriptionMaxLines: 1,
+            trailing: HubGhostButton(
+              label: 'Edit',
+              onTap: _editUpdateUrl,
+            ),
+          ),
+        ]),
+        _section('Language'),
+        HubCard(children: [
+          _dropdownRow(
+            'Interface Language',
+            'Switch display language for the entire Antigravity UI and plugin panels.',
+            widget.state.settings.interfaceLanguage,
+            const [
+              'System default',
+              'English (United States)',
+              'Deutsch (Deutschland)',
+              'Español (España)',
+              'Français (France)',
+              '日本語 (日本)',
+              '한국어 (대한민국)',
+              '中文 (中国)',
+            ],
+            (v) {
+              widget.state.setInterfaceLanguage(v);
+              setState(() {});
+            },
+          ),
+        ]),
+      ];
+
+  List<Widget> _notifications() => [
+        _title('Notifications',
+            'Manage your notification preferences.'),
+        _section('Notification Preferences'),
+        HubCard(children: [
+          HubSettingRow(
+            label: 'Enable Notifications for Agent',
+            description:
+                'Show system notifications when your action is needed or the agent finishes.',
+            trailing: HubSwitch(
+              value: widget.state.settings.notificationsEnabled,
+              onChanged: (v) {
+                widget.state.setNotificationsEnabled(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Enable Sounds for Agent',
+            description:
+                'Play a sound when your action is needed or the agent finishes.',
+            trailing: HubSwitch(
+              value: widget.state.settings.notificationSounds,
+              onChanged: (v) {
+                widget.state.setNotificationSounds(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Volume',
+            eyebrow: 'Chime volume',
+            description: 'Set the volume of agent sounds.',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 150,
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 2,
+                      thumbShape:
+                          const RoundSliderThumbShape(enabledThumbRadius: 6),
+                      overlayShape:
+                          const RoundSliderOverlayShape(overlayRadius: 12),
+                    ),
+                    child: Slider(
+                      value: widget.state.settings.notificationVolume,
+                      activeColor: HubColors.accent,
+                      inactiveColor: const Color(0xFF2E2E33),
+                      onChanged: widget.state.settings.notificationSounds
+                          ? (v) {
+                              widget.state.setNotificationVolume(v);
+                              setState(() {});
+                            }
+                          : null,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 38,
+                  child: Text(
+                    '${(widget.state.settings.notificationVolume * 100).round()}%',
+                    textAlign: TextAlign.right,
+                    style: hubText(12, color: HubColors.textDim),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Test notification',
+            description: 'Send a notification and chime with the current settings.',
+            trailing: HubGhostButton(
+              label: 'Test',
+              onTap: () async {
+                final result = await widget.state.testNotification();
+                if (mounted) _info('Notifications', result);
+              },
+            ),
+          ),
+        ]),
+      ];
+
+  Future<void> _checkUpdates() async {
+    final url = widget.state.updateManifestUrl.trim();
+    if (url.isEmpty) {
+      _info('Check for Updates',
+          'Set an update manifest URL first. The manifest is a JSON object with version, url, and optional notes.');
+      return;
+    }
+    try {
+      final info = await UpdateService().check(url, kAppVersion);
+      if (!mounted) return;
+      _info(
+        'Check for Updates',
+        info == null
+            ? 'Antigravity Flutter $kAppVersion is up to date.'
+            : 'Update available: ${info.version}${info.notes.isEmpty ? '' : ' · ${info.notes}'}',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _info('Check for Updates', 'Update check failed: $error');
+    }
+  }
+
+  Future<void> _editUpdateUrl() async {
+    final controller =
+        TextEditingController(text: widget.state.updateManifestUrl);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Update manifest URL',
+        subtitle: 'HTTPS URL of an update manifest with version and url keys.',
+        children: [
+          TextField(
+            controller: controller,
+            autofocus: true,
+            style: hubText(13),
+            decoration: _fieldDecoration('https://example.com/antigravity.json'),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+          HubPrimaryButton(
+            label: 'Save',
+            onTap: () => Navigator.of(context).pop(controller.text),
+          ),
+        ],
+      ),
+    );
+    if (value != null) {
+      widget.state.updateManifestUrl = value.trim();
+      if (mounted) setState(() {});
+    }
+  }
 
   List<Widget> _appearance() => [
         _title('Appearance',
@@ -851,6 +1161,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               },
             ),
             const SizedBox(width: 4),
+            HubGhostButton(label: 'Import', onTap: _importMcp),
+            const SizedBox(width: 6),
             HubGhostButton(label: 'Add MCP  +', onTap: _addMcp),
           ],
         ),
@@ -1297,53 +1609,226 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     final name = TextEditingController();
     final command = TextEditingController();
     final args = TextEditingController();
+    final env = TextEditingController();
+    final url = TextEditingController();
+    final headers = TextEditingController();
+    final timeout = TextEditingController(text: '30000');
+    var transport = 'stdio';
     final result = await showDialog<bool>(
       context: context,
-      builder: (context) => HubDialog(
-        title: 'Add MCP server',
-        subtitle: 'Launch a stdio MCP server for this workspace.',
-        children: [
-          TextField(
-            controller: name,
-            autofocus: true,
-            style: hubText(13),
-            decoration: _fieldDecoration('Name'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: command,
-            style: hubText(13),
-            decoration: _fieldDecoration('Command, e.g. npx'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: args,
-            style: hubText(13),
-            decoration: _fieldDecoration(
-                'Arguments, e.g. -y @modelcontextprotocol/server-filesystem'),
-          ),
-        ],
-        actions: [
-          HubGhostButton(
-            label: 'Cancel',
-            onTap: () => Navigator.of(context).pop(false),
-          ),
-          HubPrimaryButton(
-            label: 'Add',
-            onTap: () => Navigator.of(context).pop(true),
-          ),
-        ],
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => HubDialog(
+          title: 'Add MCP server',
+          subtitle: 'Register a stdio process or a streamable HTTP endpoint.',
+          width: 560,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 430),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: name,
+                      autofocus: true,
+                      style: hubText(13),
+                      decoration: _fieldDecoration('Name, e.g. filesystem'),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Text('Transport', style: hubText(12.5, color: HubColors.textDim)),
+                        const Spacer(),
+                        HubSegmented<String>(
+                          options: const [
+                            ('stdio', 'stdio'),
+                            ('http', 'HTTP'),
+                          ],
+                          value: transport,
+                          onChanged: (v) => setLocal(() => transport = v),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (transport == 'stdio') ...[
+                      TextField(
+                        controller: command,
+                        style: hubText(13),
+                        decoration: _fieldDecoration(
+                            'Command, e.g. npx (or a full command line)'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: args,
+                        minLines: 2,
+                        maxLines: 4,
+                        style: hubText(12.5),
+                        decoration: _fieldDecoration(
+                            'Arguments, one per line, e.g.\n-y\n@modelcontextprotocol/server-filesystem\n/tmp'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: env,
+                        minLines: 1,
+                        maxLines: 3,
+                        style: hubText(12.5),
+                        decoration: _fieldDecoration(
+                            'Environment, KEY=VALUE per line (optional)'),
+                      ),
+                    ] else ...[
+                      TextField(
+                        controller: url,
+                        style: hubText(13),
+                        decoration: _fieldDecoration(
+                            'Server URL, e.g. https://example.com/mcp'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: headers,
+                        minLines: 1,
+                        maxLines: 3,
+                        style: hubText(12.5),
+                        decoration: _fieldDecoration(
+                            'Headers, Key: Value per line (optional)'),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: timeout,
+                      style: hubText(13),
+                      decoration: _fieldDecoration('Timeout in milliseconds'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          actions: [
+            HubGhostButton(
+              label: 'Cancel',
+              onTap: () => Navigator.of(context).pop(false),
+            ),
+            HubPrimaryButton(
+              label: 'Add',
+              onTap: () => Navigator.of(context).pop(true),
+            ),
+          ],
+        ),
       ),
     );
-    if (result == true && name.text.trim().isNotEmpty) {
-      widget.state.addOrUpdateMcpServer(
-        McpServerConfig(
-          name: name.text.trim(),
-          command: command.text.trim(),
-          args: splitCommandLine(args.text),
+    if (result != true || name.text.trim().isEmpty) return;
+    var cmd = command.text.trim();
+    var argList = args.text
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    // A full command line pasted into Command is split the way the process
+    // launcher expects, so `npx -y pkg` works without filling Arguments.
+    if (transport == 'stdio' && argList.isEmpty && cmd.contains(' ')) {
+      final parts = splitCommandLine(cmd);
+      if (parts.isNotEmpty) {
+        cmd = parts.first;
+        argList = parts.sublist(1);
+      }
+    }
+    widget.state.addOrUpdateMcpServer(
+      McpServerConfig(
+        name: name.text.trim(),
+        transport: transport,
+        command: cmd,
+        args: argList,
+        env: _parseEnv(env.text),
+        url: url.text.trim(),
+        headers: _parseHeaders(headers.text),
+        timeoutMs: int.tryParse(timeout.text.trim()) ?? 30000,
+      ),
+    );
+    setState(() {});
+  }
+
+  Map<String, String> _parseEnv(String text) {
+    final result = <String, String>{};
+    for (final line in text.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      final index = trimmed.indexOf('=');
+      if (index <= 0) continue;
+      result[trimmed.substring(0, index).trim()] =
+          trimmed.substring(index + 1).trim();
+    }
+    return result;
+  }
+
+  Map<String, String> _parseHeaders(String text) {
+    final result = <String, String>{};
+    for (final line in text.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      final index = trimmed.indexOf(':');
+      if (index <= 0) continue;
+      result[trimmed.substring(0, index).trim()] =
+          trimmed.substring(index + 1).trim();
+    }
+    return result;
+  }
+
+  Future<void> _importMcp() async {
+    final controller = TextEditingController();
+    String? error;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => HubDialog(
+          title: 'Import MCP servers',
+          subtitle:
+              'Paste an mcpServers JSON block from another client, or a single server object.',
+          width: 560,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              minLines: 8,
+              maxLines: 12,
+              style: hubText(12),
+              decoration: _fieldDecoration(
+                  '{\n  "mcpServers": {\n    "filesystem": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]}\n  }\n}'),
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 8),
+              Text(error!, style: hubText(12, color: HubColors.red)),
+            ],
+          ],
+          actions: [
+            HubGhostButton(
+              label: 'Cancel',
+              onTap: () => Navigator.of(context).pop(false),
+            ),
+            HubPrimaryButton(
+              label: 'Import',
+              onTap: () {
+                try {
+                  parseMcpConfigJson(controller.text);
+                } catch (e) {
+                  setLocal(() => error = 'Could not parse JSON: $e');
+                  return;
+                }
+                Navigator.of(context).pop(true);
+              },
+            ),
+          ],
         ),
-      );
+      ),
+    );
+    if (result != true) return;
+    try {
+      final configs = parseMcpConfigJson(controller.text);
+      for (final config in configs) {
+        widget.state.addOrUpdateMcpServer(config);
+      }
       setState(() {});
+    } catch (e) {
+      if (mounted) _info('Import MCP servers', 'Could not import: $e');
     }
   }
 

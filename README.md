@@ -44,7 +44,10 @@ the real glyph.
 | Model picker grouped by provider, refresh from API | done |
 | “Add Custom Model” dialog (label, `gemini-api:/models/…`, max tokens, features) | done |
 | Settings (workspace, keys, base URL, auto-approve, MCP, flags, updates) | done |
+| Hub settings dialog: General, Application, Appearance, Shortcuts, Notifications, Models, Plugins, Browser, Give Feedback | done |
+| Hub projects: sidebar rows, selection, 3-dot menu (new conversation, open, settings, rename, duplicate, archive, remove) | done |
 | MCP client: stdio + streamable HTTP, paginated `tools/list`, resources, prompts | done |
+| MCP registration: transport picker, env/headers/timeout fields, `mcpServers` JSON import | done |
 | MCP OAuth: resource/AS discovery, dynamic registration, PKCE, token refresh | done |
 | Subagents: 1–4 parallel, fresh context, nested depth limit, live transcript | done |
 | Checkpoints: pre-images before edits, bounded snapshots before commands/MCP, rewind | done |
@@ -188,9 +191,23 @@ Allow/Deny gate, and can be listed/read from the palette or the agent through
 `list_resources`, `read_resource` and `get_prompt`.
 
 Servers are configured in **Settings → Plugins → Installed MCP Servers**. The
-**Add MCP** form takes a name, the command and an argument string (`-y
-@modelcontextprotocol/server-filesystem /tmp`, quotes honoured). Every row
-carries a switch and a live state read from the running manager:
+**Add MCP** form takes a name, a transport (stdio or HTTP), a command and
+argument list, optional `KEY=VALUE` environment entries, optional `Key: Value`
+headers for HTTP, and a timeout. A full command line pasted into **Command**
+(`npx -y @modelcontextprotocol/server-filesystem /tmp`) is split automatically,
+with quoting honoured.
+
+**Import** accepts the `mcpServers` JSON block other clients document, a bare
+map of name → config, or a single config carrying `name`:
+
+```json
+{"mcpServers": {"filesystem": {"command": "npx", "args": ["-y",
+  "@modelcontextprotocol/server-filesystem", "/tmp"]}}}
+```
+
+Both actions reconcile the running manager, so a valid server moves from
+`Connecting` to `Connected · N tools` without a restart. Every row carries a
+switch and a live state read from the running manager:
 
 - `Connected · N tools` (green) — handshake finished, tools are advertised;
 - `Connecting` (amber) — process spawned, waiting on `initialize`;
@@ -394,6 +411,22 @@ depth, browser executable/headless, inline completion, MCP servers, feature
 flags, an update-manifest URL, desktop-notification test, and shortcuts to the
 Automation Center, Model battle, Computer use and SSH panels.
 
+The hub dialog follows the shipped page order: **General** (Interface Layout,
+permissions, input box), **Application** (menu bar, sleep, updates, language),
+**Appearance**, **Shortcuts**, **Notifications** (agent notifications, chimes,
+volume, test), **Models**, **Plugins**, **Browser**, and **Give Feedback**.
+Choices persist in `settings.json`; Interface Layout switches the right-panel
+rows between the full developer set and the Knowledge Work set. Keep In Menu Bar
+and Prevent Sleep are recorded preferences: the Linux bundle does not install a
+tray icon or hold an OS sleep inhibitor, which is a documented delta from the
+shipped Electron app.
+
+The sidebar lists hub **projects** as rows. Each row selects its folder as the
+workspace, and a hover **⋮** menu offers New Conversation, Open Project,
+Project Settings, Rename, Duplicate, Archive/Unarchive, and Remove. The Projects
+filter menu toggles **Archived Only**. Project name, path and archive flag are
+persisted with the other settings.
+
 The update checker fetches a JSON manifest (`{"version": "0.6.0", "url": "…",
 "notes": "…"}`) and compares it with `kAppVersion`. Notifications use
 `notify-send`, `osascript` or PowerShell toast. `oauth.dart` implements PKCE with
@@ -413,8 +446,8 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **151 tests pass**, `flutter analyze` reports
-**no issues**, and `flutter build linux --debug` produces a working bundle.
+Result at the time of writing: **189 tests pass** and
+`flutter build linux --debug` produces a working bundle.
 
 The widget layer is rendered, not just type-checked: the app mounts under
 `flutter test`, and a desktop build was launched here under Xvfb with Mesa

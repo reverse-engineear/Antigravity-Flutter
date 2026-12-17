@@ -1015,6 +1015,8 @@ class _HubComposerState extends State<HubComposer> {
   }
 
   String _projectLabel(AppState state) {
+    final project = state.activeProject;
+    if (project != null) return project.name;
     final path = state.settings.workspacePath.trim();
     return path.isEmpty ? 'No Project' : path.split('/').last;
   }
@@ -1385,7 +1387,7 @@ class _HubComposerState extends State<HubComposer> {
 
   Widget _projectMenu() {
     final state = widget.state;
-    final path = state.settings.workspacePath;
+    final project = state.activeProject;
     return Positioned(
       left: 6,
       bottom: _menuBottom,
@@ -1399,17 +1401,22 @@ class _HubComposerState extends State<HubComposer> {
               Icons.computer,
               'This Computer',
               () {
-                state.updateWorkspace('');
+                state.clearActiveProject();
                 setState(() => _projectOpen = false);
               },
-              selected: path.isEmpty,
+              selected: project == null && state.settings.workspacePath.isEmpty,
             ),
-            if (path.isNotEmpty)
+            for (final item in state.projects)
               _menuItem(
-                Icons.folder_outlined,
-                path.split('/').last,
-                () {},
-                selected: true,
+                item.archived
+                    ? Icons.inventory_2_outlined
+                    : Icons.folder_outlined,
+                item.name,
+                () {
+                  state.selectProject(item.id);
+                  setState(() => _projectOpen = false);
+                },
+                selected: item.id == state.settings.activeProjectId,
               ),
             const HubMenuDivider(),
             _menuItem(Icons.add, 'Open folder…', () async {
@@ -1419,7 +1426,7 @@ class _HubComposerState extends State<HubComposer> {
                 builder: (context) => _FolderDialog(state: state),
               );
               if (folder != null && folder.trim().isNotEmpty) {
-                state.updateWorkspace(folder.trim());
+                state.addProject('', folder.trim());
               }
             }),
           ],

@@ -284,4 +284,75 @@ void main() {
     expect(state.error, contains('Could not start'));
     await manager.dispose();
   });
+
+  test('imports mcpServers JSON, bare maps, and full command lines', () {
+    final fromMap = parseMcpConfigJson('''
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx -y @modelcontextprotocol/server-filesystem /tmp",
+      "env": {"TOKEN": "abc"}
+    },
+    "remote": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": {"Authorization": "Bearer t"}
+    }
+  }
+}
+''');
+    expect(fromMap, hasLength(2));
+    final filesystem = fromMap.firstWhere((c) => c.name == 'filesystem');
+    expect(filesystem.transport, 'stdio');
+    expect(filesystem.command, 'npx');
+    expect(filesystem.args,
+        ['-y', '@modelcontextprotocol/server-filesystem', '/tmp']);
+    expect(filesystem.env['TOKEN'], 'abc');
+    final remote = fromMap.firstWhere((c) => c.name == 'remote');
+    expect(remote.transport, 'http');
+    expect(remote.url, 'https://example.com/mcp');
+    expect(remote.headers['Authorization'], 'Bearer t');
+
+    final bare = parseMcpConfigJson(
+      '{"demo": {"command": "dart", "args": ["server.dart"]}}',
+    );
+    expect(bare.single.name, 'demo');
+    expect(bare.single.args.single, 'server.dart');
+
+    final single = parseMcpConfigJson('{"name": "solo", "command": "npx", '
+        '"args": ["-y", "pkg"]}');
+    expect(single.single.name, 'solo');
+    expect(single.single.args, ['-y', 'pkg']);
+
+    expect(
+      () => parseMcpConfigJson('{"notAServer": true}'),
+      throwsFormatException,
+    );
+    expect(
+      () => parseMcpConfigJson('{"command": "npx"}'),
+      throwsFormatException,
+    );
+    expect(() => parseMcpConfigJson('not json'), throwsFormatException);
+  });
+
+  test('a config imported from JSON connects and lists tools', () async {
+    final json = jsonEncode({
+      'mcpServers': {
+        'imported': {
+          'command': '$_dartExecutable '
+              '${Directory.current.path}/test/fixtures/mcp_stdio_server.dart',
+        },
+      },
+    });
+    final config = parseMcpConfigJson(json).single;
+    expect(config.command, _dartExecutable);
+    expect(config.args, hasLength(1));
+
+    final manager = McpManager();
+    await manager.sync([config]);
+    final state = manager.servers.single;
+    expect(state.status, 'ready', reason: state.error);
+    expect(state.tools.map((t) => t.name), contains('echo'));
+    await manager.dispose();
+  });
 }
