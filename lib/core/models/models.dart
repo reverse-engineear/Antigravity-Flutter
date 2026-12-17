@@ -1784,6 +1784,12 @@ class AppSettings {
   /// resource limits, `off` runs commands unsandboxed.
   String commandSandbox;
   bool sandboxAllowNetwork;
+
+  /// Egress policy (Settings > General > Network access rules).
+  bool egressBlockByDefault;
+  String egressAllowedHosts;
+  String egressAllowedTools;
+  String egressProxy;
   bool requireApprovalForDangerous;
   bool redactSensitiveOutput;
 
@@ -1856,6 +1862,10 @@ class AppSettings {
     this.searchIgnoreRules = '',
     this.commandSandbox = 'auto',
     this.sandboxAllowNetwork = true,
+    this.egressBlockByDefault = false,
+    this.egressAllowedHosts = '',
+    this.egressAllowedTools = 'web_fetch,browser',
+    this.egressProxy = '',
     this.requireApprovalForDangerous = true,
     this.redactSensitiveOutput = true,
     this.scanFileSecrets = true,
@@ -1919,6 +1929,10 @@ class AppSettings {
         'searchIgnoreRules': searchIgnoreRules,
         'commandSandbox': commandSandbox,
         'sandboxAllowNetwork': sandboxAllowNetwork,
+        'egressBlockByDefault': egressBlockByDefault,
+        'egressAllowedHosts': egressAllowedHosts,
+        'egressAllowedTools': egressAllowedTools,
+        'egressProxy': egressProxy,
         'requireApprovalForDangerous': requireApprovalForDangerous,
         'redactSensitiveOutput': redactSensitiveOutput,
         'scanFileSecrets': scanFileSecrets,
@@ -2004,6 +2018,12 @@ class AppSettings {
         searchIgnoreRules: json['searchIgnoreRules'] as String? ?? '',
         commandSandbox: json['commandSandbox'] as String? ?? 'auto',
         sandboxAllowNetwork: json['sandboxAllowNetwork'] as bool? ?? true,
+        egressBlockByDefault:
+            json['egressBlockByDefault'] as bool? ?? false,
+        egressAllowedHosts: json['egressAllowedHosts'] as String? ?? '',
+        egressAllowedTools:
+            json['egressAllowedTools'] as String? ?? 'web_fetch,browser',
+        egressProxy: json['egressProxy'] as String? ?? '',
         requireApprovalForDangerous:
             json['requireApprovalForDangerous'] as bool? ?? true,
         redactSensitiveOutput:

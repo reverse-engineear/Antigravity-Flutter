@@ -1,3 +1,4 @@
+import 'egress.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -198,6 +199,9 @@ class ToolRunner {
   /// byte-faithfully (or vice versa).
   bool scanSecrets;
 
+  /// Network egress rules for tools that make requests themselves.
+  EgressPolicy egress;
+
   /// Called before a command runs; the tool refuses when this returns false.
   /// The agent loop wires it to the user-facing approval prompt so the check
   /// also holds for callers that bypass the loop (subagents, pipelines).
@@ -214,6 +218,7 @@ class ToolRunner {
     this.redactor,
     this.redactOutput = true,
     this.scanSecrets = true,
+    this.egress = EgressPolicy.open,
     this.confirmDangerous,
   }) : fs = fs ?? LocalWorkspaceFs(workspace);
 
@@ -663,20 +668,53 @@ class ToolRunner {
 
   Future<ToolResult> _webFetch(Map<String, dynamic> args) async {
     final raw = args['url']?.toString() ?? '';
-    final uri = Uri.tryParse(raw);
-    if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
+    final parsed = Uri.tryParse(raw);
+    if (parsed == null ||
+        !(parsed.scheme == 'http' || parsed.scheme == 'https')) {
       return ToolResult('Invalid URL: $raw', failed: true);
     }
+    var uri = parsed;
+    final decision = egress.check(uri, tool: 'web_fetch');
+    if (!decision.allowed) {
+      return ToolResult(decision.reason, failed: true);
+    }
     final client = HttpClient();
+    client.findProxy = (target) => egress.findProxy(target) ?? 'DIRECT';
     try {
-      final request = await client.getUrl(uri);
-      request.headers.set('user-agent', 'antigravity-flutter/0.1');
-      final response = await request.close().timeout(
-            const Duration(seconds: 30),
-          );
-      final body = await response.transform(utf8.decoder).join();
-      final text = _htmlToText(body);
-      return ToolResult(_clip(_redact(text), 20000));
+      for (var hop = 0; hop < 5; hop++) {
+        final request = await client.getUrl(uri);
+        request.followRedirects = false;
+        request.headers.set('user-agent', 'antigravity-flutter/0.1');
+        final response = await request.close().timeout(
+              const Duration(seconds: 30),
+            );
+        if (response.isRedirect) {
+          final location = response.headers.value('location');
+          await response.drain<void>();
+          final next = location == null ? null : uri.resolve(location);
+          if (next == null) {
+            return ToolResult(
+              'Redirect without a location header.',
+              failed: true,
+            );
+          }
+          // Every hop is re-checked: an allowlisted host cannot bounce the
+          // agent to a host the policy blocks.
+          final hopDecision = egress.check(next, tool: 'web_fetch');
+          if (!hopDecision.allowed) {
+            return ToolResult(
+              '${hopDecision.reason}\nRedirect target: ${next.host}',
+              failed: true,
+            );
+          }
+          uri = next;
+          continue;
+        }
+        final body = await response.transform(utf8.decoder).join();
+        final text = _htmlToText(body);
+        return ToolResult(_clip(_redact(text), 20000));
+      }
+      return ToolResult('Too many redirects.', failed: true);
     } finally {
       client.close(force: true);
     }

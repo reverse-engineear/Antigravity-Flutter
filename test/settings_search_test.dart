@@ -105,6 +105,37 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('network egress rules are searchable and editable',
+      (tester) async {
+    await tester.runAsync(state.init);
+    await mount(tester);
+
+    await tester.enterText(find.byType(TextField).first, 'block network');
+    await tester.pump();
+    expect(find.text('Block network by default'), findsOneWidget);
+    await tester.tap(find.text('Block network by default'));
+    await tester.pump();
+
+    final toggle = find.descendant(
+      of: find.ancestor(
+        of: find.text('Block network by default'),
+        matching: find.byType(HubSettingRow),
+      ),
+      matching: find.byType(HubSwitch),
+    );
+    expect(toggle, findsOneWidget);
+    await tester.ensureVisible(toggle);
+    await tester.pump();
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(state.settings.egressBlockByDefault, isTrue);
+    // The host and tool rows are on the same page.
+    expect(find.text('Allowed hosts'), findsOneWidget);
+    expect(find.text('Network-capable tools'), findsOneWidget);
+    expect(find.text('Proxy'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('an unmatched query says so instead of showing every row',
       (tester) async {
     await tester.runAsync(state.init);

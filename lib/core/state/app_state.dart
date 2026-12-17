@@ -15,6 +15,7 @@ import '../services/editor_recovery.dart';
 import '../services/cost.dart';
 import '../services/gateway.dart';
 import '../services/llm.dart';
+import '../services/egress.dart';
 import '../services/git.dart';
 import '../services/git_auth.dart';
 import '../services/hooks.dart';
@@ -2224,6 +2225,13 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           if (url.isEmpty) {
             return ToolResult('browser_open needs a url.', failed: true);
           }
+          final uri = Uri.tryParse(url);
+          final decision = uri == null
+              ? EgressDecision.deny('Invalid URL: $url')
+              : egressPolicy.check(uri, tool: 'browser');
+          if (!decision.allowed) {
+            return ToolResult(decision.reason, failed: true);
+          }
           await session.navigate(url);
           final outline = await session.snapshot();
           return ToolResult(_clipBrowser('Opened $url\n\n$outline'));
@@ -2561,12 +2569,23 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
   /// prompts before calling, and a runner used by a subagent or pipeline stage
   /// therefore refuses destructive commands instead of inheriting a blanket
   /// approval.
+  EgressPolicy get egressPolicy => EgressPolicy.fromSettings(
+        blockByDefault: settings.egressBlockByDefault,
+        allowedHosts: settings.egressAllowedHosts,
+        allowedTools: settings.egressAllowedTools,
+        proxy: settings.egressProxy,
+      );
+
   ToolRunner _toolRunner({ChangeJournal? journal}) => ToolRunner(
         settings.workspacePath,
         journal: journal,
         fs: fs,
         sandboxMode: sandboxMode,
-        sandboxAllowNetwork: settings.sandboxAllowNetwork,
+        // Block-by-default also closes the command sandbox's network unless
+        // run_command itself is on the allowlist.
+        sandboxAllowNetwork: settings.sandboxAllowNetwork &&
+            egressPolicy.toolAllowed('run_command'),
+        egress: egressPolicy,
         mode: mode,
         redactor: redactor,
         redactOutput: settings.redactSensitiveOutput,
@@ -3772,6 +3791,30 @@ Guidelines:
       cwd: settings.workspacePath,
       mode: sandboxMode,
     ).limitation;
+    _persist();
+    notifyListeners();
+  }
+
+  void setEgressBlockByDefault(bool value) {
+    settings.egressBlockByDefault = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setEgressAllowedHosts(String value) {
+    settings.egressAllowedHosts = value.trim();
+    _persist();
+    notifyListeners();
+  }
+
+  void setEgressAllowedTools(String value) {
+    settings.egressAllowedTools = value.trim();
+    _persist();
+    notifyListeners();
+  }
+
+  void setEgressProxy(String value) {
+    settings.egressProxy = value.trim();
     _persist();
     notifyListeners();
   }

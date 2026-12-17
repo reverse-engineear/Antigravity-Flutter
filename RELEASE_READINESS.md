@@ -12,14 +12,14 @@
 
 **Linux: releasable as a preview/beta, not as a "sandboxed agent" release.**
 The desktop app builds, packages, installs, upgrades without losing user data,
-verifies update artifacts cryptographically, and passes 519 tests. It does **not**
+verifies update artifacts cryptographically, and passes 530 tests. It does **not**
 have a proven command sandbox or keyring on this host, has no successful browser
 rendering evidence, and has no Windows/macOS artifacts. See the blocker list at
 the end.
 
 ## Test suite
 
-- 519 tests pass: `flutter test`, exit 0.
+- 530 tests pass: `flutter test`, exit 0.
 - Baseline before this pass: 189. Added: `security_test.dart` (31),
   `gateway_test.dart` (17), `recovery_test.dart` (8), `release_test.dart` (8).
 - New in this pass, beyond those files: the pipeline execution hook test, the
@@ -119,8 +119,9 @@ the app was not pointed at a live channel.
   manifest URL is `https://downloads.example.invalid/...`, and the manifest was
   signed with a throwaway key. A real release needs a hosted manifest, a
   published public key compiled into the client, and a rotation plan.
-- **No CI.** Every gate here was run by hand on one aarch64 container. The suite
-  is fast enough for CI but no workflow file exists.
+- **CI is defined but has not run.** `.github/workflows/ci.yml` and
+  `release.yml` exist, yet every gate in this report was run by hand on one
+  aarch64 container; the workflows themselves are unverified.
 - **`flutter analyze` could not be used** (it hangs in this environment); issues
   are caught by the compiler, tests and review, not by the linter.
 - **No installer for other package managers** (rpm, AppImage, Snap, Flatpak) and
@@ -131,8 +132,10 @@ the app was not pointed at a live channel.
   makes the binary unusable for headless scripting.
 - **Version is maintained in two places** (`pubspec.yaml`, `kAppVersion`); a test
   now fails if they drift, but the bump itself is manual.
-- **Uninstall leaves user data** (`~/.local/share/com.example.antigravity_flutter`
-  and the config dir); there is no `--purge` and no documented data locations.
+- **Egress enforcement is partial.** `web_fetch` (including redirect hops),
+  explicit browser navigation and the command sandbox honor the network policy.
+  In-page browser requests and MCP transports are not intercepted, and the
+  configured proxy applies to `web_fetch` only. See the SEC-03 progress row.
 
 ## Prioritized release blockers
 
@@ -163,14 +166,15 @@ Ordered by "would this hurt a real user on day one".
 6. **Path containment has a TOCTOU window** between the realpath check and the
    open; needs `openat2(RESOLVE_BENEATH)` or equivalent native helper if symlink
    races are in scope.
-7. **Terminal tabs bypass the sandbox and the approval gate.** They are
-   user-driven, but the distinction is invisible in the UI.
+7. **Terminal tabs bypass the sandbox and the approval gate.** This is now
+   stated in the terminal panel, Settings and Help, but the bypass itself
+   remains by design: use `run_command` when isolation matters.
 8. **No live provider verification** for the retry/fallback path; the loopback
    test covers the machinery, not Gemini/OpenAI behaviour.
 9. **Approval dialog clicks are not automated.** Policy enforcement is tested
    below the UI; the bar's button wiring is not.
-10. **No CI pipeline**, so the 519-test bar and the install/upgrade test are
-    manual gates that can rot.
+10. **CI workflows have never run.** The 530-test bar and install/upgrade test
+    are manual gates until GitHub Actions executes them.
 11. **No auto-update end-to-end run** and no rollback if a downloaded build fails
     to start.
 12. **Single interrupted run surfaced** in recovery; older ones are invisible.
@@ -180,11 +184,13 @@ Ordered by "would this hurt a real user on day one".
 13. Pipeline refuses destructive commands outright instead of prompting.
 14. MCP and browser tools are outside `CommandPolicy`.
 15. No global turn retry budget or circuit breaker.
-16. No package-manager integrations, uninstall purge, or crash-report opt-in.
+16. No package-manager integrations. `uninstall.sh --purge` and the
+    local, explicitly shared crash report exist; egress, MCP and browser
+    in-page network paths remain outside the command policy.
 
 ## Sign-off
 
-- Tests: **519 / 519 pass**.
+- Tests: **530 / 530 pass**.
 - Linux release build: **verified**.
 - Packaging + fresh install + 0.9.0→0.10.0 upgrade: **verified**.
 - Checksum + signature verification: **verified**.

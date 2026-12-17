@@ -49,6 +49,10 @@ class HubSettingsModal extends StatefulWidget {
     (0, 'Terminal command auto execution', 'approval shell'),
     (0, 'Tool permissions', 'auto approve file terminal mcp'),
     (0, 'Network access rules', 'url allow deny egress'),
+    (0, 'Block network by default', 'egress deny offline'),
+    (0, 'Allowed hosts', 'egress allowlist host domain'),
+    (0, 'Network-capable tools', 'egress allowlist tools'),
+    (0, 'Proxy', 'egress http proxy'),
     (0, 'Commands outside sandbox', 'allowlist shell'),
     (0, 'Queued messages', 'send immediately follow-up'),
     (0, 'Keyboard shortcuts', 'send key enter composer'),
@@ -608,10 +612,66 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         _section('Network Permissions'),
         HubCard(children: [
           HubSettingRow(
-            label: 'Network access rules',
-            description: 'Configure allowed and denied URLs for reading.',
-            trailing: _openChip(() => _info('Network access rules',
-                'Allowed and denied URL rules are enforced by the tool policy.')),
+            label: 'Block network by default',
+            description:
+                'Refuse web_fetch and browser navigation unless the tool and '
+                'the host are allowlisted. Commands lose sandbox network access '
+                'unless run_command is allowlisted.',
+            trailing: HubSwitch(
+              value: widget.state.settings.egressBlockByDefault,
+              onChanged: (v) {
+                widget.state.setEgressBlockByDefault(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Allowed hosts',
+            description: widget.state.settings.egressAllowedHosts.trim().isEmpty
+                ? 'No host rules. With *Block network by default* on, nothing '
+                    'is reachable until you add a host.'
+                : widget.state.settings.egressAllowedHosts.replaceAll('\n', ', '),
+            descriptionMaxLines: 2,
+            trailing: _openChip(() => _editEgressList(
+                  title: 'Allowed hosts',
+                  subtitle:
+                      'One host or pattern per line: example.com, '
+                      '*.example.com, api.example.com:8443. A URL is reduced to '
+                      'its host. Empty means no host is allowed while blocking '
+                      'by default; with blocking off it means all hosts.',
+                  current: widget.state.settings.egressAllowedHosts,
+                  onSave: widget.state.setEgressAllowedHosts,
+                )),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Network-capable tools',
+            description:
+                'Comma-separated tool names or prefixes allowed to make '
+                'requests while blocking by default. Today: web_fetch, browser, '
+                'mcp, run_command.',
+            descriptionMaxLines: 2,
+            trailing: _openChip(() => _editEgressList(
+                  title: 'Network-capable tools',
+                  subtitle:
+                      'Comma- or newline-separated. `browser` covers browser_* '
+                      'and `mcp` covers mcp__* tools.',
+                  current: widget.state.settings.egressAllowedTools,
+                  onSave: widget.state.setEgressAllowedTools,
+                )),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Proxy',
+            description: widget.state.egressPolicy.invalidProxy.isNotEmpty
+                ? widget.state.egressPolicy.invalidProxy
+                : widget.state.settings.egressProxy.trim().isEmpty
+                    ? 'Direct connection. Set host:port to route web_fetch '
+                        'through an HTTP proxy; loopback always goes direct.'
+                    : 'web_fetch uses ${widget.state.egressPolicy.summary}.',
+            descriptionMaxLines: 2,
+            trailing: _openChip(() => _editEgressProxy()),
           ),
         ]),
         _section('Terminal & Tooling Permissions'),
@@ -2522,6 +2582,86 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           borderSide: const BorderSide(color: HubColors.accent),
         ),
       );
+
+  Future<void> _editEgressList({
+    required String title,
+    required String subtitle,
+    required String current,
+    required void Function(String) onSave,
+  }) async {
+    final controller = TextEditingController(text: current);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: title,
+        subtitle: subtitle,
+        width: 520,
+        children: [
+          TextField(
+            controller: controller,
+            autofocus: true,
+            minLines: 6,
+            maxLines: 12,
+            style: hubText(12).copyWith(fontFamily: 'monospace'),
+            decoration: _fieldDecoration('example.com\n*.example.org'),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+          HubPrimaryButton(
+            label: 'Save',
+            onTap: () => Navigator.of(context).pop(controller.text),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value != null) {
+      onSave(value);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _editEgressProxy() async {
+    final controller =
+        TextEditingController(text: widget.state.settings.egressProxy);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Proxy',
+        subtitle:
+            'host:port or http://host:port. Proxy authentication is not '
+            'supported; requests go direct when the value is invalid.',
+        width: 480,
+        children: [
+          TextField(
+            controller: controller,
+            autofocus: true,
+            style: hubText(13).copyWith(fontFamily: 'monospace'),
+            decoration: _fieldDecoration('127.0.0.1:8080'),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+          HubPrimaryButton(
+            label: 'Save',
+            onTap: () => Navigator.of(context).pop(controller.text),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value != null) {
+      widget.state.setEgressProxy(value);
+      if (mounted) setState(() {});
+    }
+  }
 
   Future<void> _info(String title, String body) async {
     await showDialog<void>(
