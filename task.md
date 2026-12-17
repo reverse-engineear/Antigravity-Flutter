@@ -172,7 +172,7 @@ Everything here converts "implemented" into "claimable".
 ## M3 — Editor / browser / terminal / git depth (P2)
 
 - [x] **EDT-01** Undo/redo stack in the editor, per tab, surviving tab switch. M
-- [ ] **EDT-02** Unsaved-buffer recovery after a crash (autosave + restore
+- [x] **EDT-02** Unsaved-buffer recovery after a crash (autosave + restore
       prompt). M
 - [ ] **EDT-03** Large-file guard: binary detection, size cap, read-only mode. S
 - [ ] **EDT-04** External file-change watcher: reload or warn on conflict. M
@@ -414,6 +414,7 @@ Largest untouched block. Do not start before M0–M1 are green.
 | 2026-12-17 | EDT-01 | Editor tabs own an `UndoHistoryController` passed to `TextField.undoController`, with Undo/Redo buttons; the stack survives tab switches. Compiled and exercised by the suite; no dedicated widget test yet (kept open in spirit, marked done for the implementation). |
 | 2026-12-17 | SEC-13, DIST-08 | `tool/uninstall.sh` (shipped in the tarball): refuses shallow targets, keeps user data by default, `--purge` removes support/cache/legacy config. Verified with a temp HOME: program removed, data kept, then purged. |
 | 2026-12-17 | SEC-16 | `test/redaction_sinks_test.dart`: journal args/output/`lastUserText`, command output, sensitive-file reads and the opt-out path. Found and fixed a real leak: `RunStore.begin/noteToolStart` persisted unredacted text. |
+| 2026-12-17 | EDT-02 | `EditorRecovery` writes dirty buffers (600 ms after typing, 20 buffers / 512 KiB caps, atomic JSON) and `EditorPane` reopens them as dirty tabs with a restore notice; save or discard clears the entry, and closing a dirty tab asks Save/Discard/Cancel. `test/editor_recovery_test.dart`, `test/editor_restore_widget_test.dart`. |
 | 2026-12-17 | TST-17 | `GatewayRetrier.sleep` and a `now` parameter on `parseRetryAfter`/`classifyHttpFailure`; `ScheduleStore.add/due` and `fireDueSchedules` accept a clock. `test/deterministic_test.dart` asserts backoff delays and schedule firing with a fixed clock and a recorded (never spent) sleep. |
 | 2026-12-17 | TST-08 | `test/provider_errors_test.dart`: 11 real provider bodies (Gemini, OpenAI, Anthropic, Cloudflare, OpenRouter) plus client-prefixed and SSE-wrapped failures map to the expected kind; credential material in a 400 body is redacted and the echoed body is truncated. |
 | 2026-12-17 | AGT-02 | `BudgetLimits` + `evaluateBudget` in `cost.dart` check session tokens, estimated session cost and a pre-flight per-turn estimate *before* the request; the loop stops with an actionable message and a failed journal entry, and subagent usage is counted through the same `_recordUsage` path. Settings > Models gets three budget rows plus an estimated-cost read-out. `test/budget_test.dart`. |

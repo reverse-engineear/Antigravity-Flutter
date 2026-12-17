@@ -11,6 +11,7 @@ import '../services/browser.dart';
 import '../services/checkpoints.dart';
 import '../services/command_policy.dart';
 import '../services/context.dart';
+import '../services/editor_recovery.dart';
 import '../services/cost.dart';
 import '../services/gateway.dart';
 import '../services/llm.dart';
@@ -212,6 +213,10 @@ class AppState extends ChangeNotifier {
   int sessionTokens = 0;
   double sessionCost = 0;
 
+  /// Unsaved editor buffers, written after an idle pause and restored as dirty
+  /// tabs on the next launch.
+  final EditorRecovery editorRecovery;
+
   BudgetLimits get budgetLimits => BudgetLimits(
         sessionTokens: settings.sessionTokenBudget,
         sessionCost: settings.sessionCostBudget,
@@ -261,7 +266,8 @@ class AppState extends ChangeNotifier {
     this.clientOverride,
   })  : hub = hub ?? AutomationHub(),
         vault = vault ?? SecretVault(settingsStore.storage),
-        runStore = runStore ?? RunStore(settingsStore.storage) {
+        runStore = runStore ?? RunStore(settingsStore.storage),
+        editorRecovery = EditorRecovery(settingsStore.storage) {
     this.hub.onPermissionRequest = _requestPermission;
   }
 
@@ -377,6 +383,7 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     await settingsStore.load();
     await conversationStore.load();
+    await editorRecovery.load();
     settings = settingsStore.settings;
 
     // Credentials first. Migration runs before the vault values are applied:
@@ -3293,6 +3300,14 @@ Guidelines:
     notifyListeners();
     return report.moved > 0;
   }
+
+  Future<void> stashEditorBuffer(String path, String text) =>
+      editorRecovery.put(path, text);
+
+  Future<void> clearEditorBuffer(String path) =>
+      editorRecovery.remove(path);
+
+  Future<void> clearAllEditorBuffers() => editorRecovery.clear();
 
   /// Host and workspace checks shown in Settings before the first run.
   Future<List<HealthCheck>> workspaceHealth() => WorkspaceHealth(

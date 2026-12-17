@@ -188,6 +188,7 @@ class _EditorPaneState extends State<EditorPane> {
     widget.state.addListener(_onState);
     _handledSerial = widget.state.editorRequestSerial;
     _reloadTree();
+    unawaited(_restoreBuffers());
     final request = widget.state.editorRequestPath;
     if (request != null && request.isNotEmpty) {
       final line = widget.state.editorRequestLine;
@@ -195,10 +196,53 @@ class _EditorPaneState extends State<EditorPane> {
     }
   }
 
+  /// Reopens buffers that were dirty when the last session ended. The disk
+  /// text stays as `saved`, so the restored tab is visibly unsaved and the
+  /// user can diff it by saving or closing.
+  Future<void> _restoreBuffers() async {
+    final entries = widget.state.editorRecovery.entries;
+    if (entries.isEmpty) return;
+    var restored = 0;
+    for (final entry in entries) {
+      if (!mounted) return;
+      if (_tabs.any((tab) => tab.path == entry.path)) continue;
+      final result = await widget.state.fs.read(entry.path);
+      if (!mounted) return;
+      if (result.error != null) {
+        // The file was deleted or the workspace changed; the buffer has no
+        // useful base to save onto.
+        await widget.state.clearEditorBuffer(entry.path);
+        continue;
+      }
+      final disk = result.text ?? '';
+      if (disk == entry.text) {
+        // It was saved by another path; nothing to restore.
+        await widget.state.clearEditorBuffer(entry.path);
+        continue;
+      }
+      final tab = _EditorTab(entry.path, disk);
+      tab.controller.text = entry.text;
+      tab.controller.addListener(_onTextChanged);
+      setState(() {
+        _tabs.add(tab);
+      });
+      _revealInTree(entry.path);
+      _startLsp(tab);
+      restored++;
+    }
+    if (!mounted || restored == 0) return;
+    setState(() => _active = _tabs.length - 1);
+    _snack(
+      'Restored $restored unsaved buffer${restored == 1 ? '' : 's'} from the '
+      'last session.',
+    );
+  }
+
   @override
   void dispose() {
     widget.state.removeListener(_onState);
     _lspTimer?.cancel();
+    _recoveryTimer?.cancel();
     for (final tab in _tabs) {
       unawaited(widget.state.lspClose(tab.path));
       tab.dispose();
@@ -295,6 +339,8 @@ class _EditorPaneState extends State<EditorPane> {
 
   Timer? _lspTimer;
 
+  Timer? _recoveryTimer;
+
   void _onTextChanged() {
     if (!mounted) return;
     setState(() {});
@@ -304,6 +350,15 @@ class _EditorPaneState extends State<EditorPane> {
     _lspTimer = Timer(const Duration(milliseconds: 350), () {
       if (!tab.synced) return;
       unawaited(widget.state.lspChange(tab.path, tab.controller.text));
+    });
+    _recoveryTimer?.cancel();
+    _recoveryTimer = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      unawaited(
+        tab.dirty
+            ? widget.state.stashEditorBuffer(tab.path, tab.controller.text)
+            : widget.state.clearEditorBuffer(tab.path),
+      );
     });
   }
 
@@ -321,8 +376,41 @@ class _EditorPaneState extends State<EditorPane> {
     }
   }
 
-  void _close(int index) {
+  Future<void> _close(int index) async {
+    if (index < 0 || index >= _tabs.length) return;
     final closing = _tabs[index];
+    if (closing.dirty) {
+      setState(() => _active = index);
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: const Color(0xFF19191A),
+          title: Text('Close ${closing.title}?'),
+          content: const Text('This buffer has unsaved changes.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('cancel'),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('discard'),
+              child: const Text('Discard'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('save'),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || choice == null || choice == 'cancel') return;
+      if (choice == 'save') {
+        await _save();
+        if (!mounted || closing.dirty) return;
+      } else {
+        await widget.state.clearEditorBuffer(closing.path);
+      }
+    }
     unawaited(widget.state.lspClose(closing.path));
     setState(() {
       closing.dispose();
@@ -356,6 +444,7 @@ class _EditorPaneState extends State<EditorPane> {
       return;
     }
     setState(() => tab.saved = tab.controller.text);
+    unawaited(widget.state.clearEditorBuffer(tab.path));
     _snack('Saved ${tab.path}');
     unawaited(widget.state.lspSave(tab.path, tab.controller.text));
     _reloadTree();
