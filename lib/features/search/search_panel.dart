@@ -34,7 +34,13 @@ class _SearchPanelState extends State<SearchPanel> {
   bool _regex = false;
   bool _showReplace = false;
 
+  /// Locations (`path:line:column`) the next replace should touch. Reset to
+  /// every hit after each search, so the default is still "replace all".
+  Set<String> _selected = {};
+
   String get _workspace => widget.state.settings.workspacePath;
+
+  List<String> get _ignore => widget.state.searchIgnoreList;
 
   @override
   void dispose() {
@@ -65,30 +71,169 @@ class _SearchPanelState extends State<SearchPanel> {
             caseSensitive: _caseSensitive,
             regex: _regex,
             include: _include.text,
+            ignore: _ignore,
           );
     if (!mounted) return;
     setState(() {
       _searching = false;
       _result = result;
       _error = result.error;
+      _selected = result.hits.map((hit) => hit.location).toSet();
     });
   }
 
-  Future<void> _replaceAll() async {
-    final result = _result;
-    if (result == null || result.hits.isEmpty) return;
+  List<SearchHit> get _selectedHits =>
+      (_result?.hits ?? const <SearchHit>[])
+          .where((hit) => _selected.contains(hit.location))
+          .toList();
+
+  Future<void> _editIgnore() async {
+    final controller =
+        TextEditingController(text: widget.state.settings.searchIgnoreRules);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AgColors.surface,
+        title: const Text('Ignore rules'),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'One name or glob per line (comma also works). A bare name '
+                'skips that folder anywhere; globs match the path or file '
+                'name. Built-in skips (.git, build, node_modules, binaries, '
+                'oversized files) always apply.',
+                style: TextStyle(fontSize: 11.5, height: 1.45),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                minLines: 4,
+                maxLines: 8,
+                style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                decoration: const InputDecoration(
+                  hintText: 'generated\ndocs/archive/*\n*.g.dart',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save rules'),
+          ),
+        ],
+      ),
+    );
+    final value = controller.text;
+    controller.dispose();
+    if (saved != true || !mounted) return;
+    widget.state.setSearchIgnoreRules(value);
+    await _run();
+  }
+
+  Future<void> _replaceSelected() async {
+    final hits = _selectedHits;
+    if (hits.isEmpty) return;
+    final query = _query.text.trim();
+    final replacement = _replace.text;
+    ReplacePreview? preview;
+    if (!widget.state.fs.isRemote) {
+      preview = await previewReplaceInWorkspace(
+        _workspace,
+        query,
+        replacement,
+        caseSensitive: _caseSensitive,
+        regex: _regex,
+        include: _include.text,
+        ignore: _ignore,
+        hits: hits,
+      );
+      if (!mounted) return;
+      if (preview.error != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(preview.error!)));
+        return;
+      }
+    }
+    final files = preview?.files ?? hits.map((hit) => hit.path).toSet().length;
+    final replacements = preview?.replacements ?? hits.length;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: AgColors.surface,
-        title: const Text('Replace in workspace'),
+        title: Text('Replace in $files file${files == 1 ? '' : 's'}'),
         content: SizedBox(
-          width: 420,
-          child: Text(
-            'Replace "${_query.text.trim()}" with "${_replace.text}" in '
-            '${result.filesMatched} file${result.filesMatched == 1 ? '' : 's'}?\n\n'
-            'This rewrites files on disk and cannot be undone from this dialog.',
-            style: const TextStyle(fontSize: 12, height: 1.5),
+          width: 620,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Replace "${_query.text.trim()}" with "$replacement" — '
+                '$replacements occurrence${replacements == 1 ? '' : 's'}. '
+                'This rewrites files on disk.',
+                style: const TextStyle(fontSize: 12, height: 1.5),
+              ),
+              const SizedBox(height: 10),
+              if (preview == null)
+                const Text(
+                  'Remote workspace: the host performs the replacement; a '
+                  'line preview is not available here.',
+                  style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
+                )
+              else ...[
+                if (preview.entries.isEmpty)
+                  const Text(
+                    'No selected occurrence still matches; nothing will be '
+                    'written.',
+                    style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
+                  )
+                else
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final entry in preview.entries) ...[
+                          Text(
+                            '${entry.path}:${entry.line}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AgColors.accent,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          _previewLine('- ${entry.before}', AgColors.red),
+                          _previewLine('+ ${entry.after}', AgColors.green),
+                          const SizedBox(height: 6),
+                        ],
+                      ],
+                    ),
+                  ),
+                if (preview.truncated)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Preview capped at ${preview.entries.length} lines; '
+                      'the counts above cover every selected occurrence.',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AgColors.amber,
+                      ),
+                    ),
+                  ),
+              ],
+            ],
           ),
         ),
         actions: [
@@ -99,29 +244,28 @@ class _SearchPanelState extends State<SearchPanel> {
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
             style: FilledButton.styleFrom(backgroundColor: AgColors.red),
-            child: const Text('Replace all'),
+            child: Text('Replace $replacements'),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
     final summary = widget.state.fs.isRemote
         ? await replaceInWorkspaceFs(
             widget.state.fs,
-            _query.text.trim(),
-            _replace.text,
+            query,
+            replacement,
             caseSensitive: _caseSensitive,
             regex: _regex,
-            only: result.hits.map((hit) => hit.path).toSet().toList(),
+            only: hits.map((hit) => hit.path).toSet().toList(),
           )
-        : await replaceInWorkspace(
+        : await replaceSelectedHits(
             _workspace,
-            _query.text.trim(),
-            _replace.text,
+            query,
+            replacement,
+            hits,
             caseSensitive: _caseSensitive,
             regex: _regex,
-            include: _include.text,
-            only: result.hits.map((hit) => hit.path).toSet().toList(),
           );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -136,6 +280,20 @@ class _SearchPanelState extends State<SearchPanel> {
     );
     await _run();
   }
+
+  Widget _previewLine(String text, Color color) => Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontFamily: 'monospace',
+            color: color,
+          ),
+        ),
+      );
 
   void _open(SearchHit hit) {
     Navigator.of(context).pop();
@@ -205,6 +363,12 @@ class _SearchPanelState extends State<SearchPanel> {
                         () => _showReplace = !_showReplace,
                       ),
                     ),
+                    _Toggle(
+                      label: 'I',
+                      active: _ignore.isNotEmpty,
+                      tooltip: 'Ignore rules',
+                      onPressed: _editIgnore,
+                    ),
                     IconSquareButton(
                       icon: Icons.close,
                       tooltip: 'Close',
@@ -271,16 +435,14 @@ class _SearchPanelState extends State<SearchPanel> {
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton(
-                      onPressed: (result?.hits.isEmpty ?? true)
-                          ? null
-                          : _replaceAll,
+                      onPressed: _selected.isEmpty ? null : _replaceSelected,
                       style: OutlinedButton.styleFrom(
                         visualDensity: VisualDensity.compact,
                         foregroundColor: AgColors.red,
                       ),
-                      child: const Text(
-                        'Replace all',
-                        style: TextStyle(fontSize: 12),
+                      child: Text(
+                        'Replace ${_selected.length}',
+                        style: const TextStyle(fontSize: 12),
                       ),
                     ),
                   ],
@@ -326,6 +488,23 @@ class _SearchPanelState extends State<SearchPanel> {
                       ),
                     ],
                     const Spacer(),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _selected = _selected.length == result.hits.length
+                            ? <String>{}
+                            : result.hits.map((hit) => hit.location).toSet();
+                      }),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        foregroundColor: AgColors.textDim,
+                      ),
+                      child: Text(
+                        _selected.length == result.hits.length
+                            ? 'Select none'
+                            : 'Select all',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
                     Text(
                       '${result.filesScanned} files scanned',
                       style: const TextStyle(
@@ -392,6 +571,26 @@ class _SearchPanelState extends State<SearchPanel> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    SizedBox(
+                      width: 26,
+                      height: 22,
+                      child: Checkbox(
+                        value: _selected.contains(hit.location),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize:
+                            MaterialTapTargetSize.shrinkWrap,
+                        side: const BorderSide(
+                            color: AgColors.border, width: 1),
+                        onChanged: (selected) => setState(() {
+                          if (selected == true) {
+                            _selected.add(hit.location);
+                          } else {
+                            _selected.remove(hit.location);
+                          }
+                        }),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
                     SizedBox(
                       width: 42,
                       child: Text(

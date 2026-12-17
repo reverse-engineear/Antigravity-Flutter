@@ -3270,6 +3270,19 @@ Guidelines:
     notifyListeners();
   }
 
+  void setSearchIgnoreRules(String value) {
+    settings.searchIgnoreRules = value.trim();
+    _persist();
+    notifyListeners();
+  }
+
+  /// The ignore rules split into search-ready tokens.
+  List<String> get searchIgnoreList => settings.searchIgnoreRules
+      .split(RegExp(r'[,\n]'))
+      .map((rule) => rule.trim())
+      .where((rule) => rule.isNotEmpty)
+      .toList();
+
   void setScanFileSecrets(bool value) {
     settings.scanFileSecrets = value;
     _persist();

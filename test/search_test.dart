@@ -102,4 +102,90 @@ void main() {
       contains('Hello World'),
     );
   });
+
+  test('user ignore rules prune directories and globs', () async {
+    final bare = await searchWorkspace(root.path, 'hello', ignore: ['docs']);
+    expect(bare.hits.map((hit) => hit.path), isNot(contains('docs/readme.md')));
+    final glob = await searchWorkspace(root.path, 'hello', ignore: ['**/*.md']);
+    expect(glob.hits.map((hit) => hit.path), isNot(contains('docs/readme.md')));
+    final replaced = await replaceInWorkspace(root.path, 'hello', 'bye',
+        ignore: ['.git', '*.md']);
+    expect(replaced.files, 1);
+    expect(await File('${root.path}/docs/readme.md').readAsString(),
+        'hello docs\n');
+  });
+
+  test('preview shows the before and after without writing', () async {
+    final preview = await previewReplaceInWorkspace(
+      root.path,
+      'hello',
+      'goodbye',
+      ignore: ['node_modules'],
+    );
+    expect(preview.error, isNull);
+    expect(preview.files, 2);
+    expect(preview.replacements, 3);
+    final first = preview.entries
+        .firstWhere((entry) => entry.path == 'src/a.dart' && entry.line == 1);
+    expect(first.before, 'Hello World');
+    expect(first.after, 'goodbye World');
+    final again = preview.entries
+        .firstWhere((entry) => entry.path == 'src/a.dart' && entry.line == 2);
+    expect(again.before, 'hello again');
+    expect(again.after, 'goodbye again');
+    expect(await File('${root.path}/src/a.dart').readAsString(),
+        contains('hello again'));
+  });
+
+  test('selected hits replace only those occurrences', () async {
+    final result = await searchWorkspace(root.path, 'hello',
+        ignore: ['node_modules', '.git']);
+    final second = result.hits
+        .firstWhere((hit) => hit.path == 'src/a.dart' && hit.line == 2);
+    final summary = await replaceSelectedHits(
+      root.path,
+      'hello',
+      'goodbye',
+      [second],
+    );
+    expect(summary.error, isNull);
+    expect(summary.files, 1);
+    expect(summary.replacements, 1);
+    final text = await File('${root.path}/src/a.dart').readAsString();
+    expect(text, isNot(contains('hello again')));
+    expect(text, contains('goodbye again'));
+    expect(text, contains('Hello World'));
+    expect(await File('${root.path}/docs/readme.md').readAsString(),
+        'hello docs\n');
+  });
+
+  test('a stale hit is skipped instead of replacing the wrong text', () async {
+    final result = await searchWorkspace(root.path, 'hello',
+        ignore: ['node_modules', '.git']);
+    final hit = result.hits.firstWhere((item) => item.path == 'src/a.dart');
+    await File('${root.path}/src/a.dart')
+        .writeAsString('the file changed completely\n');
+    final summary = await replaceSelectedHits(
+      root.path,
+      'hello',
+      'goodbye',
+      [hit],
+    );
+    expect(summary.replacements, 0);
+    expect(await File('${root.path}/src/a.dart').readAsString(),
+        'the file changed completely\n');
+  });
+
+  test('regex preview expands capture groups and keeps counts', () async {
+    final preview = await previewReplaceInWorkspace(
+      root.path,
+      r'h(e[a-z]+)o',
+      r'[$1]',
+      regex: true,
+      include: '*.dart',
+    );
+    expect(preview.error, isNull);
+    expect(preview.entries, isNotEmpty);
+    expect(preview.entries.first.after, contains('[ell] World'));
+  });
 }

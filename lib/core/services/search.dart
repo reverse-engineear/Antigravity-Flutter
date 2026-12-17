@@ -41,6 +41,38 @@ class WorkspaceSearchResult {
   bool get isEmpty => hits.isEmpty;
 }
 
+/// One line that a replace would change.
+class ReplacePreviewEntry {
+  final String path;
+  final int line;
+  final String before;
+  final String after;
+
+  const ReplacePreviewEntry({
+    required this.path,
+    required this.line,
+    required this.before,
+    required this.after,
+  });
+}
+
+/// What a replace would do, without writing anything.
+class ReplacePreview {
+  final List<ReplacePreviewEntry> entries;
+  final int files;
+  final int replacements;
+  final bool truncated;
+  final String? error;
+
+  const ReplacePreview({
+    this.entries = const [],
+    this.files = 0,
+    this.replacements = 0,
+    this.truncated = false,
+    this.error,
+  });
+}
+
 /// Case-insensitive substring search across the workspace, mirroring the
 /// editor's search view: skip directories, ignore binary and oversized files,
 /// honour an `include` filter and stop after [maxResults] hits.
@@ -50,6 +82,7 @@ Future<WorkspaceSearchResult> searchWorkspace(
   bool caseSensitive = false,
   bool regex = false,
   String include = '',
+  List<String> ignore = const [],
   int maxResults = 200,
   int maxFileBytes = 1024 * 1024,
   int maxFiles = 4000,
@@ -89,7 +122,7 @@ Future<WorkspaceSearchResult> searchWorkspace(
     if (entity is! File) continue;
     final relative = _relative(root, entity.path);
     if (relative.isEmpty) continue;
-    if (_skipped(relative)) continue;
+    if (_skipped(relative, ignore)) continue;
     if (includeMatchers.isNotEmpty &&
         !includeMatchers.any((m) => m.hasMatch(_basename(relative)))) {
       continue;
@@ -147,6 +180,7 @@ Future<({int files, int replacements, String? error})> replaceInWorkspace(
   bool caseSensitive = false,
   bool regex = false,
   String include = '',
+  List<String> ignore = const [],
   List<String>? only,
   int maxFiles = 4000,
 }) async {
@@ -177,7 +211,7 @@ Future<({int files, int replacements, String? error})> replaceInWorkspace(
     if (scanned >= maxFiles) break;
     if (entity is! File) continue;
     final relative = _relative(root, entity.path);
-    if (relative.isEmpty || _skipped(relative)) continue;
+    if (relative.isEmpty || _skipped(relative, ignore)) continue;
     if (wanted != null && !wanted.contains(relative)) continue;
     if (includeMatchers.isNotEmpty &&
         !includeMatchers.any((m) => m.hasMatch(_basename(relative)))) {
@@ -203,6 +237,235 @@ Future<({int files, int replacements, String? error})> replaceInWorkspace(
   return (files: filesChanged, replacements: replacements, error: null);
 }
 
+
+/// Computes the exact lines a replace would change, without touching disk.
+///
+/// [hits] narrows the preview to selected occurrences (path:line:column);
+/// otherwise every match in [only] (or the whole workspace) is previewed.
+Future<ReplacePreview> previewReplaceInWorkspace(
+  String root,
+  String query,
+  String replacement, {
+  bool caseSensitive = false,
+  bool regex = false,
+  String include = '',
+  List<String> ignore = const [],
+  List<String>? only,
+  List<SearchHit>? hits,
+  int maxEntries = 20,
+  int maxFiles = 4000,
+}) async {
+  final needle = query.trim();
+  if (root.trim().isEmpty) {
+    return const ReplacePreview(error: 'No workspace configured.');
+  }
+  if (needle.isEmpty) return const ReplacePreview();
+  final RegExp pattern;
+  try {
+    pattern = RegExp(
+      regex ? needle : RegExp.escape(needle),
+      caseSensitive: caseSensitive,
+    );
+  } on FormatException catch (error) {
+    return ReplacePreview(error: 'Invalid pattern: ${error.message}');
+  }
+  final wanted = <String>{};
+  final selected = <String>{};
+  if (hits != null) {
+    for (final hit in hits) {
+      wanted.add(hit.path);
+      selected.add('${hit.path}:${hit.line}:${hit.column}');
+    }
+  } else if (only != null) {
+    wanted.addAll(only.map((path) => path.replaceAll('\\', '/')));
+  }
+  if (hits != null && wanted.isEmpty) return const ReplacePreview();
+
+  final includeMatchers = _parseInclude(include);
+  final entries = <ReplacePreviewEntry>[];
+  var files = 0;
+  var replacements = 0;
+  var scanned = 0;
+
+  Future<void> inspect(String relative, String text) async {
+    final lines = text.split('\n');
+    var fileReplacements = 0;
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      final matches = pattern.allMatches(line).toList();
+      if (matches.isEmpty) continue;
+      final apply = <RegExpMatch>[
+        for (final match in matches)
+          if (hits == null ||
+              selected.contains('$relative:${i + 1}:${match.start + 1}'))
+            match,
+      ];
+      if (apply.isEmpty) continue;
+      fileReplacements += apply.length;
+      if (entries.length < maxEntries) {
+        var after = line;
+        for (final match in apply.reversed) {
+          after = after.replaceRange(
+            match.start,
+            match.end,
+            regex ? _expand(match, replacement) : replacement,
+          );
+        }
+        entries.add(
+          ReplacePreviewEntry(
+            path: relative,
+            line: i + 1,
+            before: line,
+            after: after,
+          ),
+        );
+      }
+    }
+    if (fileReplacements > 0) {
+      files++;
+      replacements += fileReplacements;
+    }
+  }
+
+  if (wanted.isNotEmpty) {
+    for (final relative in wanted) {
+      if (!_safeRelative(relative)) continue;
+      if (_skipped(relative, ignore)) continue;
+      if (includeMatchers.isNotEmpty &&
+          !includeMatchers.any((m) => m.hasMatch(_basename(relative)))) {
+        continue;
+      }
+      try {
+        final file = File('$root/$relative');
+        if (!await file.exists()) continue;
+        if (await file.length() > 4 * 1024 * 1024) continue;
+        final bytes = await file.readAsBytes();
+        if (_looksBinary(bytes)) continue;
+        await inspect(relative, utf8.decode(bytes, allowMalformed: true));
+      } catch (_) {
+        continue;
+      }
+    }
+  } else {
+    final rootDir = Directory(root);
+    if (!await rootDir.exists()) {
+      return ReplacePreview(error: 'Workspace not found: $root');
+    }
+    await for (final entity
+        in rootDir.list(recursive: true, followLinks: false)) {
+      if (scanned >= maxFiles) break;
+      if (entity is! File) continue;
+      final relative = _relative(root, entity.path);
+      if (relative.isEmpty || _skipped(relative, ignore)) continue;
+      if (includeMatchers.isNotEmpty &&
+          !includeMatchers.any((m) => m.hasMatch(_basename(relative)))) {
+        continue;
+      }
+      scanned++;
+      try {
+        final size = await entity.length();
+        if (size > 4 * 1024 * 1024) continue;
+        final bytes = await entity.readAsBytes();
+        if (_looksBinary(bytes)) continue;
+        await inspect(relative, utf8.decode(bytes, allowMalformed: true));
+      } catch (_) {
+        continue;
+      }
+    }
+  }
+  return ReplacePreview(
+    entries: entries,
+    files: files,
+    replacements: replacements,
+    truncated: replacements > entries.length,
+  );
+}
+
+/// Replaces only the exact occurrences in [hits]. Stale hits (the file changed
+/// after the search) are skipped instead of replacing the wrong text.
+Future<({int files, int replacements, String? error})> replaceSelectedHits(
+  String root,
+  String query,
+  String replacement,
+  List<SearchHit> hits, {
+  bool caseSensitive = false,
+  bool regex = false,
+}) async {
+  final needle = query.trim();
+  if (root.trim().isEmpty || needle.isEmpty) {
+    return (files: 0, replacements: 0, error: null);
+  }
+  final RegExp pattern;
+  try {
+    pattern = RegExp(
+      regex ? needle : RegExp.escape(needle),
+      caseSensitive: caseSensitive,
+    );
+  } on FormatException catch (error) {
+    return (files: 0, replacements: 0, error: 'Invalid pattern: $error');
+  }
+  final byPath = <String, Map<int, Set<int>>>{};
+  for (final hit in hits) {
+    byPath
+        .putIfAbsent(hit.path, () => {})
+        .putIfAbsent(hit.line, () => {})
+        .add(hit.column);
+  }
+  var files = 0;
+  var replacements = 0;
+  for (final entry in byPath.entries) {
+    final relative = entry.key.replaceAll('\\', '/');
+    if (!_safeRelative(relative)) continue;
+    final file = File('$root/$relative');
+    if (!await file.exists()) continue;
+    final bytes = await file.readAsBytes();
+    if (_looksBinary(bytes)) continue;
+    final text = utf8.decode(bytes, allowMalformed: true);
+    final lines = text.split('\n');
+    var changed = false;
+    for (final lineEntry in entry.value.entries) {
+      final index = lineEntry.key - 1;
+      if (index < 0 || index >= lines.length) continue;
+      final line = lines[index];
+      final matches = pattern.allMatches(line).toList();
+      final apply = <RegExpMatch>[
+        for (final match in matches)
+          if (lineEntry.value.contains(match.start + 1)) match,
+      ];
+      if (apply.isEmpty) continue;
+      var updated = line;
+      for (final match in apply.reversed) {
+        updated = updated.replaceRange(
+          match.start,
+          match.end,
+          regex ? _expand(match, replacement) : replacement,
+        );
+      }
+      lines[index] = updated;
+      changed = true;
+      replacements += apply.length;
+    }
+    if (!changed) continue;
+    await file.writeAsString(lines.join('\n'));
+    files++;
+  }
+  return (files: files, replacements: replacements, error: null);
+}
+
+/// `$1` / `${name}` expansion for regex replacements. Dart's [RegExpMatch]
+/// exposes groups but not a replaceExpanded helper, so do it explicitly.
+String _expand(RegExpMatch match, String replacement) {
+  return replacement.replaceAllMapped(
+    RegExp(r'\$(?:\{([A-Za-z0-9_]+)\}|([0-9]+))'),
+    (token) {
+      final name = token.group(1);
+      final index = name == null ? int.tryParse(token.group(2) ?? '') : null;
+      final value = name != null ? match.namedGroup(name) : match.group(index!);
+      return value ?? '';
+    },
+  );
+}
+
 String _relative(String root, String path) {
   final normalizedRoot = root.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
   final normalized = path.replaceAll('\\', '/');
@@ -210,15 +473,38 @@ String _relative(String root, String path) {
   return normalized.substring(normalizedRoot.length + 1);
 }
 
-bool _skipped(String relative) {
-  for (final segment in relative.split('/')) {
+bool _skipped(String relative, [List<String> ignore = const []]) {
+  final segments = relative.split('/');
+  for (final segment in segments) {
     if (kWorkspaceSkipDirectories.contains(segment)) return true;
+  }
+  for (final rule in ignore) {
+    final trimmed = rule.trim().replaceAll('\\', '/');
+    if (trimmed.isEmpty) continue;
+    // A bare name prunes that directory or file anywhere in the tree; a glob
+    // matches the relative path or the file name.
+    if (!trimmed.contains('*') &&
+        !trimmed.contains('?') &&
+        !trimmed.contains('/')) {
+      if (segments.contains(trimmed)) return true;
+      continue;
+    }
+    final pattern = _globToRegExp(trimmed);
+    if (pattern.hasMatch(relative) || pattern.hasMatch(_basename(relative))) {
+      return true;
+    }
   }
   final name = _basename(relative);
   return name.endsWith('.lock') ||
       name == '.DS_Store' ||
       name.endsWith('.min.js') ||
       name.endsWith('.map');
+}
+
+bool _safeRelative(String relative) {
+  final normalized = relative.replaceAll('\\', '/');
+  if (normalized.isEmpty || normalized.startsWith('/')) return false;
+  return !normalized.split('/').contains('..');
 }
 
 bool _looksBinary(List<int> bytes) {

@@ -1663,6 +1663,10 @@ class AppSettings {
   bool notificationSounds;
   double notificationVolume;
 
+  /// Workspace search skips these extra names/globs (comma or newline
+  /// separated), on top of the built-in directory list.
+  String searchIgnoreRules;
+
   /// Security hardening.
   /// `auto` probes for bubblewrap, `bwrap` requires it, `rlimit` only applies
   /// resource limits, `off` runs commands unsandboxed.
@@ -1729,6 +1733,7 @@ class AppSettings {
     this.notificationsEnabled = true,
     this.notificationSounds = true,
     this.notificationVolume = 0.6,
+    this.searchIgnoreRules = '',
     this.commandSandbox = 'auto',
     this.sandboxAllowNetwork = true,
     this.requireApprovalForDangerous = true,
@@ -1783,6 +1788,7 @@ class AppSettings {
         'notificationsEnabled': notificationsEnabled,
         'notificationSounds': notificationSounds,
         'notificationVolume': notificationVolume,
+        'searchIgnoreRules': searchIgnoreRules,
         'commandSandbox': commandSandbox,
         'sandboxAllowNetwork': sandboxAllowNetwork,
         'requireApprovalForDangerous': requireApprovalForDangerous,
@@ -1853,6 +1859,7 @@ class AppSettings {
         notificationSounds: json['notificationSounds'] as bool? ?? true,
         notificationVolume:
             (json['notificationVolume'] as num?)?.toDouble() ?? 0.6,
+        searchIgnoreRules: json['searchIgnoreRules'] as String? ?? '',
         commandSandbox: json['commandSandbox'] as String? ?? 'auto',
         sandboxAllowNetwork: json['sandboxAllowNetwork'] as bool? ?? true,
         requireApprovalForDangerous:
