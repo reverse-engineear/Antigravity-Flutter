@@ -474,7 +474,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           _divider(),
           HubSettingRow(
             label: 'Check for Updates',
-            description: 'Antigravity Flutter ${kAppVersion}',
+            description: 'Antigravity Flutter $kAppVersion',
             trailing: HubGhostButton(
               label: 'Check',
               onTap: () => _checkUpdates(),

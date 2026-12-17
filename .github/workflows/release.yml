@@ -1,0 +1,80 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Public download base URL for the manifest"
+        required: false
+        default: "https://downloads.example.invalid/antigravity"
+
+permissions:
+  contents: write
+
+env:
+  PUB_CACHE: ${{ github.workspace }}/.pub-cache
+  CI: "true"
+
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev liblzma-dev libblkid-dev ninja-build clang cmake pkg-config xvfb
+      - run: flutter pub get
+      - name: Build
+        run: flutter build linux --release --no-pub
+
+      # The signing key is an RSA private key in a repository secret. Without it
+      # the manifest is unsigned and clients with a configured public key will
+      # refuse the update, which is the safe default.
+      - name: Write signing key
+        env:
+          KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            umask 077
+            printf '%s' "$KEY" > "$RUNNER_TEMP/update-key.pem"
+            echo "UPDATE_SIGNING_KEY=$RUNNER_TEMP/update-key.pem" >> "$GITHUB_ENV"
+          else
+            echo "::warning::UPDATE_SIGNING_KEY is not set; this build is unsigned."
+          fi
+
+      - name: Package
+        env:
+          UPDATE_BASE_URL: ${{ inputs.base_url || 'https://downloads.example.invalid/antigravity' }}
+        run: tool/package_linux.sh --skip-build
+
+      - name: Verify artifacts
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          tar -tzf antigravity-*-linux-*.tar.gz >/dev/null
+
+      - name: Install, upgrade and launch test
+        run: xvfb-run -a tool/test_install.sh dist/antigravity-*-linux-*.tar.gz
+
+      - name: Attach to the GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/antigravity-*-linux-*.tar.gz
+            dist/antigravity_*_*.deb
+            dist/SHA256SUMS
+            dist/update-manifest.json
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+
+      # Publishing is a deploy step with its own credential and rollback plan;
+      # it is printed here so a release is never silently live.
+      - name: Where the manifest goes
+        run: |
+          echo "Upload dist/update-manifest.json and the signed artifacts to:"
+          echo "  ${{ inputs.base_url || 'https://downloads.example.invalid/antigravity' }}"
+          echo "Then verify a client on the previous version can update."

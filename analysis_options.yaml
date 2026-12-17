@@ -9,3 +9,9 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+
+linter:
+  rules:
+    # Dialogs read title → subtitle → children → actions; forcing `children`
+    # last puts the primary content after buttons and hurts readability.
+    sort_child_properties_last: false

@@ -16,7 +16,13 @@ class Storage {
   Directory? _dir;
   bool _memory = false;
 
-  Storage({Directory? directory}) : _override = directory;
+  /// chmod on every write. Tests can turn it off: a temp directory does not
+  /// need mode changes, and spawning `chmod` inside a fake-async widget test
+  /// never completes. Production always leaves this on.
+  final bool enforcePermissions;
+
+  Storage({Directory? directory, this.enforcePermissions = true})
+      : _override = directory;
 
   Future<void> _ensure() async {
     if (_dir != null || _memory) return;
@@ -36,8 +42,8 @@ class Storage {
     }
   }
 
-  static Future<void> _restrict(String path, String mode) async {
-    if (Platform.isWindows) return;
+  Future<void> _restrict(String path, String mode) async {
+    if (!enforcePermissions || Platform.isWindows) return;
     try {
       await Process.run('chmod', [mode, path]);
     } catch (_) {

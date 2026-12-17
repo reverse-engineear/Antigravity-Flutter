@@ -43,28 +43,6 @@ class _Rule {
 }
 
 class CommandPolicy {
-  /// Absolute paths that are never safe to delete recursively. Anything under
-  /// the workspace is judged separately by [assess].
-  static final List<RegExp> _systemRoots = [
-    RegExp(r'^/(?:\s|$)'),
-    RegExp(r'^/\*'),
-    RegExp(r'^/etc(?:\s|/|$)'),
-    RegExp(r'^/usr(?:\s|/|$)'),
-    RegExp(r'^/bin(?:\s|/|$)'),
-    RegExp(r'^/sbin(?:\s|/|$)'),
-    RegExp(r'^/lib(?:64)?(?:\s|/|$)'),
-    RegExp(r'^/boot(?:\s|/|$)'),
-    RegExp(r'^/dev(?:\s|/|$)'),
-    RegExp(r'^/proc(?:\s|/|$)'),
-    RegExp(r'^/sys(?:\s|/|$)'),
-    RegExp(r'^/var(?:\s|/|$)'),
-    RegExp(r'^/home(?:\s|/|$)'),
-    RegExp(r'^/root(?:\s|/|$)'),
-    RegExp(r'^\$HOME'),
-    RegExp(r'^~(?:\s|/|$)'),
-    RegExp(r'^\.\.(?:\s|/|$)'),
-  ];
-
   static final List<_Rule> _rules = [
     _Rule(
       RegExp(r'\b(?:mkfs(?:\.\w+)?|fdisk|parted|wipefs|blkdiscard)\b'),

@@ -824,7 +824,7 @@ class DevPipeline {
     if (dir == null || dir.isEmpty || _debugCount > 40) return;
     try {
       final n = (_debugCount++).toString().padLeft(3, '0');
-      final f = File('$dir/turn_$n.txt')
+      File('$dir/turn_$n.txt')
         ..createSync(recursive: true)
         ..writeAsStringSync(
           redactSecrets(

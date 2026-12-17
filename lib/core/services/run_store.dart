@@ -192,13 +192,11 @@ class RunStore {
   Future<void> load() async {
     if (loaded) return;
     loaded = true;
-    var json = await storage.readJson(fileName);
-    if (json == null) {
-      // A crash during the atomic rename can leave the primary file truncated
-      // on filesystems where rename is not atomic. The previous journal is the
-      // better recovery source than "no runs".
-      json = await storage.readJson('$fileName.bak');
-    }
+    // A crash during the atomic rename can leave the primary file truncated on
+    // filesystems where rename is not atomic. The previous journal is the
+    // better recovery source than "no runs".
+    final json = await storage.readJson(fileName) ??
+        await storage.readJson('$fileName.bak');
     if (json == null) return;
     for (final raw in (json['runs'] as List?) ?? const []) {
       if (raw is! Map) continue;

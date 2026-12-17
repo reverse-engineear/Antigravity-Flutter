@@ -467,10 +467,10 @@ class GatewayRetrier {
       }
       final delay = policy.delayFor(
         attempt,
-        retryAfter: last?.retryAfter,
+        retryAfter: last.retryAfter,
         random: _random.nextDouble(),
       );
-      onRetry?.call(last!, delay, attempt);
+      onRetry?.call(last, delay, attempt);
       await Future<void>.delayed(delay);
     }
     throw last ??

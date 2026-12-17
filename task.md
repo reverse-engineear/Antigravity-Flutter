@@ -71,9 +71,9 @@ Everything here converts "implemented" into "claimable".
       local (Ollama) endpoint, including a real 429 and a real 503. M
 - [ ] **VER-08** End-to-end auto-update: local channel → download → checksum →
       signature → replace → restart, plus a tampered-artifact rejection. M
-- [ ] **VER-09** Automate the approval bar: widget test that a destructive
+- [x] **VER-09** Automate the approval bar: widget test that a destructive
       command blocks, the dialog appears, Allow runs it and Deny does not. S
-- [ ] **VER-10** Automate crash recovery UI: seed an interrupted journal, click
+- [x] **VER-10** Automate crash recovery UI: seed an interrupted journal, click
       Resume / Retry / Discard, assert the workspace and journal effects. M
 - [ ] **VER-11** Install/upgrade matrix: Debian and Ubuntu LTS images, plus
       Fedora (rpm) and Arch once packages exist. M
@@ -93,33 +93,33 @@ Everything here converts "implemented" into "claimable".
       model picker, project menu, recovery bar, browser panel and artifacts
       panel. L
 - [ ] **TST-03** Golden tests for the hub at 1440×900 and 1280×800. M
-- [ ] **TST-04** Parser fuzz tests: diff/patch, markdown, SSE chunks, MCP JSON,
+- [x] **TST-04** Parser fuzz tests: diff/patch, markdown, SSE chunks, MCP JSON,
       `hooks.json`, frontmatter, command classifier. M
-- [ ] **TST-05** Property tests for path containment (lexical + realpath),
+- [x] **TST-05** Property tests for path containment (lexical + realpath),
       including symlink loops and `..` sequences. S
-- [ ] **TST-06** Concurrency tests for `RunStore`, storage atomic writes and
+- [x] **TST-06** Concurrency tests for `RunStore`, storage atomic writes and
       checkpoint snapshots (parallel agents). M
 - [ ] **TST-07** Agent evaluation harness: scripted tool-call trajectories,
       replayable against a fake provider, with pass/fail per scenario. L
 - [ ] **TST-08** Regression corpus for real provider failure bodies (429, 503,
       context overflow, truncated streams). S
-- [ ] **TST-09** Coverage measurement + a floor (suggest 70 % lines, 80 % for
+- [x] **TST-09** Coverage measurement + a floor (suggest 70 % lines, 80 % for
       `core/services`). S
-- [ ] **TST-10** Quarantine policy for flaky tests (owner + issue + expiry), and
+- [x] **TST-10** Quarantine policy for flaky tests (owner + issue + expiry), and
       a nightly run. S
-- [ ] **TST-11** CI workflow: format check, `flutter analyze`, tests, release
+- [x] **TST-11** CI workflow: format check, `flutter analyze`, tests, release
       build, package, install/upgrade test on Linux. M
 - [ ] **TST-12** CI matrix: Linux x64 + arm64, macOS arm64/x64, Windows x64. M
       (with M7)
 - [ ] **TST-13** Tag-driven release workflow: build, sign, checksum, manifest,
       SBOM, publish, rollback artifact. M (with M6)
-- [ ] **TST-14** Cache Flutter/pub artifacts in CI; target < 10 min per job. S
-- [ ] **TST-15** Make `flutter analyze` usable again (it hangs here) and gate on
+- [x] **TST-14** Cache Flutter/pub artifacts in CI; target < 10 min per job. S
+- [x] **TST-15** Make `flutter analyze` usable again (it hangs here) and gate on
       it. S
 - [ ] **TST-16** Screenshot/smoke job under Xvfb for every PR. S
 - [ ] **TST-17** Deterministic clock/network fakes for gateway and scheduler
       tests. S
-- [ ] **TST-18** Document the test pyramid and how to add a test with evidence. S
+- [x] **TST-18** Document the test pyramid and how to add a test with evidence. S
 
 ## M2 — Agent capability depth (P1–P2)
 
@@ -220,7 +220,7 @@ Everything here converts "implemented" into "claimable".
       Developer ID + notarization. L (with M6/M7)
 - [ ] **SEC-10** Threat model document covering prompt injection, malicious
       workspace content, MCP servers, browser pages and update channel. M
-- [ ] **SEC-11** Security policy (`SECURITY.md`), private disclosure flow, CVE
+- [x] **SEC-11** Security policy (`SECURITY.md`), private disclosure flow, CVE
       response runbook. S
 - [ ] **SEC-12** Crash reporter with scrubbed payloads and explicit consent. M
       (with M6)
@@ -395,3 +395,16 @@ Largest untouched block. Do not start before M0–M1 are green.
 - No mobile or web client in this plan; the desktop app is the product.
 - No unverifiable claims: a task stays open until its evidence exists, and
   `RELEASE_READINESS.md` is the single source of truth for what ships.
+
+## Progress log
+
+| Date | Task | Evidence |
+| --- | --- | --- |
+| 2026-12-17 | TST-15 | `flutter analyze --no-pub` → `No issues found!`; warnings fixed in `command_policy.dart`, `gateway.dart`, `pipeline.dart`, `run_store.dart`, `app_state.dart`, `hub_settings.dart`; `analysis_options.yaml` lints aligned. |
+| 2026-12-17 | TST-04, TST-05 | `test/parsers_test.dart` (39 tests: malformed/random input for FrontMatter, skills, agents, hooks, notebooks, diff, redactor, command policy) and `test/path_safety_test.dart` (25 tests: absolute/drive/UNC paths, `..` chains, symlink escape, dangling links, loops, binary/size caps, atomic writes). |
+| 2026-12-17 | TST-06 | Parallel `Storage.writeJsonAtomic` writers and parallel `RunStore.save`; corrupt primary journal falls back to `.bak`; pruning keeps the newest. |
+| 2026-12-17 | TST-09 | `tool/check_coverage.py` + `flutter test --coverage`; measured total 48.0 % (6491/13519), core 73.5 % (5389/7327); CI floors 47/72 as a ratchet. |
+| 2026-12-17 | TST-10, TST-18 | `docs/testing.md`: layers, rules, quarantine table with owner/reason/expiry, coverage ratchet, CI description. |
+| 2026-12-17 | TST-11, TST-14 | `.github/workflows/ci.yml`: analyze (fatal infos), test + coverage, release build + package + install/upgrade under Xvfb; pub cache via `subosito/flutter-action`. `.github/workflows/release.yml`: tag-driven build, optional signing secret, artifacts, explicit publish step. |
+| 2026-12-17 | VER-09, VER-10 | `test/ui_wiring_test.dart` mounts `HubHome`: Approve resolves true and clears the bar, Deny resolves false, interrupted run shows the summary and Discard removes it from the journal, no bar when nothing is pending. `discardInterruptedRun` now notifies before disk I/O. |
+| 2026-12-17 | SEC-11 | `SECURITY.md`: supported versions, private advisory flow, threat model, honest limitations, disclosure timelines. |

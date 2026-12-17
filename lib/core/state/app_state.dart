@@ -2927,7 +2927,6 @@ Guidelines:
     }
   }
 
-  @override
   // -------------------------------------------------------------------------
   // Crash recovery
   // -------------------------------------------------------------------------
@@ -3014,9 +3013,12 @@ Guidelines:
   Future<void> discardInterruptedRun() async {
     final run = interruptedRun;
     interruptedRun = null;
-    if (run != null) await runStore.remove(run.id);
     runStatus = 'Ready';
+    // Clear the banner immediately; the journal write follows. Waiting on disk
+    // I/O before notifying leaves the recovery bar on screen for a frame that
+    // looks like the Discard click did nothing.
     notifyListeners();
+    if (run != null) await runStore.remove(run.id);
   }
 
   // -------------------------------------------------------------------------
@@ -3126,6 +3128,7 @@ Guidelines:
     }
   }
 
+  @override
   void dispose() {
     _disposed = true;
     _persistDebounce.dispose();
