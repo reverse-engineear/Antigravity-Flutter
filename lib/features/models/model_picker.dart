@@ -50,7 +50,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AgColors.border),
+        side:  BorderSide(color: AgColors.border),
       ),
       insetPadding: const EdgeInsets.all(24),
       child: SizedBox(
@@ -69,7 +69,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                   const SizedBox(width: 8),
                   Text(
                     state.selectedModel.modelId,
-                    style: const TextStyle(
+                    style:  TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 10.5,
                       color: AgColors.textFaint,
@@ -89,7 +89,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: AgColors.border),
+             Divider(height: 1, thickness: 1, color: AgColors.border),
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -97,7 +97,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (state.loadingModels)
-                      const Padding(
+                       Padding(
                         padding: EdgeInsets.all(12),
                         child: LinearProgressIndicator(
                           minHeight: 1.5,
@@ -109,7 +109,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                         padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
                         child: Text(
                           state.modelError!,
-                          style: const TextStyle(
+                          style:  TextStyle(
                             fontSize: 11,
                             color: AgColors.red,
                           ),
@@ -141,7 +141,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                 ),
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: AgColors.border),
+             Divider(height: 1, thickness: 1, color: AgColors.border),
             InkWell(
               onTap: () => _openCustomModelDialog(context, state, null),
               child: Padding(
@@ -151,7 +151,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.add, size: 15, color: AgColors.textDim),
+                     Icon(Icons.add, size: 15, color: AgColors.textDim),
                     const SizedBox(width: 8),
                     const Text(
                       'Add Custom Model',
@@ -225,7 +225,7 @@ class _ModelRow extends StatelessWidget {
                     ),
                     Text(
                       model.modelId,
-                      style: const TextStyle(
+                      style:  TextStyle(
                         fontSize: 10.5,
                         fontFamily: 'monospace',
                         color: AgColors.textFaint,
@@ -238,7 +238,7 @@ class _ModelRow extends StatelessWidget {
                 IconButton(
                   onPressed: onEdit,
                   tooltip: 'Edit model',
-                  icon: const Icon(
+                  icon:  Icon(
                     Icons.edit_outlined,
                     size: 13,
                     color: AgColors.textFaint,
@@ -254,7 +254,7 @@ class _ModelRow extends StatelessWidget {
                 IconButton(
                   onPressed: onDelete,
                   tooltip: 'Remove model',
-                  icon: const Icon(
+                  icon:  Icon(
                     Icons.delete_outline,
                     size: 13,
                     color: AgColors.textFaint,
@@ -267,7 +267,7 @@ class _ModelRow extends StatelessWidget {
                   padding: EdgeInsets.zero,
                 ),
               if (selected)
-                const Icon(Icons.check, size: 15, color: AgColors.accent),
+                 Icon(Icons.check, size: 15, color: AgColors.accent),
             ],
           ),
         ),
@@ -381,7 +381,7 @@ class _CustomModelDialogState extends State<CustomModelDialog> {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AgColors.border),
+        side:  BorderSide(color: AgColors.border),
       ),
       child: SizedBox(
         width: 500,
@@ -464,7 +464,7 @@ class _CustomModelDialogState extends State<CustomModelDialog> {
                   padding: const EdgeInsets.only(top: 10),
                   child: Text(
                     _error!,
-                    style: const TextStyle(fontSize: 11.5, color: AgColors.red),
+                    style:  TextStyle(fontSize: 11.5, color: AgColors.red),
                   ),
                 ),
               const SizedBox(height: 16),
@@ -540,7 +540,7 @@ class _FieldLabel extends StatelessWidget {
             padding: const EdgeInsets.only(left: 4),
             child: Tooltip(
               message: info!,
-              child: const Icon(
+              child:  Icon(
                 Icons.info_outline,
                 size: 12.5,
                 color: AgColors.textFaint,
@@ -580,14 +580,14 @@ class _FeatureCheckbox extends StatelessWidget {
                 onChanged: (v) => onChanged(v ?? false),
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 visualDensity: VisualDensity.compact,
-                side: const BorderSide(color: AgColors.borderHi),
+                side:  BorderSide(color: AgColors.borderHi),
                 activeColor: AgColors.accent,
               ),
             ),
             const SizedBox(width: 8),
             Text(
               label,
-              style: const TextStyle(fontSize: 12.5, color: AgColors.textDim),
+              style:  TextStyle(fontSize: 12.5, color: AgColors.textDim),
             ),
           ],
         ),

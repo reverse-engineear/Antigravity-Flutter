@@ -176,9 +176,9 @@ class _ComputerPanelState extends State<ComputerPanel> {
         child: Column(
           children: [
             _header(),
-            const Divider(height: 1, color: AgColors.border),
+             Divider(height: 1, color: AgColors.border),
             Expanded(child: _body()),
-            const Divider(height: 1, color: AgColors.border),
+             Divider(height: 1, color: AgColors.border),
             _controls(),
           ],
         ),
@@ -192,7 +192,7 @@ class _ComputerPanelState extends State<ComputerPanel> {
       padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
       child: Row(
         children: [
-          const Icon(Icons.mouse_outlined, size: 16, color: AgColors.accent),
+           Icon(Icons.mouse_outlined, size: 16, color: AgColors.accent),
           const SizedBox(width: 8),
           const Text(
             'Computer use',
@@ -201,7 +201,7 @@ class _ComputerPanelState extends State<ComputerPanel> {
           const SizedBox(width: 10),
           Text(
             '${state.hub.computer.platformName} · $size',
-            style: const TextStyle(fontSize: 11, color: AgColors.textFaint),
+            style:  TextStyle(fontSize: 11, color: AgColors.textFaint),
           ),
           const Spacer(),
           IconSquareButton(
@@ -237,7 +237,7 @@ class _ComputerPanelState extends State<ComputerPanel> {
           child: Text(
             _error!,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12, color: AgColors.textDim),
+            style:  TextStyle(fontSize: 12, color: AgColors.textDim),
           ),
         ),
       );
@@ -322,7 +322,7 @@ class _ComputerPanelState extends State<ComputerPanel> {
             child: Container(
               width: 4,
               height: 4,
-              decoration: const BoxDecoration(
+              decoration:  BoxDecoration(
                 shape: BoxShape.circle,
                 color: AgColors.accent,
               ),

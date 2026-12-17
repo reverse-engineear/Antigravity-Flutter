@@ -208,7 +208,7 @@ class _AutomationCenterState extends State<_AutomationCenter>
                 Tab(text: 'MCP tokens (${state.mcpTokens.length})'),
               ],
             ),
-            const Divider(height: 1, color: AgColors.border),
+             Divider(height: 1, color: AgColors.border),
             Expanded(
               child: TabBarView(
                 controller: _tabs,
@@ -251,7 +251,7 @@ class _InboxTab extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       itemCount: items.length,
       separatorBuilder: (_, __) =>
-          const Divider(height: 1, color: AgColors.border),
+           Divider(height: 1, color: AgColors.border),
       itemBuilder: (context, index) {
         final item = items[index];
         return ListTile(
@@ -272,7 +272,7 @@ class _InboxTab extends StatelessWidget {
             '${item.kind} · ${item.body.split('\n').first}',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+            style:  TextStyle(fontSize: 11.5, color: AgColors.textFaint),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -285,7 +285,7 @@ class _InboxTab extends StatelessWidget {
                     state.hub.inbox.markRead(item.id);
                     refresh();
                   },
-                  icon: const Icon(Icons.done, color: AgColors.green),
+                  icon:  Icon(Icons.done, color: AgColors.green),
                 ),
               IconButton(
                 tooltip: 'Delete',
@@ -318,7 +318,7 @@ class _SchedulesTab extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
           child: Row(
             children: [
-              const Expanded(
+               Expanded(
                 child: Text(
                   'Scheduled prompts run in a new conversation when the agent is '
                   'idle, or land in the inbox when it is busy.',
@@ -344,7 +344,7 @@ class _SchedulesTab extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   itemCount: items.length,
                   separatorBuilder: (_, __) =>
-                      const Divider(height: 1, color: AgColors.border),
+                       Divider(height: 1, color: AgColors.border),
                   itemBuilder: (context, index) {
                     final item = items[index];
                     return ListTile(
@@ -364,7 +364,7 @@ class _SchedulesTab extends StatelessWidget {
                         '${item.whenLabel} · ${item.recurrence} · '
                         '${item.enabled ? 'on' : 'paused'}'
                         '${item.runs > 0 ? ' · ran ${item.runs}x' : ''}',
-                        style: const TextStyle(
+                        style:  TextStyle(
                           fontSize: 11,
                           color: AgColors.textFaint,
                         ),
@@ -518,7 +518,7 @@ class _PermissionsTab extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
           child: Row(
             children: [
-              const Expanded(
+               Expanded(
                 child: Text(
                   'Grants skip repeated prompts. Denials block the scope until '
                   'they are revoked.',
@@ -545,7 +545,7 @@ class _PermissionsTab extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   itemCount: grants.length,
                   separatorBuilder: (_, __) =>
-                      const Divider(height: 1, color: AgColors.border),
+                       Divider(height: 1, color: AgColors.border),
                   itemBuilder: (context, index) {
                     final grant = grants.reversed.elementAt(index);
                     return ListTile(
@@ -568,7 +568,7 @@ class _PermissionsTab extends StatelessWidget {
                       ),
                       subtitle: Text(
                         '${grant.label} · ${grant.active ? 'active' : 'expired'}',
-                        style: const TextStyle(
+                        style:  TextStyle(
                           fontSize: 11,
                           color: AgColors.textFaint,
                         ),
@@ -602,7 +602,7 @@ class _TokensTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Padding(
+         Padding(
           padding: EdgeInsets.fromLTRB(14, 10, 14, 0),
           child: Text(
             'Access tokens cached for remote MCP servers. Sign-in happens from '
@@ -618,12 +618,12 @@ class _TokensTab extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                   itemCount: tokens.length,
                   separatorBuilder: (_, __) =>
-                      const Divider(height: 1, color: AgColors.border),
+                       Divider(height: 1, color: AgColors.border),
                   itemBuilder: (context, index) {
                     final token = tokens[index];
                     return ListTile(
                       dense: true,
-                      leading: const Icon(
+                      leading:  Icon(
                         Icons.key_outlined,
                         size: 16,
                         color: AgColors.accent,
@@ -634,7 +634,7 @@ class _TokensTab extends StatelessWidget {
                       ),
                       subtitle: Text(
                         _describe(token),
-                        style: const TextStyle(
+                        style:  TextStyle(
                           fontSize: 11,
                           color: AgColors.textFaint,
                         ),
@@ -696,7 +696,7 @@ class _UsageTab extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 10, 10, 0),
           child: Row(
             children: [
-              const Expanded(
+               Expanded(
                 child: Text(
                   'Tokens reported by the model provider, priced with the '
                   'built-in catalog. Subagent and battle runs are included.',
@@ -742,12 +742,12 @@ class _UsageTab extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                   itemCount: models.length,
                   separatorBuilder: (_, __) =>
-                      const Divider(height: 1, color: AgColors.border),
+                       Divider(height: 1, color: AgColors.border),
                   itemBuilder: (context, index) {
                     final entry = models[index];
                     return ListTile(
                       dense: true,
-                      leading: const Icon(
+                      leading:  Icon(
                         Icons.receipt_long_outlined,
                         size: 16,
                         color: AgColors.accent,
@@ -760,14 +760,14 @@ class _UsageTab extends StatelessWidget {
                       ),
                       subtitle: Text(
                         '${entry.value.label} · ${entry.value.calls} calls',
-                        style: const TextStyle(
+                        style:  TextStyle(
                           fontSize: 11,
                           color: AgColors.textFaint,
                         ),
                       ),
                       trailing: Text(
                         entry.value.costLabel(entry.key),
-                        style: const TextStyle(
+                        style:  TextStyle(
                           fontSize: 11.5,
                           fontFamily: 'monospace',
                           color: AgColors.textDim,
@@ -795,7 +795,7 @@ class _UsageStat extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 10.5, color: AgColors.textFaint),
+            style:  TextStyle(fontSize: 10.5, color: AgColors.textFaint),
           ),
           const SizedBox(height: 2),
           Text(
@@ -822,7 +822,7 @@ class _MemoryTab extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
           child: Row(
             children: [
-              const Expanded(
+               Expanded(
                 child: Text(
                   'Durable facts are injected into the system prompt when they '
                   'match the request.',
@@ -848,12 +848,12 @@ class _MemoryTab extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   itemCount: entries.length,
                   separatorBuilder: (_, __) =>
-                      const Divider(height: 1, color: AgColors.border),
+                       Divider(height: 1, color: AgColors.border),
                   itemBuilder: (context, index) {
                     final entry = entries.reversed.elementAt(index);
                     return ListTile(
                       dense: true,
-                      leading: const Icon(
+                      leading:  Icon(
                         Icons.psychology_outlined,
                         size: 16,
                         color: AgColors.violet,
@@ -868,7 +868,7 @@ class _MemoryTab extends StatelessWidget {
                         '${MemoryStore.scopeLabel(entry.scope)} · used '
                         '${entry.uses}x'
                         '${entry.tags.isEmpty ? '' : ' · ${entry.tags.join(', ')}'}',
-                        style: const TextStyle(
+                        style:  TextStyle(
                           fontSize: 11,
                           color: AgColors.textFaint,
                         ),
@@ -1025,13 +1025,13 @@ class _SkillsTab extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       itemCount: skills.length,
       separatorBuilder: (_, __) =>
-          const Divider(height: 1, color: AgColors.border),
+           Divider(height: 1, color: AgColors.border),
       itemBuilder: (context, index) {
         final skill = skills[index];
         final enabled = !state.hub.skills.disabled.contains(skill.id);
         return ListTile(
           dense: true,
-          leading: const Icon(
+          leading:  Icon(
             Icons.auto_awesome_motion,
             size: 16,
             color: AgColors.accent,
@@ -1041,7 +1041,7 @@ class _SkillsTab extends StatelessWidget {
             skill.summary,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: AgColors.textFaint),
+            style:  TextStyle(fontSize: 11, color: AgColors.textFaint),
           ),
           trailing: Switch(
             value: enabled,
@@ -1074,7 +1074,7 @@ class _AgentsTab extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
           child: Row(
             children: [
-              const Expanded(
+               Expanded(
                 child: Text(
                   'Custom subagents are markdown files with front matter. The '
                   'agent can also create them with define_subagent.',
@@ -1100,12 +1100,12 @@ class _AgentsTab extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   itemCount: agents.length,
                   separatorBuilder: (_, __) =>
-                      const Divider(height: 1, color: AgColors.border),
+                       Divider(height: 1, color: AgColors.border),
                   itemBuilder: (context, index) {
                     final agent = agents[index];
                     return ListTile(
                       dense: true,
-                      leading: const Icon(
+                      leading:  Icon(
                         Icons.smart_toy_outlined,
                         size: 16,
                         color: AgColors.green,
@@ -1120,7 +1120,7 @@ class _AgentsTab extends StatelessWidget {
                             : agent.description,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style:  TextStyle(
                           fontSize: 11,
                           color: AgColors.textFaint,
                         ),
@@ -1228,7 +1228,7 @@ class _Empty extends StatelessWidget {
         child: Text(
           message,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12, color: AgColors.textFaint),
+          style:  TextStyle(fontSize: 12, color: AgColors.textFaint),
         ),
       ),
     );
@@ -1292,7 +1292,7 @@ class _PermissionDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+           Text(
             'The agent asks for a durable grant.',
             style: TextStyle(fontSize: 12.5, color: AgColors.textDim),
           ),
@@ -1426,7 +1426,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
                       onPressed: () => _submit(option),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AgColors.text,
-                        side: const BorderSide(color: AgColors.borderHi),
+                        side:  BorderSide(color: AgColors.borderHi),
                         visualDensity: VisualDensity.compact,
                       ),
                       child: Text(
@@ -1544,7 +1544,7 @@ Future<void> showBattleDialog(BuildContext context, AppState state) async {
                     child: const Text('Run battle'),
                   ),
                   const SizedBox(width: 10),
-                  const Text(
+                   Text(
                     'Pick 2-4 models. The winner can be copied into the chat.',
                     style: TextStyle(fontSize: 11, color: AgColors.textFaint),
                   ),
@@ -1588,7 +1588,7 @@ Future<void> showBattleDialog(BuildContext context, AppState state) async {
                                       Text(
                                         '${candidate.tokenLabel} · '
                                         '${candidate.elapsed.inSeconds}s',
-                                        style: const TextStyle(
+                                        style:  TextStyle(
                                           fontSize: 10,
                                           color: AgColors.textFaint,
                                         ),

@@ -110,11 +110,11 @@ class _SshPanelState extends State<SshPanel> {
                 ],
               ),
             ),
-            const Divider(height: 1, color: AgColors.border),
+             Divider(height: 1, color: AgColors.border),
             if (_loading)
               const Expanded(child: Center(child: CircularProgressIndicator()))
             else if (hosts.isEmpty)
-              const Expanded(
+               Expanded(
                 child: Center(
                   child: Padding(
                     padding: EdgeInsets.all(28),
@@ -132,7 +132,7 @@ class _SshPanelState extends State<SshPanel> {
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
                 child: Row(
                   children: [
-                    const Text(
+                     Text(
                       'Host',
                       style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
                     ),
@@ -157,7 +157,7 @@ class _SshPanelState extends State<SshPanel> {
                     const Spacer(),
                     Text(
                       '${hosts.length} host${hosts.length == 1 ? '' : 's'}',
-                      style: const TextStyle(
+                      style:  TextStyle(
                         fontSize: 11,
                         color: AgColors.textFaint,
                       ),

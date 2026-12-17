@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/services/git.dart';
+import '../../core/services/shortcuts.dart';
 import '../browser/browser_panel.dart';
+import '../palette/command_palette.dart';
+import '../search/search_panel.dart';
 import '../terminal/terminal_panel.dart';
 import 'hub_automations.dart';
 import 'hub_home.dart';
@@ -28,6 +31,7 @@ class _HubShellState extends State<HubShell> {
   bool _rightPanelOpen = false;
   _SideTab? _sideTab;
   bool _automationsOpen = false;
+  bool _sidebarOpen = true;
 
   void _openSettings([int tab = 0]) {
     setState(() {
@@ -50,6 +54,57 @@ class _HubShellState extends State<HubShell> {
     setState(() => _automationsOpen = false);
   }
 
+  /// Move the selection through the conversations shown in the sidebar.
+  void _stepConversation(AppState state, int delta) {
+    final conversations =
+        state.conversations.where((c) => c.messages.isNotEmpty).toList();
+    if (conversations.isEmpty) return;
+    final currentId = state.current?.id;
+    var index = conversations.indexWhere((c) => c.id == currentId);
+    if (index < 0) index = delta > 0 ? -1 : 0;
+    final next = (index + delta) % conversations.length;
+    _select(state, conversations[(next + conversations.length) % conversations.length]);
+  }
+
+  /// Run a remappable action. [kShortcutActions] is the only source of ids, so
+  /// a switch branch here exists for every advertised shortcut.
+  void _runShortcut(String id, AppState state) {
+    switch (id) {
+      case 'command_palette':
+        showCommandPalette(context, state);
+      case 'file_search':
+        showSearchPanel(context, state);
+      case 'new_conversation':
+        _newConversation(state);
+      case 'prev_conversation':
+        _stepConversation(state, -1);
+      case 'next_conversation':
+        _stepConversation(state, 1);
+      case 'settings':
+        _openSettings(0);
+      case 'shortcuts':
+        _openSettings(HubSettingsModal.tabIndex('Shortcuts'));
+      case 'stop_generation':
+        if (state.streaming) state.stop();
+      case 'toggle_sidebar':
+        setState(() => _sidebarOpen = !_sidebarOpen);
+      case 'toggle_panel':
+        setState(() {
+          _rightPanelOpen = !_rightPanelOpen;
+          _sideTab = null;
+        });
+    }
+  }
+
+  Map<ShortcutActivator, VoidCallback> _shortcutBindings(AppState state) {
+    final map = ShortcutMap(state.settings.shortcutOverrides);
+    return {
+      for (final action in kShortcutActions)
+        if (map.parsedFor(action) case final binding?)
+          binding.activator: () => _runShortcut(action.id, state),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -59,29 +114,38 @@ class _HubShellState extends State<HubShell> {
   }
 
   Widget _buildBody(BuildContext context, AppState state) {
-    return Scaffold(
+    return CallbackShortcuts(
+      bindings: _shortcutBindings(state),
+      child: Scaffold(
       backgroundColor: HubColors.chrome,
       body: Stack(
         children: [
           Row(
             children: [
-              _Sidebar(
-                state: state,
-                automationsOpen: _automationsOpen,
-                onNewConversation: () => _newConversation(state),
-                onAutomations: () => setState(() {
-                  _automationsOpen = true;
-                  _settingsOpen = false;
-                }),
-                onPlugins: () => _openSettings(HubSettingsModal.tabIndex('Plugins')),
-                onSettings: () => _openSettings(0),
-                onSelect: (c) => _select(state, c),
-              ),
+              if (_sidebarOpen)
+                _Sidebar(
+                  state: state,
+                  automationsOpen: _automationsOpen,
+                  onNewConversation: () => _newConversation(state),
+                  onAutomations: () => setState(() {
+                    _automationsOpen = true;
+                    _settingsOpen = false;
+                  }),
+                  onPlugins: () =>
+                      _openSettings(HubSettingsModal.tabIndex('Plugins')),
+                  onSettings: () => _openSettings(0),
+                  onSelect: (c) => _select(state, c),
+                  onToggleSidebar: () =>
+                      setState(() => _sidebarOpen = !_sidebarOpen),
+                ),
               Expanded(
                 child: Column(
                   children: [
                     _TitleBar(
                       state: state,
+                      sidebarOpen: _sidebarOpen,
+                      onToggleSidebar: () =>
+                          setState(() => _sidebarOpen = !_sidebarOpen),
                       onTogglePanel: () => setState(() {
                         _rightPanelOpen = !_rightPanelOpen;
                         _sideTab = null;
@@ -143,6 +207,7 @@ class _HubShellState extends State<HubShell> {
             ),
         ],
       ),
+      ),
     );
   }
 }
@@ -155,6 +220,7 @@ class _Sidebar extends StatelessWidget {
   final VoidCallback onPlugins;
   final VoidCallback onSettings;
   final ValueChanged<Conversation> onSelect;
+  final VoidCallback onToggleSidebar;
 
   const _Sidebar({
     required this.state,
@@ -164,6 +230,7 @@ class _Sidebar extends StatelessWidget {
     required this.onPlugins,
     required this.onSettings,
     required this.onSelect,
+    required this.onToggleSidebar,
   });
 
   @override
@@ -188,11 +255,12 @@ class _Sidebar extends StatelessWidget {
                       color: HubColors.textBody, weight: FontWeight.w500),
                 ),
                 const SizedBox(width: 8),
-                 HubIconButton(
+                HubIconButton(
                   icon: Icons.vertical_split_outlined,
                   size: 15,
                   box: 24,
-                  tooltip: 'Toggle sidebar',
+                  tooltip: 'Hide sidebar',
+                  onTap: onToggleSidebar,
                 ),
                 const Spacer(),
               ],
@@ -683,10 +751,14 @@ class _ProjectsMenu extends StatelessWidget {
 
 class _TitleBar extends StatelessWidget {
   final AppState state;
+  final bool sidebarOpen;
   final VoidCallback onTogglePanel;
+  final VoidCallback onToggleSidebar;
 
   const _TitleBar({
     required this.state,
+    required this.sidebarOpen,
+    required this.onToggleSidebar,
     required this.onTogglePanel,
   });
 
@@ -701,7 +773,17 @@ class _TitleBar extends StatelessWidget {
       height: 40,
       child: Row(
         children: [
-          const SizedBox(width: 14),
+          if (!sidebarOpen) ...[
+            HubIconButton(
+              icon: Icons.view_sidebar_outlined,
+              size: 16,
+              box: 26,
+              tooltip: 'Show sidebar',
+              onTap: onToggleSidebar,
+            ),
+            const SizedBox(width: 6),
+          ] else
+            const SizedBox(width: 14),
           Expanded(
             child: Text(
               title,

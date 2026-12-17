@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/models/models.dart';
 import '../../core/services/mcp.dart';
 import '../../core/services/model_profile.dart';
+import '../../core/services/shortcuts.dart';
 import '../help/help_dialog.dart';
 import '../../core/services/cost.dart';
 import '../../core/services/support_bundle.dart';
@@ -95,6 +96,7 @@ class HubSettingsModal extends StatefulWidget {
     (3, 'Open Settings', 'shortcut key'),
     (3, 'Cancel Generation', 'shortcut stop'),
     (3, 'Toggle Terminal', 'shortcut terminal'),
+    (3, 'Record shortcut', 'shortcut remap customize key'),
     (4, 'Enable Notifications for Agent', 'notifications toast'),
     (4, 'Enable Sounds for Agent', 'sound alert'),
     (4, 'Volume', 'sound level'),
@@ -458,6 +460,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         state.setSessionCostBudget(0);
         state.setTurnTokenBudget(0);
         state.setModelFallback(label: '', enabled: false);
+        break;
+      case 'Shortcuts':
+        state.resetAllShortcuts();
         break;
       case 'Browser':
         state.setBrowserEnabled(true);
@@ -1760,19 +1765,118 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     ]),
   ];
 
+  Future<void> _recordShortcut(ShortcutAction action) async {
+    final map = ShortcutMap(widget.state.settings.shortcutOverrides);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (_) => _ShortcutRecorder(
+        action: action,
+        map: map,
+        customized: map.isCustomized(action.id),
+      ),
+    );
+    if (result == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (result.isEmpty) {
+      widget.state.resetShortcut(action.id);
+      setState(() {});
+      messenger.showSnackBar(
+        SnackBar(content: Text('${action.label} reset to '
+            '${action.defaultBinding}.')),
+      );
+      return;
+    }
+    final problem = widget.state.setShortcut(action.id, result);
+    setState(() {});
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(problem ??
+            '${action.label} is now $result. '
+                'Shortcuts are checked for conflicts before saving.'),
+      ),
+    );
+  }
+
+  /// One row per remappable action. The keycap is the button: clicking it
+  /// opens the recorder, and a customized row grows a reset button.
+  Widget _shortcutRow(ShortcutAction action, ShortcutMap map) {
+    final binding = map.bindingFor(action);
+    final customized = map.isCustomized(action.id);
+    return HubSettingRow(
+      label: action.label,
+      eyebrow: customized ? 'Customized' : null,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (customized)
+            HubIconButton(
+              icon: Icons.restart_alt,
+              size: 14,
+              box: 26,
+              tooltip: 'Reset to ${action.defaultBinding}',
+              onTap: () {
+                widget.state.resetShortcut(action.id);
+                setState(() {});
+              },
+            ),
+          const SizedBox(width: 4),
+          Tooltip(
+            message: 'Record a new shortcut for ${action.label}',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: () => _recordShortcut(action),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                child: _keycaps(binding),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   List<Widget> _shortcuts() {
+    final map = ShortcutMap(widget.state.settings.shortcutOverrides);
     final query = _shortcutQuery.trim().toLowerCase();
-    bool matches((String, List<String>) row) =>
+    bool matchesAction(ShortcutAction action) =>
+        query.isEmpty ||
+        action.label.toLowerCase().contains(query) ||
+        action.section.toLowerCase().contains(query) ||
+        map.bindingFor(action).toLowerCase().contains(query);
+    bool matchesFixed((String, List<String>) row) =>
         query.isEmpty ||
         row.$1.toLowerCase().contains(query) ||
         row.$2.any((keys) => keys.toLowerCase().contains(query));
 
-    final sections = <Widget>[];
-    for (final (section, rows) in _shortcutGroups) {
-      final visible = rows.where(matches).toList();
+    // Remappable actions, grouped by their section.
+    final remappable = <Widget>[];
+    for (final section in {for (final a in kShortcutActions) a.section}) {
+      final visible = kShortcutActions
+          .where((a) => a.section == section && matchesAction(a))
+          .toList();
       if (visible.isEmpty) continue;
-      sections.add(_section(section));
-      sections.add(HubCard(children: [
+      remappable
+        ..add(_section(section))
+        ..add(HubCard(children: [
+          for (var i = 0; i < visible.length; i++) ...[
+            if (i > 0) _divider(),
+            _shortcutRow(visible[i], map),
+          ],
+        ]));
+    }
+
+    // Everything else is widget-local and stays fixed.
+    final remappableLabels = {for (final a in kShortcutActions) a.label};
+    final fixed = <Widget>[];
+    for (final (section, rows) in _shortcutGroups) {
+      final visible = rows
+          .where((row) => !remappableLabels.contains(row.$1))
+          .where(matchesFixed)
+          .toList();
+      if (visible.isEmpty) continue;
+      fixed.add(_section(section));
+      fixed.add(HubCard(children: [
         for (var i = 0; i < visible.length; i++) ...[
           if (i > 0) _divider(),
           HubSettingRow(
@@ -1782,18 +1886,50 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         ],
       ]));
     }
+
+    final customized = map.customizedCount;
     return [
-      _title('Shortcuts', 'Keyboard shortcuts for quick navigation and control.'),
+      _title(
+        'Shortcuts',
+        'Click a keycap to record a new combination. Changes apply '
+            'immediately and conflicts are refused. Editor, terminal and '
+            'composer keys are fixed.',
+        customized > 0
+            ? HubGhostButton(
+                label: 'Reset all ($customized)',
+                onTap: () {
+                  widget.state.resetAllShortcuts();
+                  setState(() {});
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('All shortcuts reset.')),
+                  );
+                },
+              )
+            : null,
+      ),
       _shortcutSearchField(),
       const SizedBox(height: 20),
-      if (sections.isEmpty)
+      if (remappable.isEmpty && fixed.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 24),
           child: Text('No shortcuts match "$_shortcutQuery".',
               style: hubText(13, color: HubColors.textDim)),
         )
-      else
-        ...sections,
+      else ...[
+        ...remappable,
+        if (fixed.isNotEmpty) ...[
+          _section('Fixed'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'These keys are handled inside the panel that owns them and are '
+              'not remappable yet.',
+              style: hubText(12, color: HubColors.textDim),
+            ),
+          ),
+          ...fixed,
+        ],
+      ],
     ];
   }
 
@@ -3250,6 +3386,131 @@ class _ApiFieldState extends State<_ApiField> {
                 borderSide:  BorderSide(color: HubColors.accent),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// Records a new key combination for one action.
+///
+/// The dialog owns validation so the user sees the conflict before saving; the
+/// app state validates again, which keeps a malformed value out of settings.json
+/// even if it arrives from another caller.
+class _ShortcutRecorder extends StatefulWidget {
+  final ShortcutAction action;
+  final ShortcutMap map;
+  final bool customized;
+
+  const _ShortcutRecorder({
+    required this.action,
+    required this.map,
+    required this.customized,
+  });
+
+  @override
+  State<_ShortcutRecorder> createState() => _ShortcutRecorderState();
+}
+
+class _ShortcutRecorderState extends State<_ShortcutRecorder> {
+  String _captured = '';
+  String? _problem;
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.handled;
+    final key = event.logicalKey;
+    if (ShortcutBinding.isModifier(key)) return KeyEventResult.handled;
+    if (key == LogicalKeyboardKey.escape &&
+        !HardwareKeyboard.instance.isControlPressed &&
+        !HardwareKeyboard.instance.isAltPressed &&
+        !HardwareKeyboard.instance.isMetaPressed) {
+      Navigator.of(context).pop();
+      return KeyEventResult.handled;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    final binding = ShortcutBinding(
+      key,
+      control: keyboard.isControlPressed,
+      shift: keyboard.isShiftPressed,
+      alt: keyboard.isAltPressed,
+      meta: keyboard.isMetaPressed,
+    );
+    setState(() {
+      _captured = binding.label;
+      _problem = validateShortcut(widget.action.id, binding.label, widget.map);
+    });
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = _captured.isNotEmpty && _problem == null;
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: HubDialog(
+        title: 'Record shortcut',
+        subtitle: widget.action.label,
+        width: 420,
+        children: [
+          Text(
+            'Press the combination you want. It is applied when you save.',
+            style: hubText(12.5, color: HubColors.textDim),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+            decoration: BoxDecoration(
+              color: HubColors.input,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: _problem == null
+                    ? HubColors.border
+                    : HubColors.red.withValues(alpha: 0.6),
+              ),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  _captured.isEmpty ? 'Waiting for a key...' : _captured,
+                  style: hubText(15, color: HubColors.textBody,
+                      weight: FontWeight.w500),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Default: ${widget.action.defaultBinding}',
+                  style: hubText(11.5, color: HubColors.textFaint),
+                ),
+              ],
+            ),
+          ),
+          if (_problem != null) ...[
+            const SizedBox(height: 10),
+            Text(_problem!, style: hubText(12, color: HubColors.red)),
+          ],
+          const SizedBox(height: 12),
+          Text(
+            'Esc cancels. Ctrl/Alt/Cmd is required for letters, digits and '
+            'punctuation so typing in a field is never intercepted.',
+            style: hubText(11.5, color: HubColors.textFaint),
+          ),
+        ],
+        actions: [
+          if (widget.customized)
+            HubGhostButton(
+              label: 'Reset',
+              onTap: () => Navigator.of(context).pop(''),
+            ),
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+          HubPrimaryButton(
+            label: 'Save',
+            onTap: ready ? () => Navigator.of(context).pop(_captured) : null,
           ),
         ],
       ),

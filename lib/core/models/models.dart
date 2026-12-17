@@ -1782,6 +1782,11 @@ class AppSettings {
   /// Base UI size in logical pixels; applied as a text scale (13 = 1.0x).
   int uiFontSize;
 
+  /// Settings > Shortcuts. Action id -> key combination, for the remappable
+  /// hub shortcuts in `services/shortcuts.dart`. Actions without an entry use
+  /// their shipped default, so adding a default later still reaches the user.
+  Map<String, String> shortcutOverrides;
+
   /// Settings > Notifications.
   bool notificationsEnabled;
   bool notificationSounds;
@@ -1872,6 +1877,7 @@ class AppSettings {
     this.uiContrast = 'default',
     this.uiFont = 'System',
     this.uiFontSize = 13,
+    Map<String, String>? shortcutOverrides,
     this.notificationsEnabled = true,
     this.notificationSounds = true,
     this.notificationVolume = 0.6,
@@ -1897,7 +1903,8 @@ class AppSettings {
     this.updatePublicKey = '',
     this.updateRequireSignature = false,
     this.secretsBackend = '',
-  })  : customModels = customModels ?? [],
+  })  : shortcutOverrides = shortcutOverrides ?? {},
+        customModels = customModels ?? [],
         mcpServers = mcpServers ?? [],
         modelApiKeys = modelApiKeys ?? {},
         terminalProfiles = terminalProfiles ?? [],
@@ -1943,6 +1950,7 @@ class AppSettings {
         'uiContrast': uiContrast,
         'uiFont': uiFont,
         'uiFontSize': uiFontSize,
+        'shortcutOverrides': shortcutOverrides,
         'notificationsEnabled': notificationsEnabled,
         'notificationSounds': notificationSounds,
         'notificationVolume': notificationVolume,
@@ -2035,6 +2043,10 @@ class AppSettings {
         uiContrast: json['uiContrast'] as String? ?? 'default',
         uiFont: json['uiFont'] as String? ?? 'System',
         uiFontSize: (json['uiFontSize'] as num?)?.toInt() ?? 13,
+        shortcutOverrides: (json['shortcutOverrides'] as Map?)?.map(
+              (key, value) => MapEntry('$key', '$value'),
+            ) ??
+            <String, String>{},
         notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
         notificationSounds: json['notificationSounds'] as bool? ?? true,
         notificationVolume:

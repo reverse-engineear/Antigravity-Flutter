@@ -61,7 +61,7 @@ class _AgentManagerState extends State<_AgentManager> {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AgColors.border),
+        side:  BorderSide(color: AgColors.border),
       ),
       child: SizedBox(
         width: 920,
@@ -73,7 +73,7 @@ class _AgentManagerState extends State<_AgentManager> {
               padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
               child: Row(
                 children: [
-                  const Icon(
+                   Icon(
                     Icons.hub_outlined,
                     size: 16,
                     color: AgColors.textDim,
@@ -115,7 +115,7 @@ class _AgentManagerState extends State<_AgentManager> {
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: AgColors.border),
+             Divider(height: 1, thickness: 1, color: AgColors.border),
             Expanded(
               child: runs.isEmpty
                   ? const _EmptyManager()
@@ -140,7 +140,7 @@ class _AgentManagerState extends State<_AgentManager> {
                             },
                           ),
                         ),
-                        const VerticalDivider(
+                         VerticalDivider(
                           width: 1,
                           thickness: 1,
                           color: AgColors.border,
@@ -180,7 +180,7 @@ class _EmptyManager extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.hub_outlined, size: 28, color: AgColors.textFaint),
+           Icon(Icons.hub_outlined, size: 28, color: AgColors.textFaint),
           const SizedBox(height: 10),
           Text(
             'No background agents yet',
@@ -191,7 +191,7 @@ class _EmptyManager extends StatelessWidget {
             'The main agent can call spawn_subagent to run parallel or browser '
             'agents. Their runs appear here and in the Agent panel.',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style:  TextStyle(
               fontSize: 11.5,
               color: AgColors.textFaint,
               height: 1.5,
@@ -250,7 +250,7 @@ class _RunRow extends StatelessWidget {
                   Row(
                     children: [
                       if (run.kind == SubagentKind.browser) ...[
-                        const Icon(
+                         Icon(
                           Icons.language,
                           size: 11,
                           color: AgColors.accent,
@@ -274,7 +274,7 @@ class _RunRow extends StatelessWidget {
                   Text(
                     '${run.statusLabel} · ${run.elapsed.inSeconds}s · '
                     '${run.steps} steps',
-                    style: const TextStyle(
+                    style:  TextStyle(
                       fontSize: 10,
                       color: AgColors.textFaint,
                     ),
@@ -284,7 +284,7 @@ class _RunRow extends StatelessWidget {
                       conversation,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style:  TextStyle(
                         fontSize: 10,
                         color: AgColors.textFaint,
                       ),
@@ -342,7 +342,7 @@ class _RunDetail extends StatelessWidget {
                     Text(
                       '${run.kind.name} · ${run.modelLabel}'
                       '${conversation.isEmpty ? '' : ' · $conversation'}',
-                      style: const TextStyle(
+                      style:  TextStyle(
                         fontSize: 10.5,
                         color: AgColors.textFaint,
                       ),
@@ -364,7 +364,7 @@ class _RunDetail extends StatelessWidget {
             ],
           ),
         ),
-        const Divider(height: 1, thickness: 1, color: AgColors.border),
+         Divider(height: 1, thickness: 1, color: AgColors.border),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(16),
@@ -372,7 +372,7 @@ class _RunDetail extends StatelessWidget {
               const _DetailLabel('Prompt'),
               Text(
                 run.prompt,
-                style: const TextStyle(
+                style:  TextStyle(
                   fontSize: 12,
                   height: 1.55,
                   color: AgColors.textDim,
@@ -383,7 +383,7 @@ class _RunDetail extends StatelessWidget {
                 const _DetailLabel('Error'),
                 Text(
                   run.error!,
-                  style: const TextStyle(
+                  style:  TextStyle(
                     fontSize: 12,
                     height: 1.5,
                     color: AgColors.red,
@@ -398,7 +398,7 @@ class _RunDetail extends StatelessWidget {
                         ? 'Still running…'
                         : 'No output.')
                     : run.output,
-                style: const TextStyle(
+                style:  TextStyle(
                   fontSize: 12,
                   height: 1.55,
                   color: AgColors.text,
@@ -423,7 +423,7 @@ class _DetailLabel extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 4),
       child: Text(
         text.toUpperCase(),
-        style: const TextStyle(
+        style:  TextStyle(
           fontSize: 9.5,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.7,

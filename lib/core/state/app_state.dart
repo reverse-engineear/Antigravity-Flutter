@@ -26,6 +26,7 @@ import '../services/resilient_llm.dart';
 import '../services/run_store.dart';
 import '../services/sandbox.dart';
 import '../services/secrets.dart';
+import '../services/shortcuts.dart';
 import '../services/workspace_fs.dart';
 import '../services/mcp.dart';
 import '../services/mcp_oauth.dart';
@@ -3843,6 +3844,33 @@ Guidelines:
 
   void setUiFontSize(int value) {
     settings.uiFontSize = value.clamp(11, 20);
+    _persist();
+    notifyListeners();
+  }
+
+  /// Remap a hub shortcut. Returns the reason it was refused, or null when it
+  /// was saved. Conflicts and unusable keys are rejected here as well as in the
+  /// settings UI, so a bad value can never enter the persisted settings.
+  String? setShortcut(String actionId, String binding) {
+    if (shortcutAction(actionId) == null) return 'Unknown shortcut "$actionId".';
+    final map = ShortcutMap(settings.shortcutOverrides);
+    final problem = validateShortcut(actionId, binding, map);
+    if (problem != null) return problem;
+    settings.shortcutOverrides = map.assign(actionId, binding).toJson();
+    _persist();
+    notifyListeners();
+    return null;
+  }
+
+  void resetShortcut(String actionId) {
+    settings.shortcutOverrides =
+        ShortcutMap(settings.shortcutOverrides).reset(actionId).toJson();
+    _persist();
+    notifyListeners();
+  }
+
+  void resetAllShortcuts() {
+    settings.shortcutOverrides = <String, String>{};
     _persist();
     notifyListeners();
   }

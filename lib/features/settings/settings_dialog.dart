@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/services/flags.dart';
+import '../../core/services/lsp.dart';
 import '../../core/services/ssh.dart';
 import '../../core/services/updates.dart';
 import '../../core/services/workspace_fs.dart';
@@ -201,7 +202,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
           backgroundColor: AgColors.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: AgColors.border),
+            side:  BorderSide(color: AgColors.border),
           ),
           child: SizedBox(
             width: 600,
@@ -229,7 +230,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     ],
                   ),
                 ),
-                const Divider(height: 1, thickness: 1, color: AgColors.border),
+                 Divider(height: 1, thickness: 1, color: AgColors.border),
                 Flexible(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
@@ -258,7 +259,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                               DropdownButtonFormField<WorkspaceKind>(
                                 value: _kind,
                                 dropdownColor: AgColors.surface,
-                                style: const TextStyle(
+                                style:  TextStyle(
                                   fontSize: 12.5,
                                   color: AgColors.text,
                                 ),
@@ -455,7 +456,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                                     value: state.settings.maxSubagentDepth,
                                     dropdownColor: AgColors.surfaceHi,
                                     underline: const SizedBox.shrink(),
-                                    style: const TextStyle(
+                                    style:  TextStyle(
                                       fontSize: 12.5,
                                       color: AgColors.text,
                                     ),
@@ -578,7 +579,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                                       state.browserError ??
                                           'Browser ${state.browserStatus}',
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style:  TextStyle(
                                         fontSize: 10.5,
                                         color: AgColors.textFaint,
                                       ),
@@ -724,7 +725,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                                           : '${state.lsp.errorCount} errors, '
                                               '${state.lsp.warningCount} warnings '
                                               'across open files.',
-                                      style: const TextStyle(
+                                      style:  TextStyle(
                                         fontSize: 10.5,
                                         color: AgColors.textFaint,
                                       ),
@@ -771,7 +772,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                                       state.removeMcpServer(server.name),
                                 ),
                               if (servers.isEmpty)
-                                const Padding(
+                                 Padding(
                                   padding: EdgeInsets.only(bottom: 8),
                                   child: Text(
                                     'No servers configured.',
@@ -895,7 +896,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                                         ),
                                         Text(
                                           flag,
-                                          style: const TextStyle(
+                                          style:  TextStyle(
                                             fontSize: 11.5,
                                             color: AgColors.textDim,
                                           ),
@@ -969,7 +970,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     ),
                   ),
                 ),
-                const Divider(height: 1, thickness: 1, color: AgColors.border),
+                 Divider(height: 1, thickness: 1, color: AgColors.border),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
                   child: Row(
@@ -1081,7 +1082,7 @@ class _McpServerRow extends StatelessWidget {
                   detail,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style:  TextStyle(
                     fontSize: 10.5,
                     color: AgColors.textFaint,
                   ),
@@ -1214,7 +1215,7 @@ class _McpServerDialogState extends State<McpServerDialog> {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AgColors.border),
+        side:  BorderSide(color: AgColors.border),
       ),
       child: SizedBox(
         width: 540,
@@ -1244,7 +1245,7 @@ class _McpServerDialogState extends State<McpServerDialog> {
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: AgColors.border),
+             Divider(height: 1, thickness: 1, color: AgColors.border),
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(18),
@@ -1268,7 +1269,7 @@ class _McpServerDialogState extends State<McpServerDialog> {
                           value: _transport,
                           dropdownColor: AgColors.surfaceHi,
                           underline: const SizedBox.shrink(),
-                          style: const TextStyle(
+                          style:  TextStyle(
                             fontSize: 12.5,
                             color: AgColors.text,
                           ),
@@ -1391,7 +1392,7 @@ class _McpServerDialogState extends State<McpServerDialog> {
                 ),
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: AgColors.border),
+             Divider(height: 1, thickness: 1, color: AgColors.border),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
               child: Row(
@@ -1443,7 +1444,7 @@ class _FieldLabel extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 5),
         child: Text(
           text,
-          style: const TextStyle(
+          style:  TextStyle(
             fontSize: 11,
             color: AgColors.textDim,
             fontWeight: FontWeight.w500,
@@ -1483,7 +1484,7 @@ class _Card extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             subtitle,
-            style: const TextStyle(
+            style:  TextStyle(
               fontSize: 11,
               color: AgColors.textFaint,
               height: 1.45,
@@ -1520,7 +1521,7 @@ class _ShortcutRow extends StatelessWidget {
               ),
               child: Text(
                 keys,
-                style: const TextStyle(
+                style:  TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 10.5,
                   color: AgColors.textDim,
@@ -1532,7 +1533,7 @@ class _ShortcutRow extends StatelessWidget {
           Expanded(
             child: Text(
               action,
-              style: const TextStyle(fontSize: 11.5, color: AgColors.textDim),
+              style:  TextStyle(fontSize: 11.5, color: AgColors.textDim),
             ),
           ),
         ],

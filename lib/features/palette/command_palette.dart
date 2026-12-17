@@ -303,7 +303,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
       insetPadding: const EdgeInsets.only(top: 120, left: 80, right: 80),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AgColors.border),
+        side:  BorderSide(color: AgColors.border),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620, maxHeight: 440),
@@ -323,7 +323,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
                   padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
                   child: Row(
                     children: [
-                      const Icon(Icons.search,
+                       Icon(Icons.search,
                           size: 16, color: AgColors.textDim),
                       const SizedBox(width: 9),
                       Expanded(
@@ -351,10 +351,10 @@ class _CommandPaletteState extends State<_CommandPalette> {
                 ),
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: AgColors.border),
+             Divider(height: 1, thickness: 1, color: AgColors.border),
             Flexible(
               child: entries.isEmpty
-                  ? const Padding(
+                  ?  Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
                         'No matching actions.',
@@ -408,7 +408,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
                                       Text(
                                         entry.hint,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style:  TextStyle(
                                           fontSize: 10.5,
                                           color: AgColors.textFaint,
                                         ),
@@ -423,11 +423,11 @@ class _CommandPaletteState extends State<_CommandPalette> {
                       },
                     ),
             ),
-            const Divider(height: 1, thickness: 1, color: AgColors.border),
+             Divider(height: 1, thickness: 1, color: AgColors.border),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
               alignment: Alignment.centerLeft,
-              child: const Text(
+              child:  Text(
                 '↑↓ to navigate · Enter to run · Esc to close',
                 style: TextStyle(fontSize: 10, color: AgColors.textFaint),
               ),
