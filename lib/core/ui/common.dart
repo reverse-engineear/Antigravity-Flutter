@@ -41,7 +41,7 @@ class GradientAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
+      decoration:  BoxDecoration(
         gradient: AgColors.accentGradient,
         shape: BoxShape.circle,
       ),
@@ -74,7 +74,7 @@ class SectionLabel extends StatelessWidget {
         padding: padding,
         child: Text(
           text.toUpperCase(),
-          style: const TextStyle(
+          style:  TextStyle(
             color: AgColors.textFaint,
             fontSize: 10.5,
             letterSpacing: 0.9,
@@ -172,7 +172,7 @@ class CodeBlock extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D0E11),
+        color: AgColors.surfaceHi,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AgColors.border),
       ),

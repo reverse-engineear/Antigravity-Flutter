@@ -44,6 +44,10 @@ class HubSettingsModal extends StatefulWidget {
   static const List<(int tab, String label, String keywords)>
       settingsSearchIndex = [
     (0, 'Interface layout', 'knowledge work software engineering'),
+    (2, 'Theme', 'appearance dark light system'),
+    (2, 'Contrast', 'appearance accessible high'),
+    (2, 'Font', 'appearance family typeface'),
+    (2, 'Font size', 'appearance scale text'),
     (0, 'Security preset', 'permissions allowed actions'),
     (0, 'Outside of folders file access policy', 'workspace path access'),
     (0, 'Terminal command auto execution', 'approval shell'),
@@ -122,11 +126,6 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
 
   // Appearance state, mirroring the shipped controls.
   String _steps = 'Default';
-  String _theme = 'Dark';
-  String _contrast = 'Default';
-  String _font = 'Google Sans';
-  String _fontSize = '14px';
-  String _preset = 'Default Dark';
   String _queued = 'Queue';
   String _sendKey = 'Enter';
   String _presetSecurity = 'Custom';
@@ -157,9 +156,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             height: 760,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: const Color(0xFF0C0C0E),
+              color: HubColors.canvas,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF2A2A2E)),
+              border: Border.all(color: HubColors.cardHi),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.55),
@@ -215,7 +214,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             ),
           ),
           const SizedBox(height: 8),
-          const Divider(height: 1, thickness: 1, color: Color(0xFF232326)),
+           Divider(height: 1, thickness: 1, color: HubColors.border),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: Row(
@@ -224,8 +223,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                   width: 34,
                   height: 34,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF2C2C31),
+                  decoration:  BoxDecoration(
+                    color: HubColors.cardHi,
                     shape: BoxShape.circle,
                   ),
                   child: Text(
@@ -314,12 +313,12 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               isDense: true,
               hintText: 'Search settings',
               hintStyle: hubText(12.5, color: HubColors.textDim),
-              prefixIcon: const Icon(Icons.search,
+              prefixIcon:  Icon(Icons.search,
                   size: 16, color: HubColors.textDim),
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(
-                      icon: const Icon(Icons.close,
+                      icon:  Icon(Icons.close,
                           size: 14, color: HubColors.textDim),
                       tooltip: 'Clear search',
                       onPressed: () {
@@ -330,18 +329,18 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               filled: true,
-              fillColor: const Color(0xFF141416),
+              fillColor: HubColors.input,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFF2A2A2E)),
+                borderSide:  BorderSide(color: HubColors.cardHi),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFF2A2A2E)),
+                borderSide:  BorderSide(color: HubColors.cardHi),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: HubColors.accent),
+                borderSide:  BorderSide(color: HubColors.accent),
               ),
             ),
           ),
@@ -389,7 +388,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             eyebrow: tab,
             description: entry.$3.replaceAll(',', ' · '),
             descriptionMaxLines: 1,
-            trailing: const Icon(Icons.arrow_forward,
+            trailing:  Icon(Icons.arrow_forward,
                 size: 15, color: HubColors.textDim),
             onTap: () => setState(() {
               _tab = entry.$1;
@@ -443,14 +442,11 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         unawaited(state.setCommandSandbox('auto'));
         break;
       case 'Appearance':
-        setState(() {
-          _steps = 'Default';
-          _theme = 'Dark';
-          _contrast = 'Default';
-          _font = 'Google Sans';
-          _fontSize = '14px';
-          _preset = 'Default Dark';
-        });
+        setState(() => _steps = 'Default');
+        state.setThemeMode('dark');
+        state.setUiContrast('default');
+        state.setUiFont('System');
+        state.setUiFontSize(13);
         break;
       case 'Notifications':
         state.setNotificationsEnabled(true);
@@ -735,10 +731,10 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: selected ? const Color(0xFF101827) : const Color(0xFF101012),
+              color: selected ? HubColors.accent.withValues(alpha: 0.15) : HubColors.canvas,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: selected ? HubColors.accent : const Color(0xFF212124),
+                color: selected ? HubColors.accent : HubColors.cardHi,
               ),
             ),
             child: Column(
@@ -1164,7 +1160,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                 'sandboxing, dangerous-command approval and output redaction do '
                 'not apply there; use the agent run_command tool when those '
                 'matter.',
-            trailing: const Icon(
+            trailing:  Icon(
               Icons.warning_amber_outlined,
               size: 15,
               color: HubColors.textDim,
@@ -1219,7 +1215,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                     child: Slider(
                       value: widget.state.settings.notificationVolume,
                       activeColor: HubColors.accent,
-                      inactiveColor: const Color(0xFF2E2E33),
+                      inactiveColor: HubColors.borderHi,
                       onChanged: widget.state.settings.notificationSounds
                           ? (v) {
                               widget.state.setNotificationVolume(v);
@@ -1597,23 +1593,28 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         HubCard(children: [
           HubSettingRow(
             label: 'Theme',
+            description: 'System follows the desktop setting; light and dark '
+                'use the same layout and tokens.',
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (final (value, icon) in const [
-                  ('System', Icons.brightness_auto_outlined),
-                  ('Light', Icons.light_mode_outlined),
-                  ('Dark', Icons.dark_mode_outlined),
+                  ('system', Icons.brightness_auto_outlined),
+                  ('light', Icons.light_mode_outlined),
+                  ('dark', Icons.dark_mode_outlined),
                 ])
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
                     child: GestureDetector(
-                      onTap: () => setState(() => _theme = value),
+                      onTap: () {
+                        widget.state.setThemeMode(value);
+                        setState(() {});
+                      },
                       child: Container(
                         width: 30,
                         height: 26,
                         decoration: BoxDecoration(
-                          color: _theme == value
+                          color: widget.state.settings.themeMode == value
                               ? HubColors.hover
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(6),
@@ -1628,59 +1629,82 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           _divider(),
           _segmentedRow(
             label: 'Contrast',
-            options: const [('Default', 'Default'), ('Strong', 'Strong')],
-            value: _contrast,
-            onChanged: (v) => setState(() => _contrast = v),
+            description: 'Strong raises dim text and outlines for better '
+                'readability; every panel reads the same tokens.',
+            options: const [('default', 'Default'), ('strong', 'Strong')],
+            value: widget.state.settings.uiContrast == 'strong'
+                ? 'Strong'
+                : 'Default',
+            onChanged: (v) {
+              widget.state.setUiContrast(v.toLowerCase());
+              setState(() {});
+            },
           ),
           _divider(),
           _dropdownRow(
             'Font',
-            null,
-            _font,
-            const ['Google Sans', 'Roboto', 'Inter', 'System'],
-            (v) => setState(() => _font = v),
+            'Applied to the hub, panels and dialogs. System is the bundled '
+                'default (Liberation Sans).',
+            widget.state.settings.uiFont,
+            const ['System', 'Google Sans', 'Roboto', 'Inter', 'Liberation Sans'],
+            (v) {
+              widget.state.setUiFont(v);
+              setState(() {});
+            },
           ),
           _divider(),
           _dropdownRow(
             'Font size',
-            null,
-            _fontSize,
+            'Scales every panel; 13px is the default.',
+            '${widget.state.settings.uiFontSize}px',
             const ['12px', '13px', '14px', '15px', '16px'],
-            (v) => setState(() => _fontSize = v),
+            (v) {
+              widget.state.setUiFontSize(int.tryParse(v.replaceAll('px', '')) ?? 13);
+              setState(() {});
+            },
           ),
         ]),
-        _section('Dark Theme'),
+        _section('Theme tokens'),
         HubCard(children: [
-          _dropdownRow(
-            'Preset',
-            null,
-            _preset,
-            const ['Default Dark', 'Dimmed', 'High Contrast'],
-            (v) => setState(() => _preset = v),
+          _swatchRow(
+            'Background',
+            _hex(HubColors.canvas),
+            HubColors.canvas,
           ),
           _divider(),
-          _swatchRow('Background', '#070708', const Color(0xFF070708)),
+          _swatchRow(
+            'Foreground',
+            _hex(HubColors.text),
+            HubColors.text,
+          ),
           _divider(),
-          _swatchRow('Foreground', '#FFFFFF', Colors.white),
-          _divider(),
-          _swatchRow('Accent', '#2F71E3', HubColors.accent),
+          _swatchRow('Accent', _hex(HubColors.accent), HubColors.accent),
           _divider(),
           HubSettingRow(
-            label: 'Code Preview',
-            trailing: const Icon(Icons.chevron_right,
+            label: 'Audit',
+            description:
+                'Panels, dialogs, editor, terminal, git, agents and inbox all '
+                'read these tokens; a contrast change applies immediately.',
+            trailing:  Icon(Icons.chevron_right,
                 size: 16, color: HubColors.textDim),
-            onTap: () => _info('Code Preview',
-                'Inline code previews use the accent and mono font above.'),
+            onTap: () => _info(
+              'Theme audit',
+              'The app renders one palette at a time (single-window). '
+              'Settings geometry, semantic status colors and syntax '
+              'highlighting have light variants; literal colors outside the '
+              'palette are listed in docs/theme.md.',
+            ),
           ),
           _divider(),
           HubSettingRow(
             label: 'Advanced Settings',
-            trailing: const Icon(Icons.chevron_right,
+            trailing:  Icon(Icons.chevron_right,
                 size: 16, color: HubColors.textDim),
             onTap: () => _info(
               'Advanced Settings',
-              'Theme tokens are stored in settings.json under theme: '
-              'background #070708, foreground #FFFFFF, accent #2F71E3.',
+              'Appearance is stored in settings.json as themeMode '
+              '(system|light|dark), uiContrast (default|strong), uiFont and '
+              'uiFontSize. An unknown or missing value falls back to dark.',
             ),
           ),
         ]),
@@ -1784,23 +1808,23 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             hintText: 'Search shortcuts...',
             hintStyle: hubText(13, color: HubColors.textFaint),
             prefixIcon:
-                const Icon(Icons.search, size: 15, color: HubColors.textDim),
+                 Icon(Icons.search, size: 15, color: HubColors.textDim),
             prefixIconConstraints: const BoxConstraints(minWidth: 36),
             filled: true,
-            fillColor: const Color(0xFF0F0F11),
+            fillColor: HubColors.input,
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(vertical: 8),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFF242428)),
+              borderSide:  BorderSide(color: HubColors.border),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFF242428)),
+              borderSide:  BorderSide(color: HubColors.border),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: HubColors.accent),
+              borderSide:  BorderSide(color: HubColors.accent),
             ),
           ),
         ),
@@ -1843,7 +1867,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           description: 'Capabilities: '
               '${profileFor(widget.state.selectedModel).description}. A model without '
               'tool calls answers in text only; switch models to edit files.',
-          trailing: const Icon(Icons.memory, size: 15,
+          trailing:  Icon(Icons.memory, size: 15,
               color: HubColors.textDim),
         ),
         _divider(),
@@ -1946,7 +1970,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             label: models[i].label,
             description: models[i].provider,
             trailing: widget.state.selectedModel.label == models[i].label
-                ? const Icon(Icons.check, size: 16, color: HubColors.accent)
+                ?  Icon(Icons.check, size: 16, color: HubColors.accent)
                 : null,
             onTap: () {
               widget.state.selectModel(models[i]);
@@ -2246,29 +2270,29 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       case 'ready':
         final tools = live?.tools.length ?? 0;
         return HubStatusDot(
-          color: const Color(0xFF4ADE80),
+          color: HubColors.green,
           label: tools == 0 ? 'Connected' : 'Connected · $tools tools',
         );
       case 'connecting':
-        return const HubStatusDot(
-          color: Color(0xFFE5C07B),
+        return  HubStatusDot(
+          color: HubColors.amber,
           label: 'Connecting',
         );
       case 'error':
         return HubStatusDot(
-          color: const Color(0xFFF07C6B),
+          color: HubColors.red,
           label: 'Error',
           tooltip: live?.error ?? 'The server could not be started.',
         );
       case 'invalid':
         return HubStatusDot(
-          color: const Color(0xFFF07C6B),
+          color: HubColors.red,
           label: 'Invalid',
           tooltip: live?.error ?? 'The server configuration is incomplete.',
         );
       default:
-        return const HubStatusDot(
-          color: Color(0xFF5A5A60),
+        return  HubStatusDot(
+          color: HubColors.textFaint,
           label: 'Disabled',
         );
     }
@@ -2504,6 +2528,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         onTap: onTap,
       );
 
+  static String _hex(Color color) =>
+      '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+
   Widget _swatchRow(String label, String hex, Color color) => HubSettingRow(
         label: label,
         trailing: HubValueChip(
@@ -2515,7 +2542,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             decoration: BoxDecoration(
               color: color,
               borderRadius: BorderRadius.circular(3),
-              border: Border.all(color: const Color(0xFF3A3A40)),
+              border: Border.all(color: HubColors.borderHi),
             ),
           ),
         ),
@@ -2542,9 +2569,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: const Color(0xFF1A1A1D),
+              color: HubColors.cardHi,
               borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: const Color(0xFF2E2E33)),
+              border: Border.all(color: HubColors.borderHi),
             ),
             child: Text(parts[i],
                 style: hubText(11, color: HubColors.textBody)),
@@ -2554,32 +2581,32 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     );
   }
 
-  Widget _divider() => const Divider(
+  Widget _divider() =>  Divider(
         height: 1,
         thickness: 1,
         indent: 16,
         endIndent: 16,
-        color: Color(0xFF212124),
+        color: HubColors.cardHi,
       );
 
   InputDecoration _fieldDecoration(String hint) => InputDecoration(
         hintText: hint,
         hintStyle: hubText(12.5, color: HubColors.textFaint),
         filled: true,
-        fillColor: const Color(0xFF141416),
+        fillColor: HubColors.input,
         isDense: true,
         contentPadding: const EdgeInsets.all(12),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+          borderSide:  BorderSide(color: HubColors.borderHi),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+          borderSide:  BorderSide(color: HubColors.borderHi),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: HubColors.accent),
+          borderSide:  BorderSide(color: HubColors.accent),
         ),
       );
 
@@ -3032,16 +3059,16 @@ class _CustomModelDialogState extends State<_CustomModelDialog> {
         hintText: hint,
         hintStyle: hubText(12.5, color: HubColors.textFaint),
         filled: true,
-        fillColor: const Color(0xFF141416),
+        fillColor: HubColors.input,
         isDense: true,
         contentPadding: const EdgeInsets.all(11),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+          borderSide:  BorderSide(color: HubColors.borderHi),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: HubColors.accent),
+          borderSide:  BorderSide(color: HubColors.accent),
         ),
       );
 
@@ -3121,7 +3148,7 @@ class _CustomModelDialogState extends State<_CustomModelDialog> {
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),
-          Text(_error!, style: hubText(12.5, color: const Color(0xFFD98A8A))),
+          Text(_error!, style: hubText(12.5, color: HubColors.red)),
         ],
       ],
       actions: [
@@ -3210,17 +3237,17 @@ class _ApiFieldState extends State<_ApiField> {
               hintText: widget.hint,
               hintStyle: hubText(12, color: HubColors.textFaint),
               filled: true,
-              fillColor: const Color(0xFF141416),
+              fillColor: HubColors.input,
               isDense: true,
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+                borderSide:  BorderSide(color: HubColors.borderHi),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: HubColors.accent),
+                borderSide:  BorderSide(color: HubColors.accent),
               ),
             ),
           ),

@@ -345,7 +345,7 @@ class _ComposerState extends State<Composer> {
                   ),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x33000000),
+                      color: Colors.black.withValues(alpha: 0.20),
                       blurRadius: 24,
                       offset: Offset(0, 8),
                     ),

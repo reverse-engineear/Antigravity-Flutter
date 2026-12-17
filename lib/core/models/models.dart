@@ -1770,6 +1770,18 @@ class AppSettings {
   bool preventSleep;
   String interfaceLanguage;
 
+  /// Settings > Appearance. `system`, `light` or `dark`.
+  String themeMode;
+
+  /// `default` or `strong`; raises text and outline contrast.
+  String uiContrast;
+
+  /// A platform font family, or `System` for the default.
+  String uiFont;
+
+  /// Base UI size in logical pixels; applied as a text scale (13 = 1.0x).
+  int uiFontSize;
+
   /// Settings > Notifications.
   bool notificationsEnabled;
   bool notificationSounds;
@@ -1856,6 +1868,10 @@ class AppSettings {
     this.keepInMenuBar = false,
     this.preventSleep = false,
     this.interfaceLanguage = 'System default',
+    this.themeMode = 'dark',
+    this.uiContrast = 'default',
+    this.uiFont = 'System',
+    this.uiFontSize = 13,
     this.notificationsEnabled = true,
     this.notificationSounds = true,
     this.notificationVolume = 0.6,
@@ -1923,6 +1939,10 @@ class AppSettings {
         'keepInMenuBar': keepInMenuBar,
         'preventSleep': preventSleep,
         'interfaceLanguage': interfaceLanguage,
+        'themeMode': themeMode,
+        'uiContrast': uiContrast,
+        'uiFont': uiFont,
+        'uiFontSize': uiFontSize,
         'notificationsEnabled': notificationsEnabled,
         'notificationSounds': notificationSounds,
         'notificationVolume': notificationVolume,
@@ -2011,6 +2031,10 @@ class AppSettings {
         preventSleep: json['preventSleep'] as bool? ?? false,
         interfaceLanguage:
             json['interfaceLanguage'] as String? ?? 'System default',
+        themeMode: json['themeMode'] as String? ?? 'dark',
+        uiContrast: json['uiContrast'] as String? ?? 'default',
+        uiFont: json['uiFont'] as String? ?? 'System',
+        uiFontSize: (json['uiFontSize'] as num?)?.toInt() ?? 13,
         notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
         notificationSounds: json['notificationSounds'] as bool? ?? true,
         notificationVolume:

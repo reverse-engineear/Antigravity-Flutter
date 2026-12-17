@@ -3819,6 +3819,34 @@ Guidelines:
     notifyListeners();
   }
 
+  void setThemeMode(String value) {
+    final mode = value.toLowerCase();
+    if (!const {'system', 'light', 'dark'}.contains(mode)) return;
+    settings.themeMode = mode;
+    _persist();
+    notifyListeners();
+  }
+
+  void setUiContrast(String value) {
+    final mode = value.toLowerCase();
+    if (!const {'default', 'strong'}.contains(mode)) return;
+    settings.uiContrast = mode;
+    _persist();
+    notifyListeners();
+  }
+
+  void setUiFont(String value) {
+    settings.uiFont = value.trim().isEmpty ? 'System' : value.trim();
+    _persist();
+    notifyListeners();
+  }
+
+  void setUiFontSize(int value) {
+    settings.uiFontSize = value.clamp(11, 20);
+    _persist();
+    notifyListeners();
+  }
+
   void setSandboxAllowNetwork(bool value) {
     settings.sandboxAllowNetwork = value;
     _persist();

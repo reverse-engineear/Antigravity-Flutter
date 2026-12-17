@@ -180,7 +180,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _header(session),
-            const Divider(height: 1, color: AgColors.border),
+             Divider(height: 1, color: AgColors.border),
             if (_error != null) _errorBar(),
             if (session == null) _emptyState() else _browserBody(session),
           ],
@@ -203,13 +203,13 @@ class _BrowserPanelState extends State<BrowserPanel> {
             session == null
                 ? 'not started'
                 : '${_tabs.length} tab${_tabs.length == 1 ? '' : 's'}',
-            style: const TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+            style:  TextStyle(fontSize: 11.5, color: AgColors.textFaint),
           ),
           const Spacer(),
           if (session != null)
             Row(
               children: [
-                const Text(
+                 Text(
                   'Live',
                   style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
                 ),
@@ -248,7 +248,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
       color: AgColors.red.withValues(alpha: 0.12),
       child: Text(
         _error!,
-        style: const TextStyle(fontSize: 11.5, color: AgColors.red),
+        style:  TextStyle(fontSize: 11.5, color: AgColors.red),
       ),
     );
   }
@@ -261,7 +261,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
+               Text(
                 'No browser session yet. It starts the first time a browser '
                 'subagent needs a page, or you can start it now.',
                 textAlign: TextAlign.center,
@@ -287,7 +287,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
         children: [
           Expanded(child: _previewPane()),
           if (_showTabs) ...[
-            const VerticalDivider(width: 1, color: AgColors.border),
+             VerticalDivider(width: 1, color: AgColors.border),
             SizedBox(width: 320, child: _sidePane()),
           ],
         ],
@@ -350,7 +350,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _preview == null
-                    ? const Center(
+                    ?  Center(
                         child: Text(
                           'No frame yet.',
                           style: TextStyle(
@@ -421,7 +421,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
               tab.url,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, color: AgColors.textFaint),
+              style:  TextStyle(fontSize: 11, color: AgColors.textFaint),
             ),
             trailing: IconButton(
               tooltip: 'Close tab',
@@ -467,7 +467,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
           ],
         ),
         if (_downloads.isEmpty)
-          const Padding(
+           Padding(
             padding: EdgeInsets.symmetric(vertical: 6),
             child: Text(
               'No downloads yet.',
@@ -495,7 +495,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
             ),
             subtitle: Text(
               '${download.state} · ${download.sizeLabel}',
-              style: const TextStyle(fontSize: 11, color: AgColors.textFaint),
+              style:  TextStyle(fontSize: 11, color: AgColors.textFaint),
             ),
           ),
       ],
@@ -654,7 +654,7 @@ class _BrowserInlineState extends State<BrowserInline> {
                       hintStyle: hubText(12, color: HubColors.textFaint),
                       prefixIconConstraints:
                           const BoxConstraints(minWidth: 30, minHeight: 30),
-                      prefixIcon: const Icon(
+                      prefixIcon:  Icon(
                         Icons.public,
                         size: 14,
                         color: HubColors.textDim,
@@ -667,15 +667,15 @@ class _BrowserInlineState extends State<BrowserInline> {
                       fillColor: HubColors.card,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(6),
-                        borderSide: const BorderSide(color: HubColors.border),
+                        borderSide:  BorderSide(color: HubColors.border),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(6),
-                        borderSide: const BorderSide(color: HubColors.border),
+                        borderSide:  BorderSide(color: HubColors.border),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(6),
-                        borderSide: const BorderSide(color: HubColors.accent),
+                        borderSide:  BorderSide(color: HubColors.accent),
                       ),
                     ),
                     onSubmitted: (_) => _go(),
@@ -731,7 +731,7 @@ class _BrowserInlineState extends State<BrowserInline> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.public, size: 28, color: HubColors.textFaint),
+             Icon(Icons.public, size: 28, color: HubColors.textFaint),
             const SizedBox(height: 10),
             Text('Browser session', style: hubText(13.5)),
             const SizedBox(height: 5),

@@ -95,7 +95,7 @@ class _HubShellState extends State<HubShell> {
                           decoration: BoxDecoration(
                             color: HubColors.panel,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFF17171A)),
+                            border: Border.all(color: HubColors.border),
                           ),
                           child: Row(
                             children: [
@@ -185,10 +185,10 @@ class _Sidebar extends StatelessWidget {
                 Text(
                   'Antigravity',
                   style: hubText(13.5,
-                      color: const Color(0xFFE8E8EA), weight: FontWeight.w500),
+                      color: HubColors.textBody, weight: FontWeight.w500),
                 ),
                 const SizedBox(width: 8),
-                const HubIconButton(
+                 HubIconButton(
                   icon: Icons.vertical_split_outlined,
                   size: 15,
                   box: 24,
@@ -211,14 +211,14 @@ class _Sidebar extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.add, size: 15, color: HubColors.textBody),
+                     Icon(Icons.add, size: 15, color: HubColors.textBody),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         'New Conversation',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: hubText(13.5, color: const Color(0xFFD0D0D0)),
+                        style: hubText(13.5, color: HubColors.textBody),
                       ),
                     ),
                   ],
@@ -230,7 +230,7 @@ class _Sidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: HubRow(
-              leading: const Icon(Icons.schedule,
+              leading:  Icon(Icons.schedule,
                   size: 16, color: HubColors.textDim),
               label: 'Automations',
               selected: automationsOpen,
@@ -240,7 +240,7 @@ class _Sidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: HubRow(
-              leading: const Icon(Icons.extension_outlined,
+              leading:  Icon(Icons.extension_outlined,
                   size: 16, color: HubColors.textDim),
               label: 'Plugins',
               onTap: onPlugins,
@@ -314,7 +314,7 @@ class _Sidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
             child: HubRow(
-              leading: const Icon(Icons.settings_outlined,
+              leading:  Icon(Icons.settings_outlined,
                   size: 16, color: HubColors.textDim),
               label: 'Settings',
               onTap: onSettings,
@@ -365,10 +365,10 @@ class _ProjectRowState extends State<_ProjectRow> {
               hintText: 'Project name',
               hintStyle: hubText(12.5, color: HubColors.textFaint),
               filled: true,
-              fillColor: const Color(0xFF141416),
+              fillColor: HubColors.input,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+                borderSide:  BorderSide(color: HubColors.borderHi),
               ),
             ),
           ),
@@ -486,13 +486,13 @@ class _ProjectRowState extends State<_ProjectRow> {
               child: PopupMenuButton<String>(
                 tooltip: 'Project actions',
                 padding: EdgeInsets.zero,
-                icon: const Icon(Icons.more_vert,
+                icon:  Icon(Icons.more_vert,
                     size: 14, color: HubColors.textDim),
                 iconSize: 14,
                 color: HubColors.menu,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
-                  side: const BorderSide(color: Color(0xFF303034)),
+                  side:  BorderSide(color: HubColors.borderHi),
                 ),
                 onSelected: _action,
                 itemBuilder: (context) => [
@@ -538,7 +538,7 @@ class _ProjectRowState extends State<_ProjectRow> {
                   PopupMenuItem(
                     value: 'remove',
                     height: 34,
-                    child: const Text('Remove Project',
+                    child:  Text('Remove Project',
                         style:
                             TextStyle(fontSize: 12.5, color: HubColors.red)),
                   ),
@@ -566,12 +566,12 @@ class _ProjectsMenu extends StatelessWidget {
           tooltip: 'Sort and filter',
           padding: EdgeInsets.zero,
           splashRadius: 12,
-          icon: const Icon(Icons.filter_list, size: 15, color: HubColors.textDim),
+          icon:  Icon(Icons.filter_list, size: 15, color: HubColors.textDim),
           iconSize: 15,
           color: HubColors.menu,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
-            side: const BorderSide(color: Color(0xFF303034)),
+            side:  BorderSide(color: HubColors.borderHi),
           ),
           onSelected: (value) {
             if (value == 'archived') {
@@ -612,7 +612,7 @@ class _ProjectsMenu extends StatelessWidget {
               child: Row(
                 children: [
                   if (state.showArchivedProjects)
-                    const Padding(
+                     Padding(
                       padding: EdgeInsets.only(right: 6),
                       child: Icon(Icons.check,
                           size: 14, color: HubColors.textBody),
@@ -655,10 +655,10 @@ class _ProjectsMenu extends StatelessWidget {
               hintText: '/home/you/project',
               hintStyle: hubText(12.5, color: HubColors.textFaint),
               filled: true,
-              fillColor: const Color(0xFF141416),
+              fillColor: HubColors.input,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+                borderSide:  BorderSide(color: HubColors.borderHi),
               ),
             ),
           ),
@@ -707,18 +707,18 @@ class _TitleBar extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: hubText(14, color: const Color(0xFFC9C9CF)),
+              style: hubText(14, color: HubColors.textBody),
             ),
           ),
           if (title.isNotEmpty)
             PopupMenuButton<String>(
               tooltip: 'Conversation actions',
-              icon: const Icon(Icons.more_vert,
+              icon:  Icon(Icons.more_vert,
                   size: 16, color: HubColors.textDim),
               color: HubColors.menu,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                side: const BorderSide(color: Color(0xFF303034)),
+                side:  BorderSide(color: HubColors.borderHi),
               ),
               onSelected: (value) {
                 final current = state.current;
@@ -732,7 +732,7 @@ class _TitleBar extends StatelessWidget {
                     state.deleteConversation(current.id);
                 }
               },
-              itemBuilder: (context) => const [
+              itemBuilder: (context) =>  [
                 PopupMenuItem(
                   value: 'rename',
                   height: 34,
@@ -859,19 +859,19 @@ class _SidePanelState extends State<_SidePanel> {
                 child: Container(
                   height: 38,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0C0C0E),
+                    color: HubColors.canvas,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: _focus.hasFocus
                           ? HubColors.accent
-                          : const Color(0xFF2E2E33),
+                          : HubColors.borderHi,
                       width: _focus.hasFocus ? 1.5 : 1,
                     ),
                   ),
                   child: Row(
                     children: [
                       const SizedBox(width: 10),
-                      const Icon(Icons.search,
+                       Icon(Icons.search,
                           size: 15, color: HubColors.textDim),
                       const SizedBox(width: 7),
                       Expanded(
@@ -886,7 +886,7 @@ class _SidePanelState extends State<_SidePanel> {
                             border: InputBorder.none,
                             hintText: 'Search tabs, files and more',
                             hintStyle:
-                                hubText(13, color: const Color(0xFF74747A)),
+                                hubText(13, color: HubColors.textFaint),
                           ),
                         ),
                       ),
@@ -897,12 +897,12 @@ class _SidePanelState extends State<_SidePanel> {
               const SizedBox(width: 6),
               PopupMenuButton<String>(
                 tooltip: 'Panel actions',
-                icon: const Icon(Icons.more_vert,
+                icon:  Icon(Icons.more_vert,
                     size: 16, color: HubColors.textDim),
                 color: HubColors.menu,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
-                  side: const BorderSide(color: Color(0xFF303034)),
+                  side:  BorderSide(color: HubColors.borderHi),
                 ),
                 onSelected: (value) {
                   switch (value) {
@@ -931,7 +931,7 @@ class _SidePanelState extends State<_SidePanel> {
           ),
         ),
         if (widget.tab != null) ...[
-          Divider(height: 1, thickness: 1, color: const Color(0xFF1C1C1F)),
+          Divider(height: 1, thickness: 1, color: HubColors.border),
           Expanded(child: _tabBody()),
         ] else
           Expanded(
@@ -1139,11 +1139,11 @@ class _ReviewPaneState extends State<_ReviewPane> {
           child: Text(
             number?.toString() ?? '',
             textAlign: TextAlign.right,
-            style: const TextStyle(
+            style:  TextStyle(
               fontFamily: 'monospace',
               fontSize: 10.5,
               height: 1.55,
-              color: Color(0xFF55575E),
+              color: HubColors.textFaint,
             ),
           ),
         ),
@@ -1157,17 +1157,17 @@ class _ReviewPaneState extends State<_ReviewPane> {
         line.text.startsWith('-') && !line.text.startsWith('---');
     final hunk = line.text.startsWith('@@');
     final color = added
-        ? const Color(0xFF8FD19C)
+        ? HubColors.green
         : removed
-            ? const Color(0xFFE09A9A)
+            ? HubColors.red
             : hunk
                 ? HubColors.accent
                 : HubColors.textBody;
     return Container(
       color: added
-          ? const Color(0x1A4CAF50)
+          ? HubColors.green.withValues(alpha: 0.10)
           : removed
-              ? const Color(0x1AD32F2F)
+              ? HubColors.red.withValues(alpha: 0.10)
               : null,
       child: Row(
         children: [
@@ -1225,10 +1225,10 @@ class _ReviewPaneState extends State<_ReviewPane> {
   }
 
   Color _statusColor(String label) => switch (label) {
-        'A' || 'U' || '?' => const Color(0xFF7BC08A),
-        'D' => const Color(0xFFD98A8A),
-        '!' => const Color(0xFFD8A32A),
-        _ => const Color(0xFF9BA0A8),
+        'A' || 'U' || '?' => HubColors.green,
+        'D' => HubColors.red,
+        '!' => HubColors.amber,
+        _ => HubColors.textDim,
       };
 
   Widget? _countsWidget(GitChange change) {
@@ -1240,11 +1240,11 @@ class _ReviewPaneState extends State<_ReviewPane> {
       children: [
         if (counts.added > 0)
           Text('+${counts.added}',
-              style: hubText(11, color: const Color(0xFF7BC08A))),
+              style: hubText(11, color: HubColors.green)),
         if (counts.added > 0 && counts.removed > 0) const SizedBox(width: 5),
         if (counts.removed > 0)
           Text('−${counts.removed}',
-              style: hubText(11, color: const Color(0xFFD98A8A))),
+              style: hubText(11, color: HubColors.red)),
       ],
     );
   }
@@ -1279,7 +1279,7 @@ class _ReviewPaneState extends State<_ReviewPane> {
             ],
           ),
         ),
-        const Divider(height: 1, thickness: 1, color: Color(0xFF1C1C1F)),
+         Divider(height: 1, thickness: 1, color: HubColors.border),
         Expanded(
           child: _loading
               ? const Center(
@@ -1379,14 +1379,14 @@ class _FilesPane extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFF0B0B0D),
+              color: HubColors.input,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFF232326)),
+              border: Border.all(color: HubColors.border),
             ),
             child: SingleChildScrollView(
               child: SelectableText(
                 text,
-                style: const TextStyle(
+                style:  TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 11.5,
                   height: 1.55,

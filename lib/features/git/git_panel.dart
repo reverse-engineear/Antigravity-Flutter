@@ -111,7 +111,7 @@ class _GitSectionState extends State<GitSection> {
           padding: const EdgeInsets.fromLTRB(14, 16, 8, 6),
           child: Row(
             children: [
-              const Text(
+               Text(
                 'Source control',
                 style: TextStyle(
                   fontSize: 10.5,
@@ -125,7 +125,7 @@ class _GitSectionState extends State<GitSection> {
                 Text(
                   status!.branch,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style:  TextStyle(
                     fontSize: 10,
                     fontFamily: 'monospace',
                     color: AgColors.textDim,
@@ -160,7 +160,7 @@ class _GitSectionState extends State<GitSection> {
                 PopupMenuButton<String>(
                   tooltip: 'More git actions',
                   padding: EdgeInsets.zero,
-                  icon: const Icon(
+                  icon:  Icon(
                     Icons.more_horiz,
                     size: 15,
                     color: AgColors.textDim,
@@ -237,7 +237,7 @@ class _GitSectionState extends State<GitSection> {
           ),
         ),
         if (status == null || state.gitLoading)
-          const Padding(
+           Padding(
             padding: EdgeInsets.symmetric(horizontal: 14),
             child: Text(
               'Reading repository…',
@@ -252,7 +252,7 @@ class _GitSectionState extends State<GitSection> {
                 Expanded(
                   child: Text(
                     status.error ?? 'Not a git repository.',
-                    style: const TextStyle(
+                    style:  TextStyle(
                       fontSize: 11,
                       color: AgColors.textFaint,
                       height: 1.45,
@@ -296,7 +296,7 @@ class _GitSectionState extends State<GitSection> {
                     '${status.changes.where((c) => c.conflicted).length} '
                     'conflicted file(s). Resolve each one, then '
                     '${state.gitOperation == GitOperation.rebase ? 'Continue' : 'commit the merge'}.',
-                    style: const TextStyle(
+                    style:  TextStyle(
                       fontSize: 11,
                       height: 1.4,
                       color: AgColors.text,
@@ -349,11 +349,11 @@ class _GitSectionState extends State<GitSection> {
                   if (status.ahead) 'ahead',
                   if (status.behind) 'behind',
                 ].join(' · '),
-                style: const TextStyle(fontSize: 10, color: AgColors.amber),
+                style:  TextStyle(fontSize: 10, color: AgColors.amber),
               ),
             ),
           if (status.changes.isEmpty)
-            const Padding(
+             Padding(
               padding: EdgeInsets.symmetric(horizontal: 14),
               child: Text(
                 'Working tree clean.',
@@ -587,7 +587,7 @@ class _GroupHeader extends StatelessWidget {
         children: [
           Text(
             '$label ($count)',
-            style: const TextStyle(
+            style:  TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w600,
               color: AgColors.textDim,
@@ -658,7 +658,7 @@ class _ChangeRow extends StatelessWidget {
               child: Text(
                 change.path,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style:  TextStyle(
                   fontSize: 11,
                   fontFamily: 'monospace',
                   color: AgColors.textDim,
@@ -711,7 +711,7 @@ class _BranchDialogState extends State<_BranchDialog> {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AgColors.border),
+        side:  BorderSide(color: AgColors.border),
       ),
       child: SizedBox(
         width: 420,
@@ -726,7 +726,7 @@ class _BranchDialogState extends State<_BranchDialog> {
                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 4),
-              const Text(
+               Text(
                 'Pick an existing branch or type a new name to create one.',
                 style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
               ),
@@ -828,7 +828,7 @@ class _DiffDialog extends StatelessWidget {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AgColors.border),
+        side:  BorderSide(color: AgColors.border),
       ),
       child: SizedBox(
         width: 820,
@@ -861,7 +861,7 @@ class _DiffDialog extends StatelessWidget {
                         ),
                         Text(
                           '${staged ? 'staged' : 'working tree'} · ${change.description}',
-                          style: const TextStyle(
+                          style:  TextStyle(
                             fontSize: 10,
                             color: AgColors.textFaint,
                           ),
@@ -877,7 +877,7 @@ class _DiffDialog extends StatelessWidget {
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: AgColors.border),
+             Divider(height: 1, thickness: 1, color: AgColors.border),
             Expanded(
               child: FutureBuilder<GitResult>(
                 future: readGitDiff(
@@ -899,7 +899,7 @@ class _DiffDialog extends StatelessWidget {
                   final result = snapshot.data;
                   final text = result?.output ?? '${snapshot.error}';
                   if (text.isEmpty) {
-                    return const Center(
+                    return  Center(
                       child: Text(
                         'No textual diff (binary or unchanged file).',
                         style:
@@ -983,10 +983,10 @@ class _HistoryDialog extends StatelessWidget {
                 ],
               ),
             ),
-            const Divider(height: 1, color: AgColors.border),
+             Divider(height: 1, color: AgColors.border),
             Expanded(
               child: commits.isEmpty
-                  ? const Center(
+                  ?  Center(
                       child: Text(
                         'No commits yet.',
                         style: TextStyle(
@@ -998,14 +998,14 @@ class _HistoryDialog extends StatelessWidget {
                   : ListView.separated(
                       itemCount: commits.length,
                       separatorBuilder: (_, __) =>
-                          const Divider(height: 1, color: AgColors.border),
+                           Divider(height: 1, color: AgColors.border),
                       itemBuilder: (context, index) {
                         final commit = commits[index];
                         return ListTile(
                           dense: true,
                           leading: Text(
                             commit.short,
-                            style: const TextStyle(
+                            style:  TextStyle(
                               fontFamily: 'monospace',
                               fontSize: 11,
                               color: AgColors.accent,
@@ -1019,7 +1019,7 @@ class _HistoryDialog extends StatelessWidget {
                           ),
                           subtitle: Text(
                             '${commit.author} · ${commit.relativeDate}',
-                            style: const TextStyle(
+                            style:  TextStyle(
                               fontSize: 11,
                               color: AgColors.textFaint,
                             ),
@@ -1090,7 +1090,7 @@ class _TextDialog extends StatelessWidget {
                 ],
               ),
             ),
-            const Divider(height: 1, color: AgColors.border),
+             Divider(height: 1, color: AgColors.border),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(14),
@@ -1137,7 +1137,7 @@ class _ChoiceDialog extends StatelessWidget {
           children: [
             Text(
               subtitle,
-              style: const TextStyle(
+              style:  TextStyle(
                 fontSize: 11.5,
                 height: 1.45,
                 color: AgColors.textDim,
@@ -1250,7 +1250,7 @@ class _ConflictDialogState extends State<_ConflictDialog> {
               'Conflict: ${widget.description}. Choosing a side keeps that '
               'whole file and discards the other side’s version of this one '
               'path. Edit the markers yourself, then *Mark resolved*.',
-              style: const TextStyle(
+              style:  TextStyle(
                 fontSize: 11.5,
                 height: 1.45,
                 color: AgColors.textDim,
@@ -1269,7 +1269,7 @@ class _ConflictDialogState extends State<_ConflictDialog> {
                 child: SingleChildScrollView(
                   child: SelectableText(
                     _text ?? 'Reading…',
-                    style: const TextStyle(
+                    style:  TextStyle(
                       fontSize: 10.5,
                       fontFamily: 'monospace',
                       height: 1.4,
@@ -1397,7 +1397,7 @@ class _StashDialogState extends State<_StashDialog> {
             const SizedBox(height: 10),
             Expanded(
               child: _stashes.isEmpty
-                  ? const Text(
+                  ?  Text(
                       'No stashes. Stashing puts the working tree aside and '
                       'restores it later.',
                       style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
@@ -1418,7 +1418,7 @@ class _StashDialogState extends State<_StashDialog> {
                               stash.ref,
                               if (stash.branch.isNotEmpty) 'on ${stash.branch}',
                             ].join(' · '),
-                            style: const TextStyle(
+                            style:  TextStyle(
                               fontSize: 10,
                               fontFamily: 'monospace',
                               color: AgColors.textFaint,
@@ -1583,7 +1583,7 @@ class _TagsDialogState extends State<_TagsDialog> {
             const SizedBox(height: 8),
             Expanded(
               child: _tags.isEmpty
-                  ? const Text(
+                  ?  Text(
                       'No tags yet.',
                       style:
                           TextStyle(fontSize: 11.5, color: AgColors.textFaint),
@@ -1607,7 +1607,7 @@ class _TagsDialogState extends State<_TagsDialog> {
                               if (tag.commit.isNotEmpty) tag.commit,
                               if (tag.date.isNotEmpty) tag.date,
                             ].join(' · '),
-                            style: const TextStyle(
+                            style:  TextStyle(
                               fontSize: 10,
                               color: AgColors.textFaint,
                             ),
@@ -1704,7 +1704,7 @@ class _WorktreesDialogState extends State<_WorktreesDialog> {
           children: [
             Expanded(
               child: _worktrees.isEmpty
-                  ? const Text(
+                  ?  Text(
                       'No linked worktrees.',
                       style:
                           TextStyle(fontSize: 11.5, color: AgColors.textFaint),
@@ -1732,13 +1732,13 @@ class _WorktreesDialogState extends State<_WorktreesDialog> {
                                 worktree.head.substring(0,
                                     worktree.head.length.clamp(0, 8)),
                             ].join(' · '),
-                            style: const TextStyle(
+                            style:  TextStyle(
                               fontSize: 10,
                               color: AgColors.textFaint,
                             ),
                           ),
                           trailing: isMain
-                              ? const Text(
+                              ?  Text(
                                   'main',
                                   style: TextStyle(
                                     fontSize: 10,
@@ -1762,7 +1762,7 @@ class _WorktreesDialogState extends State<_WorktreesDialog> {
                       },
                     ),
             ),
-            const Divider(height: 18, color: AgColors.border),
+             Divider(height: 18, color: AgColors.border),
             TextField(
               controller: _path,
               style: const TextStyle(fontSize: 12),
@@ -1897,12 +1897,12 @@ class _SubmodulesDialogState extends State<_SubmodulesDialog> {
         width: 560,
         height: 360,
         child: _loading
-            ? const Text(
+            ?  Text(
                 'Reading submodules…',
                 style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
               )
             : _modules.isEmpty
-                ? const Text(
+                ?  Text(
                     'This repository has no submodules.',
                     style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
                   )
@@ -1928,7 +1928,7 @@ class _SubmodulesDialogState extends State<_SubmodulesDialog> {
                                   0, module.commit.length.clamp(0, 8)),
                             if (module.describe.isNotEmpty) module.describe,
                           ].join(' · '),
-                          style: const TextStyle(
+                          style:  TextStyle(
                             fontSize: 10,
                             color: AgColors.textFaint,
                           ),
@@ -2045,12 +2045,12 @@ class _CredentialsDialogState extends State<_CredentialsDialog> {
       content: SizedBox(
         width: 560,
         child: _loading
-            ? const Text(
+            ?  Text(
                 'Reading the origin remote…',
                 style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
               )
             : remote == null
-                ? const Text(
+                ?  Text(
                     'This repository has no origin remote. Add one with git '
                     'before storing credentials.',
                     style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
@@ -2061,7 +2061,7 @@ class _CredentialsDialogState extends State<_CredentialsDialog> {
                     children: [
                       Text(
                         remote.displayUrl,
-                        style: const TextStyle(
+                        style:  TextStyle(
                           fontSize: 11.5,
                           fontFamily: 'monospace',
                           color: AgColors.textDim,
@@ -2089,7 +2089,7 @@ class _CredentialsDialogState extends State<_CredentialsDialog> {
                                 'does not need or store a token for it: make '
                                 'sure the key is loaded (ssh-add) or the key '
                                 'file is available to git.',
-                        style: const TextStyle(
+                        style:  TextStyle(
                           fontSize: 11.5,
                           height: 1.45,
                           color: AgColors.textFaint,
@@ -2097,7 +2097,7 @@ class _CredentialsDialogState extends State<_CredentialsDialog> {
                       ),
                       if (remote.embeddedCredentials) ...[
                         const SizedBox(height: 8),
-                        const Text(
+                         Text(
                           'The remote URL contains a username and password. '
                           'That secret is stored in .git/config (the '
                           'repository). Remove it with `git remote set-url` and '

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'features/hub/hub_shell.dart';
+import 'features/hub/hub_ui.dart';
+import 'features/hub/syntax.dart';
 import 'core/models/models.dart';
 import 'core/services/crash_reporter.dart';
 import 'core/services/launch.dart';
@@ -61,16 +63,65 @@ Future<void> main(List<String> args) async {
 
 /// The app reads the engine from [appStateProvider]; the provider owns its
 /// construction, asynchronous init and disposal.
-class AntigravityApp extends ConsumerWidget {
+///
+/// The palette is process-global (see `AgColors`/`HubColors`) because one
+/// desktop window renders one theme; this widget is the only place that
+/// selects it. It rebuilds when the setting changes or the desktop flips
+/// between light and dark, which rebuilds the tree with the new values.
+class AntigravityApp extends ConsumerStatefulWidget {
   const AntigravityApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AntigravityApp> createState() => _AntigravityAppState();
+}
+
+class _AntigravityAppState extends ConsumerState<AntigravityApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(appStateProvider);
+    final settings = state.settings;
+    final platform =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    final dark = resolveDark(settings.themeMode, platform);
+    final strong = settings.uiContrast.toLowerCase() == 'strong';
+
+    AgColors.use(AgPalette.of(dark: dark, strong: strong));
+    HubColors.use(HubPalette.of(dark: dark, strong: strong));
+    SyntaxColors.use(dark: dark);
+    hubFontFamily =
+        settings.uiFont == 'System' ? 'Liberation Sans' : settings.uiFont;
+    final scale = settings.uiFontSize.clamp(11, 20) / 13.0;
+
     return MaterialApp(
       title: 'Antigravity',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+      builder: (context, child) {
+        if (child == null) return const SizedBox.shrink();
+        final media = MediaQuery.maybeOf(context);
+        if (media == null) return child;
+        return MediaQuery(
+          data: media.copyWith(textScaler: TextScaler.linear(scale)),
+          child: child,
+        );
+      },
       home: AppScope(notifier: state, child: HubShell(state: state)),
     );
   }

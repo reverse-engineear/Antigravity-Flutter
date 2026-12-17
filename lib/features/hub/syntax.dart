@@ -3,32 +3,90 @@ import 'package:flutter/material.dart';
 /// Token colours for code shown in the hub: the familiar VS Code Dark+ set, so
 /// a tool card reads like the editor the agent is working in.
 abstract final class SyntaxColors {
+  static SyntaxPalette _palette = SyntaxPalette.dark;
+
+  static SyntaxPalette get palette => _palette;
+
+  static void use({required bool dark}) =>
+      _palette = dark ? SyntaxPalette.dark : SyntaxPalette.light;
+
   /// Default code colour; operators, punctuation and identifiers.
-  static const text = Color(0xFFD4D4D4);
+  static Color get text => _palette.text;
 
   /// Control flow: if, for, return, and the like.
-  static const keyword = Color(0xFFC586C0);
+  static Color get keyword => _palette.keyword;
 
   /// Declarations: class, void, var, def, import.
-  static const declaration = Color(0xFF569CD6);
+  static Color get declaration => _palette.declaration;
 
   /// String literals, including quoted shell arguments.
-  static const string = Color(0xFFCE9178);
+  static Color get string => _palette.string;
 
   /// Comments, which should recede.
-  static const comment = Color(0xFF6A9955);
+  static Color get comment => _palette.comment;
 
   /// Numeric literals.
-  static const number = Color(0xFFB5CEA8);
+  static Color get number => _palette.number;
 
   /// Types and capitalised class-like names.
-  static const type = Color(0xFF4EC9B0);
+  static Color get type => _palette.type;
 
   /// Anything that is being called.
-  static const call = Color(0xFFDCDCAA);
+  static Color get call => _palette.call;
 
   /// Shell variables and interpolation.
-  static const variable = Color(0xFF9CDCFE);
+  static Color get variable => _palette.variable;
+}
+
+/// One syntax token set. [dark] is VS Code Dark+, the set the hub shipped
+/// with; [light] is the matching Light+ set, so code on a paper background
+/// keeps the same token roles.
+class SyntaxPalette {
+  final Color text;
+  final Color keyword;
+  final Color declaration;
+  final Color string;
+  final Color comment;
+  final Color number;
+  final Color type;
+  final Color call;
+  final Color variable;
+
+  const SyntaxPalette({
+    required this.text,
+    required this.keyword,
+    required this.declaration,
+    required this.string,
+    required this.comment,
+    required this.number,
+    required this.type,
+    required this.call,
+    required this.variable,
+  });
+
+  static const dark = SyntaxPalette(
+    text: Color(0xFFD4D4D4),
+    keyword: Color(0xFFC586C0),
+    declaration: Color(0xFF569CD6),
+    string: Color(0xFFCE9178),
+    comment: Color(0xFF6A9955),
+    number: Color(0xFFB5CEA8),
+    type: Color(0xFF4EC9B0),
+    call: Color(0xFFDCDCAA),
+    variable: Color(0xFF9CDCFE),
+  );
+
+  static const light = SyntaxPalette(
+    text: Color(0xFF1F1F1F),
+    keyword: Color(0xFFAF00DB),
+    declaration: Color(0xFF0000FF),
+    string: Color(0xFFA31515),
+    comment: Color(0xFF008000),
+    number: Color(0xFF098658),
+    type: Color(0xFF267F99),
+    call: Color(0xFF795E26),
+    variable: Color(0xFF001080),
+  );
 }
 
 /// The languages the tokenizer knows. Anything else renders as plain code so

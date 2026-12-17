@@ -187,14 +187,14 @@ class _SearchPanelState extends State<SearchPanel> {
               ),
               const SizedBox(height: 10),
               if (preview == null)
-                const Text(
+                 Text(
                   'Remote workspace: the host performs the replacement; a '
                   'line preview is not available here.',
                   style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
                 )
               else ...[
                 if (preview.entries.isEmpty)
-                  const Text(
+                   Text(
                     'No selected occurrence still matches; nothing will be '
                     'written.',
                     style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
@@ -207,7 +207,7 @@ class _SearchPanelState extends State<SearchPanel> {
                         for (final entry in preview.entries) ...[
                           Text(
                             '${entry.path}:${entry.line}',
-                            style: const TextStyle(
+                            style:  TextStyle(
                               fontSize: 11,
                               color: AgColors.accent,
                               fontWeight: FontWeight.w500,
@@ -226,7 +226,7 @@ class _SearchPanelState extends State<SearchPanel> {
                     child: Text(
                       'Preview capped at ${preview.entries.length} lines; '
                       'the counts above cover every selected occurrence.',
-                      style: const TextStyle(
+                      style:  TextStyle(
                         fontSize: 11,
                         color: AgColors.amber,
                       ),
@@ -309,7 +309,7 @@ class _SearchPanelState extends State<SearchPanel> {
       insetPadding: const EdgeInsets.only(top: 90, left: 60, right: 60),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AgColors.border),
+        side:  BorderSide(color: AgColors.border),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 820, maxHeight: 560),
@@ -325,7 +325,7 @@ class _SearchPanelState extends State<SearchPanel> {
                 padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
                 child: Row(
                   children: [
-                    const Icon(Icons.search, size: 16, color: AgColors.textDim),
+                     Icon(Icons.search, size: 16, color: AgColors.textDim),
                     const SizedBox(width: 9),
                     Expanded(
                       child: TextField(
@@ -448,7 +448,7 @@ class _SearchPanelState extends State<SearchPanel> {
                   ],
                 ),
               ),
-            const Divider(height: 1, color: AgColors.border),
+             Divider(height: 1, color: AgColors.border),
             if (_error != null)
               Container(
                 width: double.infinity,
@@ -456,7 +456,7 @@ class _SearchPanelState extends State<SearchPanel> {
                 color: AgColors.red.withValues(alpha: 0.12),
                 child: Text(
                   _error!,
-                  style: const TextStyle(fontSize: 11.5, color: AgColors.red),
+                  style:  TextStyle(fontSize: 11.5, color: AgColors.red),
                 ),
               ),
             Flexible(child: _results(result)),
@@ -472,14 +472,14 @@ class _SearchPanelState extends State<SearchPanel> {
                               '${result.hits.length == 1 ? '' : 'es'} in '
                               '${result.filesMatched} file'
                               '${result.filesMatched == 1 ? '' : 's'}',
-                      style: const TextStyle(
+                      style:  TextStyle(
                         fontSize: 11,
                         color: AgColors.textFaint,
                       ),
                     ),
                     if (result.truncated) ...[
                       const SizedBox(width: 8),
-                      const Text(
+                       Text(
                         '· truncated',
                         style: TextStyle(
                           fontSize: 11,
@@ -507,7 +507,7 @@ class _SearchPanelState extends State<SearchPanel> {
                     ),
                     Text(
                       '${result.filesScanned} files scanned',
-                      style: const TextStyle(
+                      style:  TextStyle(
                         fontSize: 11,
                         color: AgColors.textFaint,
                       ),
@@ -523,7 +523,7 @@ class _SearchPanelState extends State<SearchPanel> {
 
   Widget _results(WorkspaceSearchResult? result) {
     if (result == null) {
-      return const Padding(
+      return  Padding(
         padding: EdgeInsets.all(28),
         child: Text(
           'Type a query and press Enter. Directories such as .git, build and '
@@ -535,7 +535,7 @@ class _SearchPanelState extends State<SearchPanel> {
     if (result.error != null) return const SizedBox(height: 8);
     final hits = result.hits;
     if (hits.isEmpty) {
-      return const Padding(
+      return  Padding(
         padding: EdgeInsets.all(24),
         child: Text(
           'No matches.',
@@ -561,7 +561,7 @@ class _SearchPanelState extends State<SearchPanel> {
                     padding: const EdgeInsets.only(top: 6, bottom: 2),
                     child: Text(
                       hit.path,
-                      style: const TextStyle(
+                      style:  TextStyle(
                         fontSize: 11.5,
                         color: AgColors.accent,
                         fontWeight: FontWeight.w500,
@@ -579,7 +579,7 @@ class _SearchPanelState extends State<SearchPanel> {
                         visualDensity: VisualDensity.compact,
                         materialTapTargetSize:
                             MaterialTapTargetSize.shrinkWrap,
-                        side: const BorderSide(
+                        side:  BorderSide(
                             color: AgColors.border, width: 1),
                         onChanged: (selected) => setState(() {
                           if (selected == true) {
@@ -596,7 +596,7 @@ class _SearchPanelState extends State<SearchPanel> {
                       child: Text(
                         '${hit.line}',
                         textAlign: TextAlign.right,
-                        style: const TextStyle(
+                        style:  TextStyle(
                           fontSize: 11,
                           color: AgColors.textFaint,
                           fontFamily: 'monospace',
@@ -609,7 +609,7 @@ class _SearchPanelState extends State<SearchPanel> {
                         hit.preview.trimLeft(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style:  TextStyle(
                           fontSize: 11.5,
                           fontFamily: 'monospace',
                           color: AgColors.textDim,

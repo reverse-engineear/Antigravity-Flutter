@@ -12,14 +12,14 @@
 
 **Linux: releasable as a preview/beta, not as a "sandboxed agent" release.**
 The desktop app builds, packages, installs, upgrades without losing user data,
-verifies update artifacts cryptographically, and passes 530 tests. It does **not**
+verifies update artifacts cryptographically, and passes 541 tests. It does **not**
 have a proven command sandbox or keyring on this host, has no successful browser
 rendering evidence, and has no Windows/macOS artifacts. See the blocker list at
 the end.
 
 ## Test suite
 
-- 530 tests pass: `flutter test`, exit 0.
+- 541 tests pass: `flutter test`, exit 0.
 - Baseline before this pass: 189. Added: `security_test.dart` (31),
   `gateway_test.dart` (17), `recovery_test.dart` (8), `release_test.dart` (8).
 - New in this pass, beyond those files: the pipeline execution hook test, the
@@ -132,6 +132,11 @@ the app was not pointed at a live channel.
   makes the binary unusable for headless scripting.
 - **Version is maintained in two places** (`pubspec.yaml`, `kAppVersion`); a test
   now fails if they drift, but the bump itself is manual.
+- **Light-theme parity is test- and render-verified, not display-audited.**
+  Palette contrast is measured in `test/theme_test.dart`, a theme switch is
+  covered by `test/widget_test.dart`, and light/dark hub renders were inspected
+  as PNGs. No one has reviewed it on a real display with real fonts, and
+  `docs/screenshot.png` is still the dark theme.
 - **Egress enforcement is partial.** `web_fetch` (including redirect hops),
   explicit browser navigation and the command sandbox honor the network policy.
   In-page browser requests and MCP transports are not intercepted, and the
@@ -173,7 +178,7 @@ Ordered by "would this hurt a real user on day one".
    test covers the machinery, not Gemini/OpenAI behaviour.
 9. **Approval dialog clicks are not automated.** Policy enforcement is tested
    below the UI; the bar's button wiring is not.
-10. **CI workflows have never run.** The 530-test bar and install/upgrade test
+10. **CI workflows have never run.** The 541-test bar and install/upgrade test
     are manual gates until GitHub Actions executes them.
 11. **No auto-update end-to-end run** and no rollback if a downloaded build fails
     to start.
@@ -190,7 +195,7 @@ Ordered by "would this hurt a real user on day one".
 
 ## Sign-off
 
-- Tests: **530 / 530 pass**.
+- Tests: **541 / 541 pass**.
 - Linux release build: **verified**.
 - Packaging + fresh install + 0.9.0→0.10.0 upgrade: **verified**.
 - Checksum + signature verification: **verified**.

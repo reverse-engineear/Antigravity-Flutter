@@ -89,16 +89,16 @@ class _RecoveryBar extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
             decoration: BoxDecoration(
-              color: const Color(0xFF1B1B1F),
+              color: HubColors.card,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFF3A3A42)),
+              border: Border.all(color: HubColors.borderHi),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                 Row(
                   children: [
-                    Icon(Icons.restore, size: 15, color: Color(0xFF9AA0A6)),
+                    Icon(Icons.restore, size: 15, color: HubColors.textDim),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -106,7 +106,7 @@ class _RecoveryBar extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFFE6E1E5),
+                          color: HubColors.textBody,
                         ),
                       ),
                     ),
@@ -117,9 +117,9 @@ class _RecoveryBar extends StatelessWidget {
                   padding: const EdgeInsets.only(left: 23),
                   child: Text(
                     state.interruptedSummary,
-                    style: const TextStyle(
+                    style:  TextStyle(
                       fontSize: 11.5,
-                      color: Color(0xFF9AA0A6),
+                      color: HubColors.textDim,
                     ),
                   ),
                 ),
@@ -162,10 +162,10 @@ class _CrashBar extends StatelessWidget {
     return showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1B1B1F),
-        title: const Text(
+        backgroundColor: HubColors.card,
+        title:  Text(
           'Crash report',
-          style: TextStyle(fontSize: 14, color: Color(0xFFE6E1E5)),
+          style: TextStyle(fontSize: 14, color: HubColors.textBody),
         ),
         content: SizedBox(
           width: 620,
@@ -173,11 +173,11 @@ class _CrashBar extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+               Text(
                 'The app closed unexpectedly. This report stayed on this '
                 'machine; API keys and your home path are scrubbed. Nothing is '
                 'uploaded unless you copy it or bundle it.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF9AA0A6)),
+                style: TextStyle(fontSize: 12, color: HubColors.textDim),
               ),
               const SizedBox(height: 10),
               Container(
@@ -185,18 +185,18 @@ class _CrashBar extends StatelessWidget {
                 height: 300,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF121214),
+                  color: HubColors.input,
                   borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: const Color(0xFF33333A)),
+                  border: Border.all(color: HubColors.borderHi),
                 ),
                 child: SingleChildScrollView(
                   child: SelectableText(
                     state.crashPreview(),
-                    style: const TextStyle(
+                    style:  TextStyle(
                       fontSize: 11,
                       fontFamily: 'monospace',
                       height: 1.4,
-                      color: Color(0xFFCFCBCF),
+                      color: HubColors.textBody,
                     ),
                   ),
                 ),
@@ -259,17 +259,17 @@ class _CrashBar extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
             decoration: BoxDecoration(
-              color: const Color(0xFF241E10),
+              color: HubColors.amber.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFF4A3C1E)),
+              border: Border.all(color: HubColors.amber.withValues(alpha: 0.35)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                 Row(
                   children: [
                     Icon(Icons.bug_report_outlined,
-                        size: 15, color: Color(0xFFE8B14C)),
+                        size: 15, color: HubColors.amber),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -277,19 +277,19 @@ class _CrashBar extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFFE6E1E5),
+                          color: HubColors.textBody,
                         ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
-                const Padding(
+                 Padding(
                   padding: EdgeInsets.only(left: 23),
                   child: Text(
                     'A scrubbed crash report is stored locally. Review it before '
                     'sharing anything.',
-                    style: TextStyle(fontSize: 11.5, color: Color(0xFF9AA0A6)),
+                    style: TextStyle(fontSize: 11.5, color: HubColors.textDim),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -343,18 +343,18 @@ class _ApprovalBar extends StatelessWidget {  final AppState state;
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
             decoration: BoxDecoration(
-              color: const Color(0xFF241E10),
+              color: HubColors.amber.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFF4A3A18)),
+              border: Border.all(color: HubColors.amber.withValues(alpha: 0.35)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.lock_clock, size: 15, color: Color(0xFFD8A32A)),
+                 Icon(Icons.lock_clock, size: 15, color: HubColors.amber),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     '${_toolName()} is waiting for approval.',
-                    style: hubText(12.5, color: const Color(0xFFE0C68A)),
+                    style: hubText(12.5, color: HubColors.amber),
                   ),
                 ),
                 HubGhostButton(
@@ -398,14 +398,17 @@ class _EmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const HubMark(size: 80, color: Color(0xFF2C2C2D)),
+              HubMark(
+                size: 80,
+                color: HubColors.textFaint.withValues(alpha: 0.35),
+              ),
               const SizedBox(height: 43),
               Text(
                 greeting,
                 textAlign: TextAlign.center,
                 style: hubText(
                   25,
-                  color: const Color(0xFFEDEDEE),
+                  color: HubColors.text,
                   letterSpacing: -0.2,
                 ),
               ),
@@ -581,12 +584,12 @@ class _MessageViewState extends State<_MessageView> {
             constraints: const BoxConstraints(maxWidth: 520),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFFE7E7E9),
+              color: HubColors.bubble,
               borderRadius: BorderRadius.circular(18),
             ),
             child: Text(
               message.text,
-              style: hubText(14, color: const Color(0xFF17171A), height: 1.45),
+              style: hubText(14, color: HubColors.bubbleText, height: 1.45),
             ),
           ),
         ),
@@ -665,7 +668,7 @@ class _MessageViewState extends State<_MessageView> {
   }
 }
 
-const TextStyle _mono = TextStyle(
+ TextStyle _mono = TextStyle(
   fontFamily: 'Liberation Mono',
   fontSize: 11.5,
   height: 1.5,
@@ -674,7 +677,7 @@ const TextStyle _mono = TextStyle(
 
 /// Code shown in cards and fences: same mono face, editor text colour so the
 /// token colours sit on the background they were chosen for.
-const TextStyle _code = TextStyle(
+ TextStyle _code = TextStyle(
   fontFamily: 'Liberation Mono',
   fontSize: 11.5,
   height: 1.5,
@@ -704,29 +707,29 @@ class _HubMarkdown extends StatelessWidget {
         em: hubText(14, color: color, height: 1.6)
             .copyWith(fontStyle: FontStyle.italic),
         listBullet: hubText(14, color: color, height: 1.6),
-        code: const TextStyle(
+        code:  TextStyle(
           fontFamily: 'Liberation Mono',
           fontSize: 12.5,
           height: 1.5,
-          color: Color(0xFFC3CEE8),
-          backgroundColor: Color(0xFF181A1E),
+          color: HubColors.textBody,
+          backgroundColor: HubColors.input,
         ),
         codeblockDecoration: BoxDecoration(
-          color: const Color(0xFF0D0E11),
+          color: HubColors.input,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFF232326)),
+          border: Border.all(color: HubColors.border),
         ),
         codeblockPadding: const EdgeInsets.all(12),
-        blockquoteDecoration: const BoxDecoration(
-          border: Border(left: BorderSide(color: Color(0xFF3A3A40), width: 2)),
+        blockquoteDecoration:  BoxDecoration(
+          border: Border(left: BorderSide(color: HubColors.borderHi, width: 2)),
         ),
         blockquotePadding: const EdgeInsets.only(left: 12),
-        tableBorder: TableBorder.all(color: const Color(0xFF232326)),
+        tableBorder: TableBorder.all(color: HubColors.border),
         tableCellsPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         tableHead: hubText(12.5, weight: FontWeight.w600),
         tableBody: hubText(12.5, color: HubColors.textBody),
-        horizontalRuleDecoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: Color(0xFF232326))),
+        horizontalRuleDecoration:  BoxDecoration(
+          border: Border(top: BorderSide(color: HubColors.border)),
         ),
       ),
     );
@@ -795,9 +798,9 @@ class _ToolChipState extends State<_ToolChip> {
       width: double.infinity,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF0B0B0D),
+        color: HubColors.input,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFF26262B)),
+        border: Border.all(color: HubColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -881,9 +884,9 @@ class _ToolChipState extends State<_ToolChip> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF111113),
+                    color: HubColors.input,
                     borderRadius: BorderRadius.circular(7),
-                    border: Border.all(color: const Color(0xFF232326)),
+                    border: Border.all(color: HubColors.border),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -917,7 +920,7 @@ class _ToolChipState extends State<_ToolChip> {
                       AnimatedRotation(
                         turns: _open ? 0.5 : 0,
                         duration: const Duration(milliseconds: 140),
-                        child: const Icon(
+                        child:  Icon(
                           Icons.keyboard_arrow_down,
                           size: 15,
                           color: HubColors.textDim,
@@ -952,15 +955,15 @@ class _ToolChipState extends State<_ToolChip> {
       margin: const EdgeInsets.only(top: 6, left: 10),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFF0D0E11),
+        color: HubColors.input,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF232326)),
+        border: Border.all(color: HubColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            color: const Color(0xFF15151A),
+            color: HubColors.input,
             padding: const EdgeInsets.fromLTRB(10, 5, 5, 5),
             child: Row(
               children: [
@@ -1026,9 +1029,9 @@ class _ToolChipState extends State<_ToolChip> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF08080A),
+        color: HubColors.input,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFF1E1E22)),
+        border: Border.all(color: HubColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1086,9 +1089,9 @@ class _ToolChipState extends State<_ToolChip> {
           width: double.infinity,
           padding: const EdgeInsets.all(9),
           decoration: BoxDecoration(
-            color: const Color(0xFF08080A),
+            color: HubColors.input,
             borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: const Color(0xFF1E1E22)),
+            border: Border.all(color: HubColors.border),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 280),
@@ -1098,7 +1101,7 @@ class _ToolChipState extends State<_ToolChip> {
                 style: _mono.copyWith(
                   color: widget.call.status == ToolStatus.failed ||
                           widget.call.status == ToolStatus.denied
-                      ? const Color(0xFFE0A8A8)
+                      ? HubColors.red
                       : HubColors.textBody,
                 ),
               ),
@@ -1208,9 +1211,9 @@ class _HubComposerState extends State<HubComposer> {
               ? Container(
                   padding: const EdgeInsets.fromLTRB(9, 15, 9, 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0D0D11),
+                    color: HubColors.input,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF1F1F23)),
+                    border: Border.all(color: HubColors.border),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1270,9 +1273,9 @@ class _HubComposerState extends State<HubComposer> {
     return Container(
       padding: const EdgeInsets.fromLTRB(6, 10, 2, 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF15151A),
+        color: HubColors.input,
         borderRadius: BorderRadius.circular(widget.showProjectChip ? 12 : 16),
-        border: Border.all(color: const Color(0xFF24242A)),
+        border: Border.all(color: HubColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1307,7 +1310,7 @@ class _HubComposerState extends State<HubComposer> {
               hintText: _attached.isEmpty
                   ? 'Ask anything, @ to mention, / for actions'
                   : 'Ask about $_attached',
-              hintStyle: hubText(14, color: const Color(0xFF7B7B82)),
+              hintStyle: hubText(14, color: HubColors.textFaint),
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
@@ -1342,11 +1345,11 @@ class _HubComposerState extends State<HubComposer> {
                     child: Container(
                       width: 28,
                       height: 28,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF2A2A2F),
+                      decoration:  BoxDecoration(
+                        color: HubColors.cardHi,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.stop,
+                      child:  Icon(Icons.stop,
                           size: 13, color: HubColors.textBody),
                     ),
                   ),
@@ -1359,7 +1362,7 @@ class _HubComposerState extends State<HubComposer> {
                     height: 28,
                     decoration: BoxDecoration(
                       color: text.trim().isEmpty
-                          ? const Color(0xFF2A2A2F)
+                          ? HubColors.cardHi
                           : HubColors.accent,
                       shape: BoxShape.circle,
                     ),
@@ -1367,7 +1370,7 @@ class _HubComposerState extends State<HubComposer> {
                       Icons.arrow_forward,
                       size: 15,
                       color: text.trim().isEmpty
-                          ? const Color(0xFF8A8A90)
+                          ? HubColors.textFaint
                           : Colors.white,
                     ),
                   ),
@@ -1387,9 +1390,9 @@ class _HubComposerState extends State<HubComposer> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(label, style: hubText(13, color: const Color(0xFFC6C6CC))),
+            Text(label, style: hubText(13, color: HubColors.textBody)),
             const SizedBox(width: 4),
-            const Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
+             Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
           ],
         ),
       ),
@@ -1415,7 +1418,7 @@ class _HubComposerState extends State<HubComposer> {
                 style: hubText(13, color: HubColors.textDim),
               ),
               const SizedBox(width: 5),
-              const Icon(Icons.expand_more,
+               Icon(Icons.expand_more,
                   size: 14, color: HubColors.textFaint),
             ],
           ),
@@ -1575,7 +1578,7 @@ class _HubComposerState extends State<HubComposer> {
                         height: 32,
                         selected: state.selectedModel.label == model.label,
                         trailingWidget: state.selectedModel.label == model.label
-                            ? const Icon(Icons.check,
+                            ?  Icon(Icons.check,
                                 size: 14, color: HubColors.textBody)
                             : null,
                         onTap: () {
@@ -1591,14 +1594,14 @@ class _HubComposerState extends State<HubComposer> {
               _menuItem(Icons.open_in_new, 'View Usage', () {
                 setState(() => _modelOpen = false);
                 widget.onOpenSettings?.call(3);
-              }, trailing: const Icon(Icons.chevron_right,
+              }, trailing:  Icon(Icons.chevron_right,
                   size: 14, color: HubColors.textFaint)),
               _menuItem(Icons.key_outlined, 'Set API key…', () {
                 setState(() => _modelOpen = false);
                 unawaited(_setApiKey());
               }, trailing: _apiKeyMissing(state)
                   ? Text('missing',
-                      style: hubText(11, color: const Color(0xFFD98A8A)))
+                      style: hubText(11, color: HubColors.red))
                   : null),
             ],
           ),
@@ -1728,10 +1731,10 @@ class _AttachDialogState extends State<_AttachDialog> {
             hintText: 'path/to/file',
             hintStyle: hubText(12.5, color: HubColors.textFaint),
             filled: true,
-            fillColor: const Color(0xFF141416),
+            fillColor: HubColors.input,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+              borderSide:  BorderSide(color: HubColors.borderHi),
             ),
           ),
           onSubmitted: (value) => Navigator.of(context).pop(value),
@@ -1825,10 +1828,10 @@ class _FolderDialogState extends State<_FolderDialog> {
             hintText: '/home/you/project',
             hintStyle: hubText(12.5, color: HubColors.textFaint),
             filled: true,
-            fillColor: const Color(0xFF141416),
+            fillColor: HubColors.input,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+              borderSide:  BorderSide(color: HubColors.borderHi),
             ),
           ),
           onSubmitted: _open,
@@ -1837,9 +1840,9 @@ class _FolderDialogState extends State<_FolderDialog> {
         Container(
           height: 214,
           decoration: BoxDecoration(
-            color: const Color(0xFF0C0C0E),
+            color: HubColors.canvas,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFF232326)),
+            border: Border.all(color: HubColors.border),
           ),
           child: ListView(
             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1929,15 +1932,15 @@ class _CodeFence extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 4),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFF0D0E11),
+        color: HubColors.input,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF232326)),
+        border: Border.all(color: HubColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            color: const Color(0xFF15151A),
+            color: HubColors.input,
             padding: const EdgeInsets.fromLTRB(12, 3, 4, 3),
             child: Row(
               children: [

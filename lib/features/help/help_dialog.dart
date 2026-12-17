@@ -39,7 +39,7 @@ class _HelpDialogState extends State<HelpDialog> {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AgColors.border),
+        side:  BorderSide(color: AgColors.border),
       ),
       child: SizedBox(
         width: 720,
@@ -51,7 +51,7 @@ class _HelpDialogState extends State<HelpDialog> {
               padding: const EdgeInsets.fromLTRB(18, 16, 10, 6),
               child: Row(
                 children: [
-                  const Icon(Icons.help_outline,
+                   Icon(Icons.help_outline,
                       size: 16, color: AgColors.textDim),
                   const SizedBox(width: 8),
                   const Text(
@@ -99,7 +99,7 @@ class _HelpDialogState extends State<HelpDialog> {
                 ],
               ),
             ),
-            const Divider(height: 16, color: AgColors.border),
+             Divider(height: 16, color: AgColors.border),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
@@ -110,12 +110,12 @@ class _HelpDialogState extends State<HelpDialog> {
                 },
               ),
             ),
-            const Divider(height: 1, color: AgColors.border),
+             Divider(height: 1, color: AgColors.border),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
               child: Row(
                 children: [
-                  const Expanded(
+                   Expanded(
                     child: Text(
                       'Everything here runs locally. Prompts and included file '
                       'output go to the model provider you configured.',
@@ -158,7 +158,7 @@ class _HelpDialogState extends State<HelpDialog> {
             const SizedBox(height: 2),
             Text(
               body,
-              style: const TextStyle(
+              style:  TextStyle(
                 fontSize: 11.5,
                 height: 1.45,
                 color: AgColors.textDim,
@@ -169,7 +169,7 @@ class _HelpDialogState extends State<HelpDialog> {
       );
 
   Widget _commands() => _list([
-        const Padding(
+         Padding(
           padding: EdgeInsets.only(bottom: 10),
           child: Text(
             'Type a slash command in the composer. Unknown commands are '
@@ -207,7 +207,7 @@ class _HelpDialogState extends State<HelpDialog> {
         Expanded(
           child: _list([
             if (tools.isEmpty)
-              const Padding(
+               Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
                   'No tool matches that filter.',
@@ -216,7 +216,7 @@ class _HelpDialogState extends State<HelpDialog> {
               ),
             for (final tool in tools)
               _row(tool.name, tool.description, mono: 'monospace'),
-            const Padding(
+             Padding(
               padding: EdgeInsets.only(top: 4),
               child: Text(
                 'MCP servers add their own tools under mcp__<server>__<tool>; '

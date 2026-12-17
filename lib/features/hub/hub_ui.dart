@@ -4,33 +4,192 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Palette sampled from the real Antigravity desktop agent (2.41.1 hub):
-/// canvas #070708, sidebar #111114, elevated row #19191a, accent #2f71e3.
-class HubColors {
-  static const canvas = Color(0xFF070708);
-  static const chrome = Color(0xFF111114);
-  static const sidebar = Color(0xFF111114);
-  static const panel = Color(0xFF070708);
-  static const card = Color(0xFF19191A);
-  static const cardHi = Color(0xFF1F1F22);
-  static const menu = Color(0xFF232326);
-  static const hover = Color(0xFF262629);
-  static const selected = Color(0xFF262629);
-  static const border = Color(0xFF232326);
-  static const borderHi = Color(0xFF323236);
-  static const text = Color(0xFFF4F4F5);
-  static const textBody = Color(0xFFE4E4E6);
-  static const textDim = Color(0xFF9A9AA0);
-  static const textFaint = Color(0xFF717177);
-  static const accent = Color(0xFF2F71E3);
-  static const accentSoft = Color(0x332F71E3);
-  static const green = Color(0xFF34A853);
-  static const red = Color(0xFFE5484D);
-  static const amber = Color(0xFFE8B14C);
-  static const bubble = Color(0xFFE7E7E9);
+/// A hub palette. [dark] is the shipped look sampled from the real
+/// Antigravity desktop agent (2.41.1 hub); [light] keeps the same structure
+/// with paper surfaces and darker accents.
+class HubPalette {
+  final Brightness brightness;
+  final Color canvas;
+  final Color chrome;
+  final Color sidebar;
+  final Color panel;
+  final Color card;
+  final Color cardHi;
+  final Color menu;
+  final Color hover;
+  final Color selected;
+  final Color border;
+  final Color borderHi;
+  final Color text;
+  final Color textBody;
+  final Color textDim;
+  final Color textFaint;
+  final Color accent;
+  final Color accentSoft;
+  final Color green;
+  final Color red;
+  final Color amber;
+  final Color bubble;
+  final Color bubbleText;
+  final Color input;
 
-  static const shapeBorder = BorderSide(color: Color(0xFF1E1E21), width: 1);
+  const HubPalette({
+    required this.brightness,
+    required this.canvas,
+    required this.chrome,
+    required this.sidebar,
+    required this.panel,
+    required this.card,
+    required this.cardHi,
+    required this.menu,
+    required this.hover,
+    required this.selected,
+    required this.border,
+    required this.borderHi,
+    required this.text,
+    required this.textBody,
+    required this.textDim,
+    required this.textFaint,
+    required this.accent,
+    required this.accentSoft,
+    required this.green,
+    required this.red,
+    required this.amber,
+    required this.bubble,
+    required this.bubbleText,
+    required this.input,
+  });
+
+  bool get isDark => brightness == Brightness.dark;
+
+  static const dark = HubPalette(
+    brightness: Brightness.dark,
+    canvas: Color(0xFF070708),
+    chrome: Color(0xFF111114),
+    sidebar: Color(0xFF111114),
+    panel: Color(0xFF070708),
+    card: Color(0xFF19191A),
+    cardHi: Color(0xFF1F1F22),
+    menu: Color(0xFF232326),
+    hover: Color(0xFF262629),
+    selected: Color(0xFF262629),
+    border: Color(0xFF232326),
+    borderHi: Color(0xFF323236),
+    text: Color(0xFFF4F4F5),
+    textBody: Color(0xFFE4E4E6),
+    textDim: Color(0xFF9A9AA0),
+    textFaint: Color(0xFF8C8C95),
+    accent: Color(0xFF2F71E3),
+    accentSoft: Color(0x332F71E3),
+    green: Color(0xFF34A853),
+    red: Color(0xFFE5484D),
+    amber: Color(0xFFE8B14C),
+    bubble: Color(0xFFE7E7E9),
+    bubbleText: Color(0xFF17171A),
+    input: Color(0xFF141416),
+  );
+
+  static const light = HubPalette(
+    brightness: Brightness.light,
+    canvas: Color(0xFFFFFFFF),
+    chrome: Color(0xFFF5F6F8),
+    sidebar: Color(0xFFF5F6F8),
+    panel: Color(0xFFFFFFFF),
+    card: Color(0xFFFFFFFF),
+    cardHi: Color(0xFFF3F5F8),
+    menu: Color(0xFFFFFFFF),
+    hover: Color(0xFFEDEFF3),
+    selected: Color(0xFFE4E8EF),
+    border: Color(0xFFE3E5EA),
+    borderHi: Color(0xFFCFD4DC),
+    text: Color(0xFF17181B),
+    textBody: Color(0xFF2A2C31),
+    textDim: Color(0xFF5F646D),
+    textFaint: Color(0xFF666D7A),
+    accent: Color(0xFF2563EB),
+    accentSoft: Color(0x1F2563EB),
+    green: Color(0xFF16803C),
+    red: Color(0xFFD92D20),
+    amber: Color(0xFF8A5A00),
+    bubble: Color(0xFFEFF1F5),
+    bubbleText: Color(0xFF17181B),
+    input: Color(0xFFF7F8FA),
+  );
+
+  /// Raises text and outline contrast without changing hue.
+  HubPalette contrast({bool strong = false}) {
+    if (!strong) return this;
+    return HubPalette(
+      brightness: brightness,
+      canvas: canvas,
+      chrome: chrome,
+      sidebar: sidebar,
+      panel: panel,
+      card: card,
+      cardHi: cardHi,
+      menu: menu,
+      hover: hover,
+      selected: selected,
+      border: borderHi,
+      borderHi: textFaint,
+      text: text,
+      textBody: text,
+      textDim: text,
+      textFaint: textDim,
+      accent: accent,
+      accentSoft: accentSoft,
+      green: green,
+      red: red,
+      amber: amber,
+      bubble: bubble,
+      bubbleText: bubbleText,
+      input: input,
+    );
+  }
+
+  static HubPalette of({required bool dark, bool strong = false}) =>
+      (dark ? HubPalette.dark : HubPalette.light).contrast(strong: strong);
 }
+
+/// Active hub palette. The app selects it once per theme change; isolated
+/// widget tests get the shipped dark look.
+class HubColors {
+  static HubPalette _palette = HubPalette.dark;
+
+  static HubPalette get palette => _palette;
+
+  static void use(HubPalette palette) => _palette = palette;
+
+  static Color get canvas => _palette.canvas;
+  static Color get chrome => _palette.chrome;
+  static Color get sidebar => _palette.sidebar;
+  static Color get panel => _palette.panel;
+  static Color get card => _palette.card;
+  static Color get cardHi => _palette.cardHi;
+  static Color get menu => _palette.menu;
+  static Color get hover => _palette.hover;
+  static Color get selected => _palette.selected;
+  static Color get border => _palette.border;
+  static Color get borderHi => _palette.borderHi;
+  static Color get text => _palette.text;
+  static Color get textBody => _palette.textBody;
+  static Color get textDim => _palette.textDim;
+  static Color get textFaint => _palette.textFaint;
+  static Color get accent => _palette.accent;
+  static Color get accentSoft => _palette.accentSoft;
+  static Color get green => _palette.green;
+  static Color get red => _palette.red;
+  static Color get amber => _palette.amber;
+  static Color get bubble => _palette.bubble;
+  static Color get bubbleText => _palette.bubbleText;
+  static Color get input => _palette.input;
+
+  static BorderSide get shapeBorder => BorderSide(color: border, width: 1);
+}
+
+/// The UI font family. `AntigravityApp` sets it from the Appearance setting;
+/// an empty value means the platform default.
+String hubFontFamily = 'Liberation Sans';
 
 /// Local identity shown in settings. The shipped hub shows the signed-in
 /// Google account; this build runs without an account and says so.
@@ -47,21 +206,27 @@ class HubColors {
   return (name: name, email: '$name@localhost', initials: initials);
 }
 
-const hubFont = TextStyle(
-  fontFamily: 'Liberation Sans',
-  fontFamilyFallback: ['Google Sans', 'Roboto', 'Noto Sans', 'DejaVu Sans'],
-);
+TextStyle get hubFont => TextStyle(
+      fontFamily: hubFontFamily.isEmpty ? null : hubFontFamily,
+      fontFamilyFallback: const [
+        'Google Sans',
+        'Roboto',
+        'Liberation Sans',
+        'Noto Sans',
+        'DejaVu Sans',
+      ],
+    );
 
 TextStyle hubText(
   double size, {
-  Color color = HubColors.text,
+  Color? color,
   FontWeight weight = FontWeight.w400,
   double? height,
   double? letterSpacing,
 }) =>
     hubFont.copyWith(
       fontSize: size,
-      color: color,
+      color: color ?? HubColors.text,
       fontWeight: weight,
       height: height,
       letterSpacing: letterSpacing,
@@ -71,16 +236,16 @@ TextStyle hubText(
 /// underside. Outline traced from the shipped 2.41.1 hub bundle.
 class HubMark extends StatelessWidget {
   final double size;
-  final Color color;
+  final Color? color;
 
-  const HubMark({super.key, this.size = 28, this.color = HubColors.text});
+  const HubMark({super.key, this.size = 28, this.color});
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _MarkPainter(color)),
+      child: CustomPaint(painter: _MarkPainter(color ?? HubColors.text)),
     );
   }
 }
@@ -189,7 +354,7 @@ class HubIconButton extends StatefulWidget {
   final double size;
   final String? tooltip;
   final VoidCallback? onTap;
-  final Color color;
+  final Color? color;
   final double box;
 
   const HubIconButton({
@@ -198,7 +363,7 @@ class HubIconButton extends StatefulWidget {
     this.size = 16,
     this.tooltip,
     this.onTap,
-    this.color = HubColors.textDim,
+    this.color,
     this.box = 28,
   });
 
@@ -227,7 +392,11 @@ class _HubIconButtonState extends State<HubIconButton> {
             color: _hover ? HubColors.hover : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
           ),
-          child: Icon(widget.icon, size: widget.size, color: widget.color),
+          child: Icon(
+            widget.icon,
+            size: widget.size,
+            color: widget.color ?? HubColors.textDim,
+          ),
         ),
       ),
     );
@@ -366,7 +535,7 @@ class HubMenu extends StatelessWidget {
       decoration: BoxDecoration(
         color: HubColors.menu,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF303034)),
+        border: Border.all(color: HubColors.borderHi),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.45),
@@ -410,9 +579,9 @@ class HubMenuDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
+    return  Padding(
       padding: EdgeInsets.symmetric(vertical: 5),
-      child: Divider(height: 1, thickness: 1, color: Color(0xFF2C2C30)),
+      child: Divider(height: 1, thickness: 1, color: HubColors.border),
     );
   }
 }
@@ -443,7 +612,7 @@ class HubSwitch extends StatelessWidget {
           decoration: BoxDecoration(
             color: value
                 ? (enabled ? HubColors.accent : HubColors.accent.withValues(alpha: 0.5))
-                : const Color(0xFF2A2A2E),
+                : HubColors.cardHi,
             borderRadius: BorderRadius.circular(999),
           ),
           child: AnimatedAlign(
@@ -454,7 +623,7 @@ class HubSwitch extends StatelessWidget {
               width: 16,
               height: 16,
               decoration: const BoxDecoration(
-                color: Color(0xFFF4F4F6),
+                color: Colors.white,
                 shape: BoxShape.circle,
               ),
             ),
@@ -513,9 +682,9 @@ class HubSegmented<T> extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: const Color(0xFF141416),
+        color: HubColors.input,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: const Color(0xFF2A2A2E)),
+        border: Border.all(color: HubColors.cardHi),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -571,9 +740,9 @@ class HubValueChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFF1A1A1D),
+          color: HubColors.cardHi,
           borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: const Color(0xFF2E2E33)),
+          border: Border.all(color: HubColors.borderHi),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -582,7 +751,7 @@ class HubValueChip extends StatelessWidget {
             Text(label, style: hubText(12.5)),
             if (chevron) ...[
               const SizedBox(width: 5),
-              const Icon(Icons.expand_more,
+               Icon(Icons.expand_more,
                   size: 14, color: HubColors.textDim),
             ],
           ],
@@ -681,9 +850,9 @@ class HubCard extends StatelessWidget {
       width: double.infinity,
       margin: margin,
       decoration: BoxDecoration(
-        color: const Color(0xFF101012),
+        color: HubColors.card,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF212124)),
+        border: Border.all(color: HubColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -713,10 +882,10 @@ class HubDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: const Color(0xFF151517),
+      backgroundColor: HubColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFF2B2B2F)),
+        side:  BorderSide(color: HubColors.borderHi),
       ),
       child: SizedBox(
         width: width,
@@ -790,7 +959,7 @@ class HubGhostButton extends StatelessWidget {
       onPressed: onTap,
       style: TextButton.styleFrom(
         foregroundColor: HubColors.textBody,
-        backgroundColor: const Color(0xFF232327),
+        backgroundColor: HubColors.cardHi,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
@@ -874,7 +1043,7 @@ class _HubApiKeyDialogState extends State<HubApiKeyDialog> {
             hintText: 'Paste the token, e.g. sk-…',
             hintStyle: hubText(12.5, color: HubColors.textFaint),
             filled: true,
-            fillColor: const Color(0xFF141416),
+            fillColor: HubColors.input,
             isDense: true,
             contentPadding: const EdgeInsets.all(12),
             suffixIcon: Row(
@@ -897,15 +1066,15 @@ class _HubApiKeyDialogState extends State<HubApiKeyDialog> {
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+              borderSide:  BorderSide(color: HubColors.borderHi),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+              borderSide:  BorderSide(color: HubColors.borderHi),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: HubColors.accent),
+              borderSide:  BorderSide(color: HubColors.accent),
             ),
           ),
         ),

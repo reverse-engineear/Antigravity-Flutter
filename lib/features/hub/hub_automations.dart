@@ -19,9 +19,9 @@ class HubAutomations extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             decoration: BoxDecoration(
-              color: const Color(0xFF141416),
+              color: HubColors.input,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFF232326)),
+              border: Border.all(color: HubColors.border),
             ),
             child: Text('Automations',
                 style: hubText(12.5, color: HubColors.textBody)),
@@ -72,10 +72,10 @@ class HubAutomations extends StatelessWidget {
                             padding:
                                 const EdgeInsets.fromLTRB(16, 14, 12, 14),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF101012),
+                              color: HubColors.canvas,
                               borderRadius: BorderRadius.circular(10),
                               border:
-                                  Border.all(color: const Color(0xFF212124)),
+                                  Border.all(color: HubColors.cardHi),
                             ),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,9 +142,9 @@ class HubAutomations extends StatelessWidget {
           height: 30,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1A1D),
+            color: HubColors.cardHi,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFF2B2B2F)),
+            border: Border.all(color: HubColors.cardHi),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -239,20 +239,20 @@ class HubAutomations extends StatelessWidget {
         hintText: hint,
         hintStyle: hubText(12.5, color: HubColors.textFaint),
         filled: true,
-        fillColor: const Color(0xFF141416),
+        fillColor: HubColors.input,
         isDense: true,
         contentPadding: const EdgeInsets.all(12),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+          borderSide:  BorderSide(color: HubColors.borderHi),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFF2E2E33)),
+          borderSide:  BorderSide(color: HubColors.borderHi),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: HubColors.accent),
+          borderSide:  BorderSide(color: HubColors.accent),
         ),
       );
 }

@@ -527,12 +527,12 @@ class _Markdown extends StatelessWidget {
         ),
         listBullet: const TextStyle(fontSize: 13.5, height: 1.62),
         code: kMono.copyWith(
-          color: const Color(0xFFB9C6E6),
-          backgroundColor: const Color(0xFF181B21),
+          color: HubColors.textBody,
+          backgroundColor: HubColors.input,
           fontSize: 12,
         ),
         codeblockDecoration: BoxDecoration(
-          color: const Color(0xFF0D0E11),
+          color: HubColors.input,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: AgColors.border),
         ),
@@ -867,7 +867,7 @@ class _DiffView extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D0E11),
+        color: HubColors.input,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AgColors.border),
       ),
@@ -881,9 +881,9 @@ class _DiffView extends StatelessWidget {
                 style: kMono.copyWith(
                   fontSize: 11.5,
                   color: line.startsWith('+')
-                      ? const Color(0xFF7FD1A0)
+                      ? HubColors.green
                       : line.startsWith('-')
-                          ? const Color(0xFFE2838A)
+                          ? HubColors.red
                           : line.startsWith('@@')
                               ? AgColors.textFaint
                               : AgColors.textDim,

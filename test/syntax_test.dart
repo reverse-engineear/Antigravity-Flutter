@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// colour mapping is what the user actually sees; assert on the colours
 /// rather than on the spans' string form.
 void main() {
-  const base = TextStyle(color: SyntaxColors.text);
+  final base = TextStyle(color: SyntaxColors.text);
 
   List<(String, Color?)> pieces(String source, SyntaxLanguage language) {
     final span = highlightCode(source, language, base: base);

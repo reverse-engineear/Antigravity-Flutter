@@ -188,7 +188,7 @@ class _TerminalPanelState extends State<TerminalPanel> {
                   ),
                   const SizedBox(height: 8),
                   if (profiles.isEmpty)
-                    const Padding(
+                     Padding(
                       padding: EdgeInsets.symmetric(vertical: 8),
                       child: Text(
                         'No custom profiles yet.',
@@ -324,7 +324,7 @@ class _TerminalPanelState extends State<TerminalPanel> {
                 child: SingleChildScrollView(
                   child: SelectableText(
                     preview,
-                    style: const TextStyle(
+                    style:  TextStyle(
                       fontSize: 11,
                       fontFamily: 'monospace',
                       height: 1.4,
@@ -402,14 +402,14 @@ class _TerminalPanelState extends State<TerminalPanel> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.account_tree_outlined,
+             Icon(Icons.account_tree_outlined,
                 size: 12, color: AgColors.textDim),
             const SizedBox(width: 5),
             Text(
               _profileName(currentId),
-              style: const TextStyle(fontSize: 11, color: AgColors.textDim),
+              style:  TextStyle(fontSize: 11, color: AgColors.textDim),
             ),
-            const Icon(Icons.arrow_drop_down, size: 14, color: AgColors.textDim),
+             Icon(Icons.arrow_drop_down, size: 14, color: AgColors.textDim),
           ],
         ),
       ),
@@ -453,7 +453,7 @@ class _TerminalPanelState extends State<TerminalPanel> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 children: [
-                  const Icon(
+                   Icon(
                     Icons.terminal,
                     size: 15,
                     color: AgColors.textDim,
@@ -498,13 +498,13 @@ class _TerminalPanelState extends State<TerminalPanel> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             color: AgColors.amber.withValues(alpha: 0.08),
-            child: const Text(
+            child:  Text(
               'Commands here run directly in your shell and bypass the agent '
               'sandbox, tool approvals and output redaction.',
               style: TextStyle(fontSize: 10.5, color: AgColors.amber),
             ),
           ),
-          const Divider(height: 1, thickness: 1, color: AgColors.border),
+           Divider(height: 1, thickness: 1, color: AgColors.border),
           Expanded(
             child: Container(
               color: AgColors.surface,
@@ -536,12 +536,12 @@ class _TerminalPanelState extends State<TerminalPanel> {
               ),
             ),
           ),
-          const Divider(height: 1, thickness: 1, color: AgColors.border),
+           Divider(height: 1, thickness: 1, color: AgColors.border),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
             child: Row(
               children: [
-                const Text(
+                 Text(
                   '\$',
                   style: TextStyle(
                     fontFamily: 'monospace',
@@ -577,7 +577,7 @@ class _TerminalPanelState extends State<TerminalPanel> {
                 IconButton(
                   onPressed: _submit,
                   visualDensity: VisualDensity.compact,
-                  icon: const Icon(
+                  icon:  Icon(
                     Icons.keyboard_return,
                     size: 15,
                     color: AgColors.textDim,
@@ -632,7 +632,7 @@ class _TerminalTabChip extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints.tightFor(width: 18, height: 18),
-                icon: const Icon(
+                icon:  Icon(
                   Icons.close,
                   size: 11,
                   color: AgColors.textFaint,
