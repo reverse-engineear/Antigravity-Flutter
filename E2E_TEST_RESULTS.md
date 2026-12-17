@@ -209,7 +209,7 @@ restored them. Rapidly toggling off→on exposed a race where the second sync
 request was dropped (the row stayed `Disabled`); `McpManager.sync` now coalesces
 requests that arrive mid-reconcile and `test/mcp_test.dart` covers it.
 
-`flutter test` — 184 tests pass.
+`flutter test` — 189 tests pass.
 
 ## Notes on the model gateway
 

@@ -87,7 +87,7 @@ ready):
 - [`E2E_TEST_RESULTS.md`](E2E_TEST_RESULTS.md) — five scenarios (Android, React +
   Node, Flutter, Python, multi-agent) with commands, durations and reports.
 - [`BUILD_VERIFICATION_REPORT.md`](BUILD_VERIFICATION_REPORT.md) — clone build,
-  172 tests, launch, screenshots, generated-project builds.
+  189 tests, launch, screenshots, generated-project builds.
 - [`MULTI_AGENT_VALIDATION.md`](MULTI_AGENT_VALIDATION.md) — four concurrent
   agents, file ownership, cancellation, independent test run.
 - [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md) — readiness matrix and

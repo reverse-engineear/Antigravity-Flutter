@@ -47,15 +47,16 @@ $ flutter test
 ```
 
 ```text
-$ tail -2 /tmp/opencode/test_final.log
-+172: All tests passed!
+$ tail -2 /tmp/opencode/test2.log
++189: All tests passed!
 EXIT=0
 ```
 
-Result: **172 tests, 0 failures** (`/tmp/opencode/test_final.log`). The suite covers the pipeline,
+Result: **189 tests, 0 failures** (`/tmp/opencode/test2.log`). The suite covers the pipeline,
 LLM transport and streaming, workspace filesystem and git, terminals, LSP, MCP
-(OAuth + tools), search, browser, checkpoints, compaction, artifacts,
-automations, policy, subagents and the app smoke test.
+(OAuth + tools, JSON import and a live imported server), search, browser,
+checkpoints, compaction, artifacts, automations, policy, projects, subagents and
+the app smoke test.
 
 The smoke test mounts `AntigravityApp` under a `ProviderScope` at 1600×1000. It
 caught a real overflow in the sidebar row, which is why the "New Conversation"
@@ -119,7 +120,7 @@ built the app, its tests failed on a package-name mismatch, it rewrote
 | ----- | ------ |
 | Clone builds for Linux | **Verified** (`flutter build linux --debug`, exit 0) |
 | Clone launches and renders at 1440×900 | **Verified** (Xvfb + screenshots + Impeller log) |
-| Clone test suite | **Verified** (`flutter test`, 172 passed) |
+| Clone test suite | **Verified** (`flutter test`, 189 passed) |
 | `dart analyze` clean | **Not verified** (analysis server stalls in this image) |
 | macOS / Windows runners | **Implemented, not built** |
 | Pipeline builds Node, Flutter, Python projects | **Verified** |
