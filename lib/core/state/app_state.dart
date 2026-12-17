@@ -16,6 +16,7 @@ import '../services/cost.dart';
 import '../services/gateway.dart';
 import '../services/llm.dart';
 import '../services/git.dart';
+import '../services/git_auth.dart';
 import '../services/hooks.dart';
 import '../services/launch.dart';
 import '../services/lsp.dart';
@@ -1158,26 +1159,90 @@ class AppState extends ChangeNotifier {
     return result.ok ? null : result.output;
   }
 
+  Future<GitRemote?> currentGitRemote() =>
+      readGitRemote(settings.workspacePath, fs: _gitFs);
+
+  /// Whether the app vault holds an HTTPS token for this remote's host.
+  bool gitTokenStored(GitRemote? remote) =>
+      remote != null &&
+      remote.isHttps &&
+      (vault.get('git:${remote.host}')?.isNotEmpty ?? false);
+
+  String get gitTokenBackend => vault.backendName;
+
+  Future<GitAuth?> _gitAuthFor(GitRemote? remote) async {
+    if (remote == null || !remote.isHttps || _gitFs != null) return null;
+    final token = vault.get('git:${remote.host}');
+    if (token == null || token.isEmpty) return null;
+    return GitAuth(
+      username: remote.username.isEmpty ? 'x-access-token' : remote.username,
+      token: token,
+    );
+  }
+
+  /// Stores a token in the vault and registers it with the redactor. The
+  /// repository and `settings.json` are never touched.
+  Future<String?> storeGitToken(GitRemote remote, String token) async {
+    if (!remote.isHttps) {
+      return 'Tokens are only used for HTTPS remotes; this one uses '
+          '${gitAuthMethodLabel(remote.method)}.';
+    }
+    if (token.trim().isEmpty) return 'Paste a token first.';
+    final ok = await vault.set('git:${remote.host}', token.trim());
+    if (!ok) {
+      return 'Could not store the token in ${vault.backendName}; nothing was '
+          'saved. Configure a keyring or the encrypted vault file first.';
+    }
+    redactor.register(token.trim());
+    notifyListeners();
+    return null;
+  }
+
+  Future<void> clearGitToken(GitRemote remote) async {
+    await vault.remove('git:${remote.host}');
+    notifyListeners();
+  }
+
+  String? _gitFailure(GitRemote? remote, GitResult result, GitAuth? auth) {
+    if (result.ok) return null;
+    if (remote == null) return result.output;
+    return describeGitAuthFailure(
+      remote,
+      result.output,
+      tokenStored: auth?.hasToken == true,
+      backend: vault.backendName,
+    );
+  }
+
   Future<String?> pushGit() async {
+    final remote = await currentGitRemote();
+    final auth = await _gitAuthFor(remote);
     final result = await pushBranch(
       settings.workspacePath,
       setUpstream: true,
       fs: _gitFs,
+      auth: auth,
     );
     await refreshGit();
-    return result.ok ? null : result.output;
+    return _gitFailure(remote, result, auth);
   }
 
   Future<String?> pullGit() async {
-    final result = await pullBranch(settings.workspacePath, fs: _gitFs);
+    final remote = await currentGitRemote();
+    final auth = await _gitAuthFor(remote);
+    final result =
+        await pullBranch(settings.workspacePath, fs: _gitFs, auth: auth);
     await refreshGit();
-    return result.ok ? null : result.output;
+    return _gitFailure(remote, result, auth);
   }
 
   Future<String?> fetchGit() async {
-    final result = await fetchRemote(settings.workspacePath, fs: _gitFs);
+    final remote = await currentGitRemote();
+    final auth = await _gitAuthFor(remote);
+    final result =
+        await fetchRemote(settings.workspacePath, fs: _gitFs, auth: auth);
     await refreshGit();
-    return result.ok ? null : result.output;
+    return _gitFailure(remote, result, auth);
   }
 
   Future<List<GitCommit>> gitHistory({int limit = 60}) =>

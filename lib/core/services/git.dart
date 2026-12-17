@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'git_auth.dart';
 import 'workspace_fs.dart';
 
 /// One changed path as reported by `git status --porcelain`.
@@ -501,8 +502,18 @@ Future<GitResult> pushBranch(
   String workspace, {
   bool setUpstream = false,
   WorkspaceFs? fs,
+  GitAuth? auth,
 }) async {
   try {
+    final gitAuth = auth?.hasToken == true ? auth : null;
+    if (gitAuth != null && fs != null) {
+      return const GitResult(
+        false,
+        'Stored HTTPS tokens are injected into local git processes only. For '
+        'a remote workspace, configure the credential helper on the host or '
+        'use an SSH remote.',
+      );
+    }
     final branch = await _git(
       workspace,
       ['rev-parse', '--abbrev-ref', 'HEAD'],
@@ -514,9 +525,11 @@ Future<GitResult> pushBranch(
         : ['push'];
     final result = await _git(
       workspace,
-      args,
+      gitAuth?.prependTo(args) ?? args,
       timeout: const Duration(minutes: 2),
       fs: fs,
+      environment: gitAuth?.environment ??
+          const {'GIT_TERMINAL_PROMPT': '0'},
     );
     return GitResult(
       result.code == 0,
@@ -530,13 +543,24 @@ Future<GitResult> pushBranch(
 Future<GitResult> pullBranch(
   String workspace, {
   WorkspaceFs? fs,
+  GitAuth? auth,
 }) async {
   try {
+    final gitAuth = auth?.hasToken == true ? auth : null;
+    if (gitAuth != null && fs != null) {
+      return const GitResult(
+        false,
+        'Stored HTTPS tokens are injected into local git processes only. For '
+        'a remote workspace, configure the credential helper on the host.',
+      );
+    }
     final result = await _git(
       workspace,
-      ['pull', '--ff-only'],
+      gitAuth?.prependTo(['pull', '--ff-only']) ?? ['pull', '--ff-only'],
       timeout: const Duration(minutes: 2),
       fs: fs,
+      environment: gitAuth?.environment ??
+          const {'GIT_TERMINAL_PROMPT': '0'},
     );
     return GitResult(
       result.code == 0,
@@ -550,13 +574,24 @@ Future<GitResult> pullBranch(
 Future<GitResult> fetchRemote(
   String workspace, {
   WorkspaceFs? fs,
+  GitAuth? auth,
 }) async {
   try {
+    final gitAuth = auth?.hasToken == true ? auth : null;
+    if (gitAuth != null && fs != null) {
+      return const GitResult(
+        false,
+        'Stored HTTPS tokens are injected into local git processes only. For '
+        'a remote workspace, configure the credential helper on the host.',
+      );
+    }
     final result = await _git(
       workspace,
-      ['fetch', '--prune'],
+      gitAuth?.prependTo(['fetch', '--prune']) ?? ['fetch', '--prune'],
       timeout: const Duration(minutes: 2),
       fs: fs,
+      environment: gitAuth?.environment ??
+          const {'GIT_TERMINAL_PROMPT': '0'},
     );
     return GitResult(
       result.code == 0,
@@ -567,7 +602,22 @@ Future<GitResult> fetchRemote(
   }
 }
 
-/// Patch and stat for one commit, shown when a history row is opened.
+/// The `origin` URL, classified for authentication guidance.
+Future<GitRemote?> readGitRemote(
+  String workspace, {
+  WorkspaceFs? fs,
+}) async {
+  if (workspace.trim().isEmpty) return null;
+  try {
+    final result = await _git(workspace, ['remote', 'get-url', 'origin'], fs: fs);
+    if (result.code != 0) return null;
+    return parseGitRemote(result.out.trim());
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Patch and stat for one commit/// Patch and stat for one commit, shown when a history row is opened.
 Future<GitResult> readCommitDetail(
   String workspace,
   String hash, {

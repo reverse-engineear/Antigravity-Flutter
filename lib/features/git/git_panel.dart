@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/services/git.dart';
+import '../../core/services/git_auth.dart';
 import '../../core/services/workspace_fs.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
@@ -179,6 +180,8 @@ class _GitSectionState extends State<GitSection> {
                         _worktreesDialog();
                       case 'submodules':
                         _submodulesDialog();
+                      case 'credentials':
+                        _credentialsDialog();
                     }
                   },
                   itemBuilder: (context) => const [
@@ -214,6 +217,12 @@ class _GitSectionState extends State<GitSection> {
                       value: 'submodules',
                       height: 32,
                       child: Text('Submodules…',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    PopupMenuItem(
+                      value: 'credentials',
+                      height: 32,
+                      child: Text('Credentials…',
                           style: TextStyle(fontSize: 12)),
                     ),
                   ],
@@ -534,6 +543,13 @@ class _GitSectionState extends State<GitSection> {
     await showDialog<void>(
       context: context,
       builder: (context) => _SubmodulesDialog(state: widget.state),
+    );
+  }
+
+  Future<void> _credentialsDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _CredentialsDialog(state: widget.state),
     );
   }
 
@@ -1932,6 +1948,215 @@ class _SubmodulesDialogState extends State<_SubmodulesDialog> {
             'Update all (init + checkout)',
             style: TextStyle(fontSize: 12),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+
+/// HTTPS token management. Tokens live in the vault; the dialog says exactly
+/// where and never writes the value into the repository or settings.
+class _CredentialsDialog extends StatefulWidget {
+  final AppState state;
+
+  const _CredentialsDialog({required this.state});
+
+  @override
+  State<_CredentialsDialog> createState() => _CredentialsDialogState();
+}
+
+class _CredentialsDialogState extends State<_CredentialsDialog> {
+  final TextEditingController _token = TextEditingController();
+  GitRemote? _remote;
+  bool _loading = true;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _token.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final remote = await widget.state.currentGitRemote();
+    if (!mounted) return;
+    setState(() {
+      _remote = remote;
+      _loading = false;
+    });
+  }
+
+  void _snack(String message) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(message, style: const TextStyle(fontSize: 12)),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    final remote = _remote;
+    if (remote == null) return;
+    setState(() => _busy = true);
+    final error = await widget.state.storeGitToken(remote, _token.text);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (error != null) {
+      _snack(error);
+      return;
+    }
+    _token.clear();
+    _snack('Token stored for ${remote.host} in '
+        '${widget.state.gitTokenBackend}.');
+    await _load();
+  }
+
+  Future<void> _clear() async {
+    final remote = _remote;
+    if (remote == null) return;
+    setState(() => _busy = true);
+    await widget.state.clearGitToken(remote);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    _snack('Removed the stored token for ${remote.host}.');
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final remote = _remote;
+    final stored = widget.state.gitTokenStored(remote);
+    final method = remote == null
+        ? GitAuthMethod.unknown
+        : stored
+            ? GitAuthMethod.httpsToken
+            : remote.method;
+    return AlertDialog(
+      backgroundColor: AgColors.surface,
+      title: const Text('Git credentials', style: TextStyle(fontSize: 14)),
+      content: SizedBox(
+        width: 560,
+        child: _loading
+            ? const Text(
+                'Reading the origin remote…',
+                style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+              )
+            : remote == null
+                ? const Text(
+                    'This repository has no origin remote. Add one with git '
+                    'before storing credentials.',
+                    style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        remote.displayUrl,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontFamily: 'monospace',
+                          color: AgColors.textDim,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Auth method: ${gitAuthMethodLabel(method)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        remote.isHttps
+                            ? 'A token saved here is used for push, pull and '
+                                'fetch. It lives in the credential vault '
+                                '(${widget.state.gitTokenBackend}), never in the '
+                                'repository or settings.json, and it is passed '
+                                'to one git process through the environment. '
+                                '${widget.state.fs.isRemote ? 'Remote workspaces are not supported: configure the helper on the host instead.' : ''}'
+                            : 'This remote uses '
+                                '${gitAuthMethodLabel(remote.method)}. The app '
+                                'does not need or store a token for it: make '
+                                'sure the key is loaded (ssh-add) or the key '
+                                'file is available to git.',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          height: 1.45,
+                          color: AgColors.textFaint,
+                        ),
+                      ),
+                      if (remote.embeddedCredentials) ...[
+                        const SizedBox(height: 8),
+                        const Text(
+                          'The remote URL contains a username and password. '
+                          'That secret is stored in .git/config (the '
+                          'repository). Remove it with `git remote set-url` and '
+                          'store the token here instead.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            height: 1.45,
+                            color: AgColors.amber,
+                          ),
+                        ),
+                      ],
+                      if (remote.isHttps && !widget.state.fs.isRemote) ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _token,
+                          obscureText: true,
+                          style: const TextStyle(fontSize: 12),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: stored
+                                ? 'Replace the stored token'
+                                : 'Personal access token',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            FilledButton(
+                              onPressed: _busy || !remote.isHttps
+                                  ? null
+                                  : _save,
+                              child: Text(
+                                stored ? 'Replace token' : 'Save token',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            if (stored) ...[
+                              const SizedBox(width: 8),
+                              TextButton(
+                                onPressed: _busy ? null : _clear,
+                                child: Text(
+                                  'Clear stored token',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AgColors.amber,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
         ),
       ],
     );

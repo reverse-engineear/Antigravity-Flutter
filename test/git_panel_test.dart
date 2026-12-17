@@ -65,5 +65,6 @@ void main() {
     expect(find.text('Tags…'), findsOneWidget);
     expect(find.text('Worktrees…'), findsOneWidget);
     expect(find.text('Submodules…'), findsOneWidget);
+    expect(find.text('Credentials…'), findsOneWidget);
   });
 }
