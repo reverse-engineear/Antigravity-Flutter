@@ -65,6 +65,8 @@ class HubSettingsModal extends StatefulWidget {
     (1, 'Scan files for secrets', 'redaction read_file tokens keys'),
     (1, 'Support bundle', 'diagnostics zip bug report'),
     (1, 'Crash reports', 'crash log unexpected close diagnostics'),
+    (1, 'Format on save', 'editor lsp language server'),
+    (1, 'Restart language servers', 'lsp editor diagnostics'),
     (1, 'Restore terminal tabs', 'shell session cwd profiles'),
     (1, 'Terminal bypasses sandbox', 'shell approval security'),
     (1, 'Workspace health', 'folder write git shell'),
@@ -739,6 +741,36 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               value: widget.state.settings.preventSleep,
               onChanged: (v) {
                 widget.state.setPreventSleep(v);
+                setState(() {});
+              },
+            ),
+          ),
+        ]),
+        _section('Editor'),
+        HubCard(children: [
+          HubSettingRow(
+            label: 'Format on save',
+            description: 'Ask the language server to format the document when '
+                'you save. Without a server for the file type, the file is '
+                'written unchanged.',
+            trailing: HubSwitch(
+              value: widget.state.settings.formatOnSave,
+              onChanged: (v) {
+                widget.state.setFormatOnSave(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Restart language servers',
+            description: 'Stop every running server and start them again on '
+                'the next request. A server that crashed twice stays down '
+                'until you do this.',
+            trailing: HubGhostButton(
+              label: 'Restart',
+              onTap: () {
+                widget.state.restartLsp();
                 setState(() {});
               },
             ),

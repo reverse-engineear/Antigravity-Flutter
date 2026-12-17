@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
 import 'package:antigravity_flutter/core/state/app_state.dart';
 import 'package:antigravity_flutter/features/hub/hub_settings.dart';
+import 'package:antigravity_flutter/features/hub/hub_ui.dart';
 
 /// Settings search must find rows on other tabs and jump there; reset must put
 /// a section back to shipped defaults without touching unrelated settings.
@@ -73,6 +74,35 @@ void main() {
     expect(find.textContaining('settings in'), findsNothing);
     // The title of the browser tab is now visible.
     expect(find.text('Browser'), findsWidgets);
+  });
+
+  testWidgets('the editor format toggle is searchable and settable',
+      (tester) async {
+    await tester.runAsync(state.init);
+    await mount(tester);
+
+    await tester.enterText(find.byType(TextField).first, 'format on save');
+    await tester.pump();
+    expect(find.text('Format on save'), findsOneWidget);
+
+    // The result is a jump entry; tapping it opens Application with the real
+    // toggle row.
+    await tester.tap(find.text('Format on save'));
+    await tester.pump();
+
+    final toggle = find.descendant(
+      of: find.ancestor(
+        of: find.text('Format on save'),
+        matching: find.byType(HubSettingRow),
+      ),
+      matching: find.byType(HubSwitch),
+    );
+    expect(toggle, findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(state.settings.formatOnSave, isFalse);
+    // Flush the settings write debounce.
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('an unmatched query says so instead of showing every row',
