@@ -948,6 +948,8 @@ class AppState extends ChangeNotifier {
   void _configureFs() {
     final target = workspaceTarget;
     fs = createWorkspaceFs(target);
+    // Memory recall scopes project notes to this checkout.
+    hub.workspace = target.label;
   }
 
   /// Runs a trivial command in the workspace and reports whether it worked.

@@ -131,6 +131,53 @@ void main() {
       expect(store.remove(store.entries.single.id), isTrue);
       expect(store.entries, isEmpty);
     });
+
+    test('recall is scoped to the project, plus global notes', () {
+      final store = MemoryStore();
+      store.add('Project A uses a Makefile test target.',
+          project: '/work/a');
+      store.add('Project B uses pnpm workspaces.', project: '/work/b');
+      store.add('The user prefers concise answers.', scope: 'user');
+      store.add('Legacy note from before scoping existed.');
+
+      final inA = store.search('answers makefile', project: '/work/a');
+      final texts = inA.map((hit) => hit.entry.text).toList();
+      expect(texts, contains('Project A uses a Makefile test target.'));
+      expect(texts, isNot(contains('Project B uses pnpm workspaces.')));
+      expect(texts, contains('The user prefers concise answers.'));
+      // Legacy entries stay visible until their scope is edited.
+      expect(
+        store.search('scoping', project: '/work/a').single.entry.text,
+        'Legacy note from before scoping existed.',
+      );
+
+      final globalOnly = store.search('pnpm', project: '/work/c');
+      expect(globalOnly, isEmpty);
+      expect(store.render('makefile', project: '/work/a'),
+          contains('Makefile'));
+      expect(store.render('makefile', project: '/work/b'), isEmpty);
+    });
+
+    test('editing a note changes its text and tags', () {
+      final store = MemoryStore();
+      final entry = store.add('old wording', tags: ['a']);
+      expect(
+        store.update(entry.id, text: 'new wording', tags: ['b', 'c']),
+        isTrue,
+      );
+      final updated = store.entries.single;
+      expect(updated.text, 'new wording');
+      expect(updated.tags, ['b', 'c']);
+      expect(store.update('missing', text: 'x'), isFalse);
+      // Empty text does not erase the note.
+      expect(store.update(entry.id, text: '   '), isTrue);
+      expect(store.entries.single.text, 'new wording');
+    });
+
+    test('scope labels hide the project path', () {
+      expect(MemoryStore.scopeLabel('workspace@/work/a'), 'workspace');
+      expect(MemoryStore.scopeLabel('global'), 'global');
+    });
   });
 
   group('inbox', () {

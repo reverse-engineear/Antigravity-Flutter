@@ -5,6 +5,7 @@ import '../../core/models/automation.dart';
 import '../../core/services/agent_defs.dart';
 import '../../core/services/battle.dart';
 import '../../core/services/llm.dart';
+import '../../core/services/memory.dart';
 import '../../core/services/mcp_oauth.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
@@ -864,20 +865,34 @@ class _MemoryTab extends StatelessWidget {
                         style: const TextStyle(fontSize: 12.5),
                       ),
                       subtitle: Text(
-                        '${entry.scope} · used ${entry.uses}x',
+                        '${MemoryStore.scopeLabel(entry.scope)} · used '
+                        '${entry.uses}x'
+                        '${entry.tags.isEmpty ? '' : ' · ${entry.tags.join(', ')}'}',
                         style: const TextStyle(
                           fontSize: 11,
                           color: AgColors.textFaint,
                         ),
                       ),
-                      trailing: IconButton(
-                        tooltip: 'Forget',
-                        iconSize: 16,
-                        onPressed: () {
-                          state.hub.memory.remove(entry.id);
-                          refresh();
-                        },
-                        icon: const Icon(Icons.delete_outline),
+                      onTap: () => _editMemory(context, entry),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Edit',
+                            iconSize: 16,
+                            onPressed: () => _editMemory(context, entry),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                          IconButton(
+                            tooltip: 'Forget',
+                            iconSize: 16,
+                            onPressed: () {
+                              state.hub.memory.remove(entry.id);
+                              refresh();
+                            },
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
                       ),
                     );
                   },
@@ -917,7 +932,77 @@ class _MemoryTab extends StatelessWidget {
       ),
     );
     if (saved != true || controller.text.trim().isEmpty) return;
-    state.hub.memory.add(controller.text.trim());
+    state.hub.memory.add(
+      controller.text.trim(),
+      project: state.hub.workspace,
+    );
+    refresh();
+  }
+
+  Future<void> _editMemory(
+    BuildContext context,
+    MemoryEntry entry,
+  ) async {
+    final text = TextEditingController(text: entry.text);
+    final tags = TextEditingController(text: entry.tags.join(', '));
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AgColors.surface,
+        title: const Text('Edit memory'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: text,
+                maxLines: 4,
+                autofocus: true,
+                style: const TextStyle(fontSize: 12.5),
+                decoration: const InputDecoration(
+                  labelText: 'Fact',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: tags,
+                style: const TextStyle(fontSize: 12.5),
+                decoration: const InputDecoration(
+                  labelText: 'Tags (comma separated)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: AgColors.accent),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved != true) return;
+    final parsed = tags.text
+        .split(',')
+        .map((tag) => tag.trim())
+        .where((tag) => tag.isNotEmpty)
+        .toList();
+    state.hub.memory.update(
+      entry.id,
+      text: text.text,
+      tags: parsed,
+    );
+    text.dispose();
+    tags.dispose();
     refresh();
   }
 }

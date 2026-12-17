@@ -607,6 +607,7 @@ class AutomationHub {
       text,
       scope: args['scope']?.toString() ?? 'workspace',
       tags: tags,
+      project: workspace,
     );
     return ToolResult('Remembered (${entry.id}).');
   }
@@ -616,6 +617,7 @@ class AutomationHub {
     final hits = memory.search(
       query,
       limit: (args['limit'] as num?)?.toInt() ?? 6,
+      project: workspace,
     );
     if (hits.isEmpty) return ToolResult('No relevant memories.');
     for (final hit in hits) {
@@ -623,7 +625,8 @@ class AutomationHub {
     }
     return ToolResult(
       hits
-          .map((h) => '- ${h.entry.text} [${h.entry.scope}]')
+          .map((h) =>
+              '- ${h.entry.text} [${MemoryStore.scopeLabel(h.entry.scope)}]')
           .join('\n'),
     );
   }
@@ -632,7 +635,7 @@ class AutomationHub {
   /// pending schedules are surfaced in the status bar instead.
   String promptContext(String prompt) {
     final buffer = StringBuffer();
-    final recalled = memory.render(prompt);
+    final recalled = memory.render(prompt, project: workspace);
     if (recalled.isNotEmpty) {
       buffer.writeln('Known facts:');
       buffer.writeln(recalled);
