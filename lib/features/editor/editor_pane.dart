@@ -7,6 +7,7 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 
 import '../../core/services/diff.dart';
 import '../../core/services/editor_save.dart';
+import '../../core/services/large_file.dart';
 import '../../core/services/lsp.dart';
 import '../../core/services/workspace.dart';
 import '../../core/state/app_state.dart';
@@ -134,6 +135,13 @@ class _EditorTab {
   /// Disk text that no longer matches [saved] because the file changed outside
   /// the editor. Non-null until the user reloads or dismisses it.
   String? externalChange;
+
+  /// True for a large-file preview: the text is a truncated prefix, so writing
+  /// it back would corrupt the file. The field is read-only and save refuses.
+  bool readOnly = false;
+
+  /// Why the tab is read-only, shown in the banner.
+  String readOnlyReason = '';
 
   /// Watches the file's parent for writes made by another process.
   StreamSubscription<FileSystemEvent>? watch;
@@ -318,7 +326,23 @@ class _EditorPaneState extends State<EditorPane> {
     final result = await widget.state.fs.read(path);
     if (!mounted) return;
     if (result.error != null) {
-      _snack(result.error!);
+      // A large text file still gets a bounded, read-only preview: the user
+      // can inspect it and the agent can read it in slices, but the editor
+      // never writes a truncated buffer back over the original.
+      final preview = result.error!.contains('too large')
+          ? await _previewLargeFile(path, result.error!)
+          : null;
+      if (!mounted) return;
+      if (preview == null) {
+        _snack(result.error!);
+        return;
+      }
+      setState(() {
+        _tabs.add(preview);
+        _active = _tabs.length - 1;
+      });
+      _revealInTree(path);
+      _snack('Opened a read-only preview of $path');
       return;
     }
     final tab = _EditorTab(path, result.text ?? '');
@@ -331,6 +355,21 @@ class _EditorPaneState extends State<EditorPane> {
     if (line > 0) _jumpTo(tab, line);
     _startLsp(tab);
     _startWatch(tab);
+  }
+
+  /// Reads the head of a file that is over the normal open cap. The preview is
+  /// capped at 2 MiB of text and marked read-only; anything past the hard cap
+  /// yields null and the caller keeps the original error.
+  Future<_EditorTab?> _previewLargeFile(String path, String reason) async {
+    final result =
+        await widget.state.fs.read(path, maxBytes: kEditorHardCap);
+    if (result.text == null) return null;
+    final preview = previewPrefix(result.text!);
+    final tab = _EditorTab(path, preview.text);
+    tab.readOnly = true;
+    tab.readOnlyReason =
+        largeFileNotice(reason, truncated: preview.truncated);
+    return tab;
   }
 
   /// Moves the caret to [line] and focuses the field so it scrolls into view.
@@ -418,6 +457,9 @@ class _EditorPaneState extends State<EditorPane> {
   /// Starts the language server for [tab] (lazily, on first open) and sends the
   /// initial didOpen once it is running.
   Future<void> _startLsp(_EditorTab tab) async {
+    // A truncated preview must never be sent to the language server as if it
+    // were the whole document; the server would report bogus diagnostics.
+    if (tab.readOnly) return;
     await widget.state.lspOpen(tab.path, tab.controller.text);
     if (!mounted) return;
     tab.synced = true;
@@ -476,6 +518,10 @@ class _EditorPaneState extends State<EditorPane> {
   Future<void> _save() async {
     if (_tabs.isEmpty) return;
     final tab = _tabs[_active];
+    if (tab.readOnly) {
+      _snack('This is a read-only preview; the file was not modified.');
+      return;
+    }
     if (widget.state.settings.formatOnSave) {
       final formatted =
           await widget.state.lspFormat(tab.path, tab.controller.text);
@@ -1517,6 +1563,28 @@ class _EditorPaneState extends State<EditorPane> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (tab.readOnly)
+              Container(
+                color: const Color(0xFF1E2A38),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(
+                  children: [
+                    const Icon(Icons.lock_outline, size: 14,
+                        color: Color(0xFF7FB4E8)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tab.readOnlyReason,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: const Color(0xFF7FB4E8).withValues(alpha: .95),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (tab.externalChange != null)
               Container(
                 color: const Color(0xFF3A2E12),
@@ -1556,6 +1624,7 @@ class _EditorPaneState extends State<EditorPane> {
                 controller: tab.controller,
                 focusNode: tab.focusNode,
                 undoController: tab.undo,
+                readOnly: tab.readOnly,
                 maxLines: null,
                 expands: true,
                 style: const TextStyle(
