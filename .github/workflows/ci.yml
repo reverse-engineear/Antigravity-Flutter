@@ -67,6 +67,10 @@ jobs:
         run: tool/package_linux.sh --skip-build
       - name: Install and upgrade test
         run: xvfb-run -a tool/test_install.sh dist/antigravity-*-linux-*.tar.gz
+      - name: End-to-end update harness
+        run: |
+          DART="$(dirname "$(command -v flutter)")/dart" \
+            tool/test_update_e2e.sh dist/antigravity-*-linux-*.tar.gz
       - name: Checksums
         run: cd dist && sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4

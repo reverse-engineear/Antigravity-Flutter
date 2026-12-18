@@ -127,6 +127,14 @@ including all versions and user data.
 - `tool/test_install.sh`: versioned layout, `--prefix` /
   `--installed-version`, automatic rollback from a synthetic broken version,
   manual `--rollback`, and legacy-layout migration.
+- `tool/test_update_e2e.sh` + `tool/update_e2e.dart`: installs 0.9.0, serves a
+  signed manifest and the real tarball over a loopback HTTP server, rejects a
+  tampered artifact twice (bad checksum, then valid checksum with the wrong
+  signature) leaving the prefix unchanged, then runs the real
+  `UpdateService.download` + `UpdateInstaller.install` path with `openssl`
+  verification, checks `current`/`--installed-version`, launches the updated
+  app with `--help` under Xvfb, and verifies user data survived. Also wired
+  into the CI release-build job.
 
 ## Limitations
 
