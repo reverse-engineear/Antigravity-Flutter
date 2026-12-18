@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/services/diagnostics.dart';
 import '../../core/services/search.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
@@ -82,14 +83,14 @@ class _SearchPanelState extends State<SearchPanel> {
     });
   }
 
-  List<SearchHit> get _selectedHits =>
-      (_result?.hits ?? const <SearchHit>[])
-          .where((hit) => _selected.contains(hit.location))
-          .toList();
+  List<SearchHit> get _selectedHits => (_result?.hits ?? const <SearchHit>[])
+      .where((hit) => _selected.contains(hit.location))
+      .toList();
 
   Future<void> _editIgnore() async {
-    final controller =
-        TextEditingController(text: widget.state.settings.searchIgnoreRules);
+    final controller = TextEditingController(
+      text: widget.state.settings.searchIgnoreRules,
+    );
     final saved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -161,8 +162,9 @@ class _SearchPanelState extends State<SearchPanel> {
       );
       if (!mounted) return;
       if (preview.error != null) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(preview.error!)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(preview.error!)));
         return;
       }
     }
@@ -187,14 +189,14 @@ class _SearchPanelState extends State<SearchPanel> {
               ),
               const SizedBox(height: 10),
               if (preview == null)
-                 Text(
+                Text(
                   'Remote workspace: the host performs the replacement; a '
                   'line preview is not available here.',
                   style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
                 )
               else ...[
                 if (preview.entries.isEmpty)
-                   Text(
+                  Text(
                     'No selected occurrence still matches; nothing will be '
                     'written.',
                     style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
@@ -207,7 +209,7 @@ class _SearchPanelState extends State<SearchPanel> {
                         for (final entry in preview.entries) ...[
                           Text(
                             '${entry.path}:${entry.line}',
-                            style:  TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               color: AgColors.accent,
                               fontWeight: FontWeight.w500,
@@ -226,10 +228,7 @@ class _SearchPanelState extends State<SearchPanel> {
                     child: Text(
                       'Preview capped at ${preview.entries.length} lines; '
                       'the counts above cover every selected occurrence.',
-                      style:  TextStyle(
-                        fontSize: 11,
-                        color: AgColors.amber,
-                      ),
+                      style: TextStyle(fontSize: 11, color: AgColors.amber),
                     ),
                   ),
               ],
@@ -282,18 +281,14 @@ class _SearchPanelState extends State<SearchPanel> {
   }
 
   Widget _previewLine(String text, Color color) => Padding(
-        padding: const EdgeInsets.only(top: 2),
-        child: Text(
-          text,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontFamily: 'monospace',
-            color: color,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(top: 2),
+    child: Text(
+      text,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 11.5, fontFamily: 'monospace', color: color),
+    ),
+  );
 
   void _open(SearchHit hit) {
     Navigator.of(context).pop();
@@ -309,7 +304,7 @@ class _SearchPanelState extends State<SearchPanel> {
       insetPadding: const EdgeInsets.only(top: 90, left: 60, right: 60),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side:  BorderSide(color: AgColors.border),
+        side: BorderSide(color: AgColors.border),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 820, maxHeight: 560),
@@ -325,7 +320,7 @@ class _SearchPanelState extends State<SearchPanel> {
                 padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
                 child: Row(
                   children: [
-                     Icon(Icons.search, size: 16, color: AgColors.textDim),
+                    Icon(Icons.search, size: 16, color: AgColors.textDim),
                     const SizedBox(width: 9),
                     Expanded(
                       child: TextField(
@@ -345,9 +340,8 @@ class _SearchPanelState extends State<SearchPanel> {
                       label: 'Aa',
                       active: _caseSensitive,
                       tooltip: 'Match case',
-                      onPressed: () => setState(
-                        () => _caseSensitive = !_caseSensitive,
-                      ),
+                      onPressed: () =>
+                          setState(() => _caseSensitive = !_caseSensitive),
                     ),
                     _Toggle(
                       label: '.*',
@@ -359,9 +353,8 @@ class _SearchPanelState extends State<SearchPanel> {
                       label: 'R',
                       active: _showReplace,
                       tooltip: 'Show replace',
-                      onPressed: () => setState(
-                        () => _showReplace = !_showReplace,
-                      ),
+                      onPressed: () =>
+                          setState(() => _showReplace = !_showReplace),
                     ),
                     _Toggle(
                       label: 'I',
@@ -448,15 +441,25 @@ class _SearchPanelState extends State<SearchPanel> {
                   ],
                 ),
               ),
-             Divider(height: 1, color: AgColors.border),
+            Divider(height: 1, color: AgColors.border),
             if (_error != null)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 color: AgColors.red.withValues(alpha: 0.12),
                 child: Text(
-                  _error!,
-                  style:  TextStyle(fontSize: 11.5, color: AgColors.red),
+                  () {
+                    final issue = ActionableError.fromMessage(
+                      _error!,
+                      context: 'workspace search',
+                    );
+                    return '${issue.cause}\nNext: ${issue.nextStep}';
+                  }(),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.5,
+                    color: AgColors.red,
+                  ),
                 ),
               ),
             Flexible(child: _results(result)),
@@ -469,22 +472,16 @@ class _SearchPanelState extends State<SearchPanel> {
                       result.isEmpty
                           ? 'No results.'
                           : '${result.hits.length} match'
-                              '${result.hits.length == 1 ? '' : 'es'} in '
-                              '${result.filesMatched} file'
-                              '${result.filesMatched == 1 ? '' : 's'}',
-                      style:  TextStyle(
-                        fontSize: 11,
-                        color: AgColors.textFaint,
-                      ),
+                                '${result.hits.length == 1 ? '' : 'es'} in '
+                                '${result.filesMatched} file'
+                                '${result.filesMatched == 1 ? '' : 's'}',
+                      style: TextStyle(fontSize: 11, color: AgColors.textFaint),
                     ),
                     if (result.truncated) ...[
                       const SizedBox(width: 8),
-                       Text(
+                      Text(
                         '· truncated',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: AgColors.amber,
-                        ),
+                        style: TextStyle(fontSize: 11, color: AgColors.amber),
                       ),
                     ],
                     const Spacer(),
@@ -507,10 +504,7 @@ class _SearchPanelState extends State<SearchPanel> {
                     ),
                     Text(
                       '${result.filesScanned} files scanned',
-                      style:  TextStyle(
-                        fontSize: 11,
-                        color: AgColors.textFaint,
-                      ),
+                      style: TextStyle(fontSize: 11, color: AgColors.textFaint),
                     ),
                   ],
                 ),
@@ -521,26 +515,76 @@ class _SearchPanelState extends State<SearchPanel> {
     );
   }
 
-  Widget _results(WorkspaceSearchResult? result) {
-    if (result == null) {
-      return  Padding(
-        padding: EdgeInsets.all(28),
-        child: Text(
-          'Type a query and press Enter. Directories such as .git, build and '
-          'node_modules are skipped.',
-          style: TextStyle(fontSize: 12, color: AgColors.textFaint),
+  /// Empty, loading and failed search states. A search that finds nothing is
+  /// normal and gets a concrete hint, not a bare "No results".
+  Widget _stateView({
+    required IconData icon,
+    required String title,
+    required String message,
+    Widget? trailer,
+  }) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(28),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 24, color: AgColors.textFaint),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: AgColors.textDim),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.5,
+                  color: AgColors.textFaint,
+                ),
+              ),
+              if (trailer != null) ...[const SizedBox(height: 10), trailer],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _results(WorkspaceSearchResult? result) {
+    if (_searching) {
+      return const Center(
+        child: SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    if (result == null) {
+      return _stateView(
+        icon: Icons.search,
+        title: 'Search this workspace',
+        message:
+            'Type a query and press Enter. Directories such as .git, '
+            'build and node_modules are skipped.',
       );
     }
     if (result.error != null) return const SizedBox(height: 8);
     final hits = result.hits;
     if (hits.isEmpty) {
-      return  Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(
-          'No matches.',
-          style: TextStyle(fontSize: 12, color: AgColors.textFaint),
-        ),
+      return _stateView(
+        icon: Icons.search_off,
+        title: 'No matches',
+        message:
+            'Nothing here matches “${_query.text.trim()}”. '
+            '${_caseSensitive ? 'Case-sensitive search is on; ' : ''}'
+            'widen the include filter or edit the ignore rules.',
       );
     }
     return ListView.builder(
@@ -561,7 +605,7 @@ class _SearchPanelState extends State<SearchPanel> {
                     padding: const EdgeInsets.only(top: 6, bottom: 2),
                     child: Text(
                       hit.path,
-                      style:  TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         color: AgColors.accent,
                         fontWeight: FontWeight.w500,
@@ -577,10 +621,8 @@ class _SearchPanelState extends State<SearchPanel> {
                       child: Checkbox(
                         value: _selected.contains(hit.location),
                         visualDensity: VisualDensity.compact,
-                        materialTapTargetSize:
-                            MaterialTapTargetSize.shrinkWrap,
-                        side:  BorderSide(
-                            color: AgColors.border, width: 1),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        side: BorderSide(color: AgColors.border, width: 1),
                         onChanged: (selected) => setState(() {
                           if (selected == true) {
                             _selected.add(hit.location);
@@ -596,7 +638,7 @@ class _SearchPanelState extends State<SearchPanel> {
                       child: Text(
                         '${hit.line}',
                         textAlign: TextAlign.right,
-                        style:  TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           color: AgColors.textFaint,
                           fontFamily: 'monospace',
@@ -609,7 +651,7 @@ class _SearchPanelState extends State<SearchPanel> {
                         hit.preview.trimLeft(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style:  TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
                           fontFamily: 'monospace',
                           color: AgColors.textDim,

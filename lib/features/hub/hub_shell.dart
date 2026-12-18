@@ -14,6 +14,7 @@ import '../search/search_panel.dart';
 import '../terminal/terminal_panel.dart';
 import 'hub_automations.dart';
 import 'hub_error.dart';
+import 'hub_state.dart';
 import 'hub_home.dart';
 import 'hub_settings.dart';
 import 'hub_ui.dart';
@@ -58,14 +59,18 @@ class _HubShellState extends State<HubShell> {
 
   /// Move the selection through the conversations shown in the sidebar.
   void _stepConversation(AppState state, int delta) {
-    final conversations =
-        state.conversations.where((c) => c.messages.isNotEmpty).toList();
+    final conversations = state.conversations
+        .where((c) => c.messages.isNotEmpty)
+        .toList();
     if (conversations.isEmpty) return;
     final currentId = state.current?.id;
     var index = conversations.indexWhere((c) => c.id == currentId);
     if (index < 0) index = delta > 0 ? -1 : 0;
     final next = (index + delta) % conversations.length;
-    _select(state, conversations[(next + conversations.length) % conversations.length]);
+    _select(
+      state,
+      conversations[(next + conversations.length) % conversations.length],
+    );
   }
 
   /// Run a remappable action. [kShortcutActions] is the only source of ids, so
@@ -119,96 +124,98 @@ class _HubShellState extends State<HubShell> {
     return CallbackShortcuts(
       bindings: _shortcutBindings(state),
       child: Scaffold(
-      backgroundColor: HubColors.chrome,
-      body: Stack(
-        children: [
-          Row(
-            children: [
-              if (_sidebarOpen)
-                _Sidebar(
-                  state: state,
-                  automationsOpen: _automationsOpen,
-                  onNewConversation: () => _newConversation(state),
-                  onAutomations: () => setState(() {
-                    _automationsOpen = true;
-                    _settingsOpen = false;
-                  }),
-                  onPlugins: () =>
-                      _openSettings(HubSettingsModal.tabIndex('Plugins')),
-                  onSettings: () => _openSettings(0),
-                  onSelect: (c) => _select(state, c),
-                  onToggleSidebar: () =>
-                      setState(() => _sidebarOpen = !_sidebarOpen),
-                ),
-              Expanded(
-                child: Column(
-                  children: [
-                    _TitleBar(
-                      state: state,
-                      sidebarOpen: _sidebarOpen,
-                      onToggleSidebar: () =>
-                          setState(() => _sidebarOpen = !_sidebarOpen),
-                      onTogglePanel: () => setState(() {
-                        _rightPanelOpen = !_rightPanelOpen;
-                        _sideTab = null;
-                      }),
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(1, 0, 7, 8),
-                        child: Container(
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
-                            color: HubColors.panel,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: HubColors.border),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _automationsOpen
-                                    ? HubAutomations(state: state)
-                                    : HubHome(
-                                        state: state,
-                                        conversationMode: true,
-                                        onOpenSettings: _openSettings,
-                                      ),
-                              ),
-                              if (_rightPanelOpen) ...[
-                                SizedBox(
-                                  width: 574,
-                                  child: _SidePanel(
-                                    state: state,
-                                    tab: _sideTab,
-                                    onTab: (tab) => setState(() {
-                                      _sideTab = _sideTab == tab ? null : tab;
-                                    }),
-                                    onPlugins: () => _openSettings(HubSettingsModal.tabIndex('Plugins')),
-                                    onClose: () => setState(() {
-                                      _rightPanelOpen = false;
-                                      _sideTab = null;
-                                    }),
-                                  ),
+        backgroundColor: HubColors.chrome,
+        body: Stack(
+          children: [
+            Row(
+              children: [
+                if (_sidebarOpen)
+                  _Sidebar(
+                    state: state,
+                    automationsOpen: _automationsOpen,
+                    onNewConversation: () => _newConversation(state),
+                    onAutomations: () => setState(() {
+                      _automationsOpen = true;
+                      _settingsOpen = false;
+                    }),
+                    onPlugins: () =>
+                        _openSettings(HubSettingsModal.tabIndex('Plugins')),
+                    onSettings: () => _openSettings(0),
+                    onSelect: (c) => _select(state, c),
+                    onToggleSidebar: () =>
+                        setState(() => _sidebarOpen = !_sidebarOpen),
+                  ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      _TitleBar(
+                        state: state,
+                        sidebarOpen: _sidebarOpen,
+                        onToggleSidebar: () =>
+                            setState(() => _sidebarOpen = !_sidebarOpen),
+                        onTogglePanel: () => setState(() {
+                          _rightPanelOpen = !_rightPanelOpen;
+                          _sideTab = null;
+                        }),
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(1, 0, 7, 8),
+                          child: Container(
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              color: HubColors.panel,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: HubColors.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: _automationsOpen
+                                      ? HubAutomations(state: state)
+                                      : HubHome(
+                                          state: state,
+                                          conversationMode: true,
+                                          onOpenSettings: _openSettings,
+                                        ),
                                 ),
+                                if (_rightPanelOpen) ...[
+                                  SizedBox(
+                                    width: 574,
+                                    child: _SidePanel(
+                                      state: state,
+                                      tab: _sideTab,
+                                      onTab: (tab) => setState(() {
+                                        _sideTab = _sideTab == tab ? null : tab;
+                                      }),
+                                      onPlugins: () => _openSettings(
+                                        HubSettingsModal.tabIndex('Plugins'),
+                                      ),
+                                      onClose: () => setState(() {
+                                        _rightPanelOpen = false;
+                                        _sideTab = null;
+                                      }),
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-          if (_settingsOpen)
-            HubSettingsModal(
-              state: state,
-              initialTab: _settingsTab,
-              onClose: () => setState(() => _settingsOpen = false),
+              ],
             ),
-        ],
-      ),
+            if (_settingsOpen)
+              HubSettingsModal(
+                state: state,
+                initialTab: _settingsTab,
+                onClose: () => setState(() => _settingsOpen = false),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -253,8 +260,11 @@ class _Sidebar extends StatelessWidget {
                 const SizedBox(width: 20),
                 Text(
                   'Antigravity',
-                  style: hubText(13.5,
-                      color: HubColors.textBody, weight: FontWeight.w500),
+                  style: hubText(
+                    13.5,
+                    color: HubColors.textBody,
+                    weight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 HubIconButton(
@@ -281,7 +291,7 @@ class _Sidebar extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                     Icon(Icons.add, size: 15, color: HubColors.textBody),
+                    Icon(Icons.add, size: 15, color: HubColors.textBody),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
@@ -300,8 +310,7 @@ class _Sidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: HubRow(
-              leading:  Icon(Icons.schedule,
-                  size: 16, color: HubColors.textDim),
+              leading: Icon(Icons.schedule, size: 16, color: HubColors.textDim),
               label: 'Automations',
               selected: automationsOpen,
               onTap: onAutomations,
@@ -310,8 +319,11 @@ class _Sidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: HubRow(
-              leading:  Icon(Icons.extension_outlined,
-                  size: 16, color: HubColors.textDim),
+              leading: Icon(
+                Icons.extension_outlined,
+                size: 16,
+                color: HubColors.textDim,
+              ),
               label: 'Plugins',
               onTap: onPlugins,
             ),
@@ -321,7 +333,10 @@ class _Sidebar extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 0, 10, 5),
             child: Row(
               children: [
-                Text('Projects', style: hubText(12.5, color: HubColors.textDim)),
+                Text(
+                  'Projects',
+                  style: hubText(12.5, color: HubColors.textDim),
+                ),
                 const Spacer(),
                 _ProjectsMenu(state: state),
               ],
@@ -333,7 +348,8 @@ class _Sidebar extends StatelessWidget {
               child: _ProjectRow(
                 state: state,
                 project: project,
-                selected: project.id == state.settings.activeProjectId &&
+                selected:
+                    project.id == state.settings.activeProjectId &&
                     !automationsOpen,
                 onOpen: () => state.selectProject(project.id),
                 onNewConversation: () {
@@ -351,8 +367,10 @@ class _Sidebar extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 8, 10, 4),
               child: Row(
                 children: [
-                  Text('Conversations',
-                      style: hubText(12.5, color: HubColors.textDim)),
+                  Text(
+                    'Conversations',
+                    style: hubText(12.5, color: HubColors.textDim),
+                  ),
                   const Spacer(),
                   HubIconButton(
                     icon: Icons.add,
@@ -379,13 +397,25 @@ class _Sidebar extends StatelessWidget {
                 },
               ),
             ),
-          ] else
+          ] else ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Text(
+                'No conversations yet. Send a prompt, or use New conversation '
+                'to start one you can come back to.',
+                style: hubText(11.5, color: HubColors.textDim, height: 1.5),
+              ),
+            ),
             const Spacer(),
+          ],
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
             child: HubRow(
-              leading:  Icon(Icons.settings_outlined,
-                  size: 16, color: HubColors.textDim),
+              leading: Icon(
+                Icons.settings_outlined,
+                size: 16,
+                color: HubColors.textDim,
+              ),
               label: 'Settings',
               onTap: onSettings,
             ),
@@ -438,7 +468,7 @@ class _ProjectRowState extends State<_ProjectRow> {
               fillColor: HubColors.input,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide:  BorderSide(color: HubColors.borderHi),
+                borderSide: BorderSide(color: HubColors.borderHi),
               ),
             ),
           ),
@@ -466,8 +496,10 @@ class _ProjectRowState extends State<_ProjectRow> {
         subtitle:
             'Removes ${widget.project.name} from the sidebar. Files on disk are not deleted.',
         children: [
-          Text(widget.project.path,
-              style: hubText(12.5, color: HubColors.textDim)),
+          Text(
+            widget.project.path,
+            style: hubText(12.5, color: HubColors.textDim),
+          ),
         ],
         actions: [
           HubGhostButton(
@@ -556,33 +588,38 @@ class _ProjectRowState extends State<_ProjectRow> {
               child: PopupMenuButton<String>(
                 tooltip: 'Project actions',
                 padding: EdgeInsets.zero,
-                icon:  Icon(Icons.more_vert,
-                    size: 14, color: HubColors.textDim),
+                icon: Icon(Icons.more_vert, size: 14, color: HubColors.textDim),
                 iconSize: 14,
                 color: HubColors.menu,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
-                  side:  BorderSide(color: HubColors.borderHi),
+                  side: BorderSide(color: HubColors.borderHi),
                 ),
                 onSelected: _action,
                 itemBuilder: (context) => [
                   PopupMenuItem(
                     value: 'new',
                     height: 34,
-                    child: Text('New Conversation',
-                        style: TextStyle(fontSize: 12.5)),
+                    child: Text(
+                      'New Conversation',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
                   ),
                   PopupMenuItem(
                     value: 'open',
                     height: 34,
-                    child: Text('Open Project',
-                        style: TextStyle(fontSize: 12.5)),
+                    child: Text(
+                      'Open Project',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
                   ),
                   PopupMenuItem(
                     value: 'settings',
                     height: 34,
-                    child: Text('Project Settings',
-                        style: TextStyle(fontSize: 12.5)),
+                    child: Text(
+                      'Project Settings',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
                   ),
                   const PopupMenuDivider(),
                   PopupMenuItem(
@@ -593,8 +630,7 @@ class _ProjectRowState extends State<_ProjectRow> {
                   PopupMenuItem(
                     value: 'duplicate',
                     height: 34,
-                    child: Text('Duplicate',
-                        style: TextStyle(fontSize: 12.5)),
+                    child: Text('Duplicate', style: TextStyle(fontSize: 12.5)),
                   ),
                   PopupMenuItem(
                     value: 'archive',
@@ -608,9 +644,10 @@ class _ProjectRowState extends State<_ProjectRow> {
                   PopupMenuItem(
                     value: 'remove',
                     height: 34,
-                    child:  Text('Remove Project',
-                        style:
-                            TextStyle(fontSize: 12.5, color: HubColors.red)),
+                    child: Text(
+                      'Remove Project',
+                      style: TextStyle(fontSize: 12.5, color: HubColors.red),
+                    ),
                   ),
                 ],
               ),
@@ -636,12 +673,12 @@ class _ProjectsMenu extends StatelessWidget {
           tooltip: 'Sort and filter',
           padding: EdgeInsets.zero,
           splashRadius: 12,
-          icon:  Icon(Icons.filter_list, size: 15, color: HubColors.textDim),
+          icon: Icon(Icons.filter_list, size: 15, color: HubColors.textDim),
           iconSize: 15,
           color: HubColors.menu,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
-            side:  BorderSide(color: HubColors.borderHi),
+            side: BorderSide(color: HubColors.borderHi),
           ),
           onSelected: (value) {
             if (value == 'archived') {
@@ -655,13 +692,17 @@ class _ProjectsMenu extends StatelessWidget {
             ),
             PopupMenuItem(
               height: 34,
-              child: Text('Sort Conversations: Last Updated',
-                  style: TextStyle(fontSize: 12.5)),
+              child: Text(
+                'Sort Conversations: Last Updated',
+                style: TextStyle(fontSize: 12.5),
+              ),
             ),
             PopupMenuItem(
               height: 34,
-              child: Text('Sort Projects: Custom Order',
-                  style: TextStyle(fontSize: 12.5)),
+              child: Text(
+                'Sort Projects: Custom Order',
+                style: TextStyle(fontSize: 12.5),
+              ),
             ),
             PopupMenuDivider(),
             PopupMenuItem(
@@ -682,10 +723,13 @@ class _ProjectsMenu extends StatelessWidget {
               child: Row(
                 children: [
                   if (state.showArchivedProjects)
-                     Padding(
+                    Padding(
                       padding: EdgeInsets.only(right: 6),
-                      child: Icon(Icons.check,
-                          size: 14, color: HubColors.textBody),
+                      child: Icon(
+                        Icons.check,
+                        size: 14,
+                        color: HubColors.textBody,
+                      ),
                     ),
                   Text('Archived Only', style: TextStyle(fontSize: 12.5)),
                 ],
@@ -709,8 +753,9 @@ class _ProjectsMenu extends StatelessWidget {
   }
 
   Future<void> _newProject(BuildContext context) async {
-    final controller =
-        TextEditingController(text: state.settings.workspacePath);
+    final controller = TextEditingController(
+      text: state.settings.workspacePath,
+    );
     final path = await showDialog<String>(
       context: context,
       builder: (context) => HubDialog(
@@ -728,7 +773,7 @@ class _ProjectsMenu extends StatelessWidget {
               fillColor: HubColors.input,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide:  BorderSide(color: HubColors.borderHi),
+                borderSide: BorderSide(color: HubColors.borderHi),
               ),
             ),
           ),
@@ -767,10 +812,9 @@ class _TitleBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final conversation = state.current;
-    final title =
-        conversation != null && conversation.messages.isNotEmpty
-            ? conversation.title
-            : '';
+    final title = conversation != null && conversation.messages.isNotEmpty
+        ? conversation.title
+        : '';
     return SizedBox(
       height: 40,
       child: Row(
@@ -797,12 +841,11 @@ class _TitleBar extends StatelessWidget {
           if (title.isNotEmpty)
             PopupMenuButton<String>(
               tooltip: 'Conversation actions',
-              icon:  Icon(Icons.more_vert,
-                  size: 16, color: HubColors.textDim),
+              icon: Icon(Icons.more_vert, size: 16, color: HubColors.textDim),
               color: HubColors.menu,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                side:  BorderSide(color: HubColors.borderHi),
+                side: BorderSide(color: HubColors.borderHi),
               ),
               onSelected: (value) {
                 final current = state.current;
@@ -816,7 +859,7 @@ class _TitleBar extends StatelessWidget {
                     state.deleteConversation(current.id);
                 }
               },
-              itemBuilder: (context) =>  [
+              itemBuilder: (context) => [
                 PopupMenuItem(
                   value: 'rename',
                   height: 34,
@@ -830,8 +873,10 @@ class _TitleBar extends StatelessWidget {
                 PopupMenuItem(
                   value: 'delete',
                   height: 34,
-                  child: Text('Delete',
-                      style: TextStyle(fontSize: 12.5, color: HubColors.red)),
+                  child: Text(
+                    'Delete',
+                    style: TextStyle(fontSize: 12.5, color: HubColors.red),
+                  ),
                 ),
               ],
             ),
@@ -955,8 +1000,7 @@ class _SidePanelState extends State<_SidePanel> {
                   child: Row(
                     children: [
                       const SizedBox(width: 10),
-                       Icon(Icons.search,
-                          size: 15, color: HubColors.textDim),
+                      Icon(Icons.search, size: 15, color: HubColors.textDim),
                       const SizedBox(width: 7),
                       Expanded(
                         child: TextField(
@@ -969,8 +1013,7 @@ class _SidePanelState extends State<_SidePanel> {
                             isDense: true,
                             border: InputBorder.none,
                             hintText: 'Search tabs, files and more',
-                            hintStyle:
-                                hubText(13, color: HubColors.textFaint),
+                            hintStyle: hubText(13, color: HubColors.textFaint),
                           ),
                         ),
                       ),
@@ -981,12 +1024,11 @@ class _SidePanelState extends State<_SidePanel> {
               const SizedBox(width: 6),
               PopupMenuButton<String>(
                 tooltip: 'Panel actions',
-                icon:  Icon(Icons.more_vert,
-                    size: 16, color: HubColors.textDim),
+                icon: Icon(Icons.more_vert, size: 16, color: HubColors.textDim),
                 color: HubColors.menu,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
-                  side:  BorderSide(color: HubColors.borderHi),
+                  side: BorderSide(color: HubColors.borderHi),
                 ),
                 onSelected: (value) {
                   switch (value) {
@@ -1000,14 +1042,18 @@ class _SidePanelState extends State<_SidePanel> {
                   PopupMenuItem(
                     value: 'review',
                     height: 34,
-                    child: Text('Review changes',
-                        style: TextStyle(fontSize: 12.5)),
+                    child: Text(
+                      'Review changes',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
                   ),
                   PopupMenuItem(
                     value: 'close',
                     height: 34,
-                    child: Text('Close panel',
-                        style: TextStyle(fontSize: 12.5)),
+                    child: Text(
+                      'Close panel',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
                   ),
                 ],
               ),
@@ -1145,6 +1191,13 @@ class _ReviewPaneState extends State<_ReviewPane> {
     });
   }
 
+  /// One-click repository creation from the review pane. A failure is not
+  /// swallowed: `refreshGit` puts the reason back into the status error, which
+  /// the state view shows on the next frame.
+  Future<void> _initRepo() async {
+    await widget.state.initGitRepo();
+  }
+
   @override
   Widget build(BuildContext context) {
     final status = widget.state.gitStatus;
@@ -1177,20 +1230,34 @@ class _ReviewPaneState extends State<_ReviewPane> {
         ),
         Expanded(
           child: changes.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Text(
-                      status == null
-                          ? 'Reading the workspace…'
-                          : status.isRepo
-                              ? 'Nothing to review'
-                              : status.error ?? 'Not a git repository',
-                      textAlign: TextAlign.center,
-                      style: hubText(12.5, color: HubColors.textDim),
-                    ),
-                  ),
-                )
+              ? (status == null
+                    ? const HubStateView.loading(
+                        title: 'Reading the workspace…',
+                        message:
+                            'Git status is refreshed when this panel opens.',
+                        compact: true,
+                      )
+                    : status.isRepo
+                    ? const HubStateView(
+                        icon: Icons.check_circle_outline,
+                        title: 'Nothing to review',
+                        message: 'The working tree matches the last commit.',
+                        compact: true,
+                      )
+                    : HubStateView(
+                        icon: Icons.account_tree_outlined,
+                        title: 'Not a git repository',
+                        message:
+                            status.error != null &&
+                                status.error!.trim().isNotEmpty &&
+                                status.error != 'Not a git repository.'
+                            ? status.error!
+                            : 'Initialize a repository here to review the '
+                                  'agent’s changes.',
+                        actionLabel: 'Initialize repository',
+                        onAction: _initRepo,
+                        compact: true,
+                      ))
               : ListView(
                   padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
                   children: [
@@ -1200,8 +1267,10 @@ class _ReviewPaneState extends State<_ReviewPane> {
                           width: 16,
                           child: Text(
                             change.label,
-                            style: hubText(11.5,
-                                color: _statusColor(change.label)),
+                            style: hubText(
+                              11.5,
+                              color: _statusColor(change.label),
+                            ),
                           ),
                         ),
                         label: change.path,
@@ -1217,42 +1286,41 @@ class _ReviewPaneState extends State<_ReviewPane> {
   }
 
   static Widget _gutter(int? number) => SizedBox(
-        width: 34,
-        child: Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: Text(
-            number?.toString() ?? '',
-            textAlign: TextAlign.right,
-            style:  TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 10.5,
-              height: 1.55,
-              color: HubColors.textFaint,
-            ),
-          ),
+    width: 34,
+    child: Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Text(
+        number?.toString() ?? '',
+        textAlign: TextAlign.right,
+        style: TextStyle(
+          fontFamily: 'monospace',
+          fontSize: 10.5,
+          height: 1.55,
+          color: HubColors.textFaint,
         ),
-      );
+      ),
+    ),
+  );
 
   /// One diff line with its old/new line number and a tinted background for
   /// additions and removals.
   static Widget _diffRow(_DiffLine line) {
     final added = line.text.startsWith('+') && !line.text.startsWith('+++');
-    final removed =
-        line.text.startsWith('-') && !line.text.startsWith('---');
+    final removed = line.text.startsWith('-') && !line.text.startsWith('---');
     final hunk = line.text.startsWith('@@');
     final color = added
         ? HubColors.green
         : removed
-            ? HubColors.red
-            : hunk
-                ? HubColors.accent
-                : HubColors.textBody;
+        ? HubColors.red
+        : hunk
+        ? HubColors.accent
+        : HubColors.textBody;
     return Container(
       color: added
           ? HubColors.green.withValues(alpha: 0.10)
           : removed
-              ? HubColors.red.withValues(alpha: 0.10)
-              : null,
+          ? HubColors.red.withValues(alpha: 0.10)
+          : null,
       child: Row(
         children: [
           _gutter(line.oldLine),
@@ -1309,11 +1377,11 @@ class _ReviewPaneState extends State<_ReviewPane> {
   }
 
   Color _statusColor(String label) => switch (label) {
-        'A' || 'U' || '?' => HubColors.green,
-        'D' => HubColors.red,
-        '!' => HubColors.amber,
-        _ => HubColors.textDim,
-      };
+    'A' || 'U' || '?' => HubColors.green,
+    'D' => HubColors.red,
+    '!' => HubColors.amber,
+    _ => HubColors.textDim,
+  };
 
   Widget? _countsWidget(GitChange change) {
     final counts = _counts[change.path];
@@ -1323,12 +1391,10 @@ class _ReviewPaneState extends State<_ReviewPane> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (counts.added > 0)
-          Text('+${counts.added}',
-              style: hubText(11, color: HubColors.green)),
+          Text('+${counts.added}', style: hubText(11, color: HubColors.green)),
         if (counts.added > 0 && counts.removed > 0) const SizedBox(width: 5),
         if (counts.removed > 0)
-          Text('−${counts.removed}',
-              style: hubText(11, color: HubColors.red)),
+          Text('−${counts.removed}', style: hubText(11, color: HubColors.red)),
       ],
     );
   }
@@ -1363,7 +1429,7 @@ class _ReviewPaneState extends State<_ReviewPane> {
             ],
           ),
         ),
-         Divider(height: 1, thickness: 1, color: HubColors.border),
+        Divider(height: 1, thickness: 1, color: HubColors.border),
         Expanded(
           child: _loading
               ? const Center(
@@ -1376,11 +1442,15 @@ class _ReviewPaneState extends State<_ReviewPane> {
               : LayoutBuilder(
                   builder: (context, constraints) {
                     final longest = lines.fold<int>(
-                        1, (max, line) => math.max(max, line.text.length));
+                      1,
+                      (max, line) => math.max(max, line.text.length),
+                    );
                     // Diffs are code: keep them on one line and scroll, like
                     // the editor the review panel mirrors.
-                    final width =
-                        math.max(constraints.maxWidth, 96 + longest * 6.9);
+                    final width = math.max(
+                      constraints.maxWidth,
+                      96 + longest * 6.9,
+                    );
                     return SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: SizedBox(
@@ -1402,42 +1472,128 @@ class _ReviewPaneState extends State<_ReviewPane> {
   }
 }
 
-class _FilesPane extends StatelessWidget {
+class _FilesPane extends StatefulWidget {
   final AppState state;
 
   const _FilesPane({required this.state});
 
   @override
-  Widget build(BuildContext context) {
-    final root = state.settings.workspacePath.trim().isEmpty
-        ? Directory.current.path
-        : state.settings.workspacePath;
+  State<_FilesPane> createState() => _FilesPaneState();
+}
+
+class _FilesPaneState extends State<_FilesPane> {
+  List<FileSystemEntity> _entries = const [];
+  String? _error;
+  String _root = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    widget.state.addListener(_onState);
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_onState);
+    super.dispose();
+  }
+
+  String get _rootFor => widget.state.settings.workspacePath.trim().isEmpty
+      ? Directory.current.path
+      : widget.state.settings.workspacePath;
+
+  void _onState() {
+    if (!mounted || _rootFor == _root) return;
+    setState(_load);
+  }
+
+  /// Reads the first level of the workspace. The error is kept, not swallowed:
+  /// an unreadable folder (permissions, a removed mount) is a state a user
+  /// needs explained, not an empty-looking pane.
+  void _load() {
+    final root = _rootFor;
     final entries = <FileSystemEntity>[];
+    String? error;
     try {
       entries.addAll(Directory(root).listSync().take(40));
-    } catch (_) {}
+    } catch (e) {
+      error = '$e';
+    }
     entries.sort((a, b) => a.path.compareTo(b.path));
-    return ListView(
-      padding: const EdgeInsets.all(10),
+    _root = root;
+    _entries = entries;
+    _error = error;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
-          child: Text(root,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: hubText(11.5, color: HubColors.textFaint)),
-        ),
-        for (final entry in entries)
-          HubRow(
-            leading: Icon(
-              entry is Directory ? Icons.folder_outlined : Icons.description_outlined,
-              size: 15,
-              color: HubColors.textDim,
-            ),
-            label: entry.path.split('/').last,
-            height: 32,
-            onTap: entry is File ? () => _preview(context, entry) : null,
+          padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _root,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: hubText(11.5, color: HubColors.textFaint),
+                ),
+              ),
+              HubIconButton(
+                icon: Icons.refresh,
+                tooltip: 'Reload folder',
+                onTap: () => setState(_load),
+              ),
+            ],
           ),
+        ),
+        Expanded(
+          child: _error != null
+              ? HubStateView(
+                  icon: Icons.folder_off_outlined,
+                  title: 'Cannot read this folder',
+                  message: ActionableError.fromMessage(
+                    _error!,
+                    context: 'file browser',
+                  ).nextStep,
+                  actionLabel: 'Try again',
+                  onAction: () => setState(_load),
+                  compact: true,
+                )
+              : _entries.isEmpty
+              ? const HubStateView(
+                  icon: Icons.folder_open,
+                  title: 'This folder is empty',
+                  message:
+                      'Files the agent creates appear here. Choose '
+                      'another workspace folder in Settings.',
+                  compact: true,
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
+                  children: [
+                    for (final entry in _entries)
+                      HubRow(
+                        leading: Icon(
+                          entry is Directory
+                              ? Icons.folder_outlined
+                              : Icons.description_outlined,
+                          size: 15,
+                          color: HubColors.textDim,
+                        ),
+                        label: entry.path.split('/').last,
+                        height: 32,
+                        onTap: entry is File
+                            ? () => _preview(context, entry)
+                            : null,
+                      ),
+                  ],
+                ),
+        ),
       ],
     );
   }
@@ -1452,7 +1608,7 @@ class _FilesPane extends StatelessWidget {
       await showErrorDialog(
         context,
         ActionableError.from(e, context: 'file preview'),
-        logsPath: state.settingsStore.storage.directoryPath ?? '',
+        logsPath: widget.state.settingsStore.storage.directoryPath ?? '',
         contextLabel: 'file preview',
         title: 'Cannot read file',
       );
@@ -1478,7 +1634,7 @@ class _FilesPane extends StatelessWidget {
             child: SingleChildScrollView(
               child: SelectableText(
                 text,
-                style:  TextStyle(
+                style: TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 11.5,
                   height: 1.55,

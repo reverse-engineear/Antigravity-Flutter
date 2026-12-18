@@ -66,8 +66,9 @@ class _TerminalPanelState extends State<TerminalPanel> {
   void _recall(int delta) {
     if (_history.isEmpty) return;
     _historyIndex = (_historyIndex + delta).clamp(0, _history.length);
-    _input.text =
-        _historyIndex < _history.length ? _history[_historyIndex] : '';
+    _input.text = _historyIndex < _history.length
+        ? _history[_historyIndex]
+        : '';
     _input.selection = TextSelection.collapsed(offset: _input.text.length);
   }
 
@@ -150,7 +151,8 @@ class _TerminalPanelState extends State<TerminalPanel> {
     );
     final profile = saved == true
         ? TerminalProfile(
-            id: existing?.id ??
+            id:
+                existing?.id ??
                 'term_profile_${DateTime.now().microsecondsSinceEpoch}',
             name: name.text.trim().isEmpty ? 'Profile' : name.text.trim(),
             shell: shell.text.trim(),
@@ -188,14 +190,11 @@ class _TerminalPanelState extends State<TerminalPanel> {
                   ),
                   const SizedBox(height: 8),
                   if (profiles.isEmpty)
-                     Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 8),
                       child: Text(
                         'No custom profiles yet.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AgColors.textDim,
-                        ),
+                        style: TextStyle(fontSize: 12, color: AgColors.textDim),
                       ),
                     )
                   else
@@ -232,11 +231,11 @@ class _TerminalPanelState extends State<TerminalPanel> {
                                     tooltip: 'Edit',
                                     iconSize: 16,
                                     onPressed: () async {
-                                      final updated =
-                                          await _editProfile(profile);
+                                      final updated = await _editProfile(
+                                        profile,
+                                      );
                                       if (updated == null) return;
-                                      widget.state
-                                          .saveTerminalProfile(updated);
+                                      widget.state.saveTerminalProfile(updated);
                                       setDialogState(() {});
                                     },
                                     icon: const Icon(Icons.edit_outlined),
@@ -245,8 +244,9 @@ class _TerminalPanelState extends State<TerminalPanel> {
                                     tooltip: 'Delete',
                                     iconSize: 16,
                                     onPressed: () {
-                                      widget.state
-                                          .deleteTerminalProfile(profile.id);
+                                      widget.state.deleteTerminalProfile(
+                                        profile.id,
+                                      );
                                       setDialogState(() {});
                                     },
                                     icon: const Icon(Icons.delete_outline),
@@ -324,7 +324,7 @@ class _TerminalPanelState extends State<TerminalPanel> {
                 child: SingleChildScrollView(
                   child: SelectableText(
                     preview,
-                    style:  TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontFamily: 'monospace',
                       height: 1.4,
@@ -349,8 +349,7 @@ class _TerminalPanelState extends State<TerminalPanel> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    final shared =
-        widget.state.shareTerminalTranscript(maxLines: 200);
+    final shared = widget.state.shareTerminalTranscript(maxLines: 200);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -402,14 +401,17 @@ class _TerminalPanelState extends State<TerminalPanel> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-             Icon(Icons.account_tree_outlined,
-                size: 12, color: AgColors.textDim),
+            Icon(
+              Icons.account_tree_outlined,
+              size: 12,
+              color: AgColors.textDim,
+            ),
             const SizedBox(width: 5),
             Text(
               _profileName(currentId),
-              style:  TextStyle(fontSize: 11, color: AgColors.textDim),
+              style: TextStyle(fontSize: 11, color: AgColors.textDim),
             ),
-             Icon(Icons.arrow_drop_down, size: 14, color: AgColors.textDim),
+            Icon(Icons.arrow_drop_down, size: 14, color: AgColors.textDim),
           ],
         ),
       ),
@@ -439,6 +441,65 @@ class _TerminalPanelState extends State<TerminalPanel> {
     );
   }
 
+  /// Empty and loading moments in the terminal use the same icon + title +
+  /// explanation shape as the rest of the app, so the panel never looks dead.
+  Widget _terminalState({
+    required IconData icon,
+    required String title,
+    required String message,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 24, color: AgColors.textFaint),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: AgColors.textDim,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.5,
+                  color: AgColors.textFaint,
+                ),
+              ),
+              if (actionLabel != null && onAction != null) ...[
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: onAction,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AgColors.accent,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: Text(
+                    actionLabel,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -453,11 +514,7 @@ class _TerminalPanelState extends State<TerminalPanel> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 children: [
-                   Icon(
-                    Icons.terminal,
-                    size: 15,
-                    color: AgColors.textDim,
-                  ),
+                  Icon(Icons.terminal, size: 15, color: AgColors.textDim),
                   const SizedBox(width: 8),
                   const Text(
                     'Terminal',
@@ -498,50 +555,69 @@ class _TerminalPanelState extends State<TerminalPanel> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             color: AgColors.amber.withValues(alpha: 0.08),
-            child:  Text(
+            child: Text(
               'Commands here run directly in your shell and bypass the agent '
               'sandbox, tool approvals and output redaction.',
               style: TextStyle(fontSize: 10.5, color: AgColors.amber),
             ),
           ),
-           Divider(height: 1, thickness: 1, color: AgColors.border),
+          Divider(height: 1, thickness: 1, color: AgColors.border),
           Expanded(
             child: Container(
               color: AgColors.surface,
-              child: ListView.builder(
-                controller: _scroll,
-                padding: const EdgeInsets.all(12),
-                itemCount: widget.state.terminalLog.length,
-                itemBuilder: (context, index) {
-                  final line = widget.state.terminalLog[index];
-                  final command = line.startsWith(r'$ ');
-                  final exited = line.startsWith('[process exited');
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: SelectableText(
-                      line,
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 11.5,
-                        height: 1.45,
-                        color: command
-                            ? AgColors.accent
-                            : exited
-                                ? AgColors.amber
-                                : AgColors.textDim,
-                      ),
+              child: widget.state.terminalTabs.isEmpty
+                  ? _terminalState(
+                      icon: Icons.terminal_outlined,
+                      title: 'No terminal session',
+                      message:
+                          'Open a shell to run commands directly. This '
+                          'bypasses the agent sandbox and approvals.',
+                      actionLabel: 'New terminal',
+                      onAction: () => widget.state.newTerminal(),
+                    )
+                  : widget.state.terminalLog.isEmpty
+                  ? _terminalState(
+                      icon: Icons.keyboard_outlined,
+                      title: 'No output yet',
+                      message:
+                          'Run a command below. Output stays in this '
+                          'session and is never sent to the agent unless '
+                          'you share it.',
+                    )
+                  : ListView.builder(
+                      controller: _scroll,
+                      padding: const EdgeInsets.all(12),
+                      itemCount: widget.state.terminalLog.length,
+                      itemBuilder: (context, index) {
+                        final line = widget.state.terminalLog[index];
+                        final command = line.startsWith(r'$ ');
+                        final exited = line.startsWith('[process exited');
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: SelectableText(
+                            line,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11.5,
+                              height: 1.45,
+                              color: command
+                                  ? AgColors.accent
+                                  : exited
+                                  ? AgColors.amber
+                                  : AgColors.textDim,
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
             ),
           ),
-           Divider(height: 1, thickness: 1, color: AgColors.border),
+          Divider(height: 1, thickness: 1, color: AgColors.border),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
             child: Row(
               children: [
-                 Text(
+                Text(
                   '\$',
                   style: TextStyle(
                     fontFamily: 'monospace',
@@ -577,7 +653,7 @@ class _TerminalPanelState extends State<TerminalPanel> {
                 IconButton(
                   onPressed: _submit,
                   visualDensity: VisualDensity.compact,
-                  icon:  Icon(
+                  icon: Icon(
                     Icons.keyboard_return,
                     size: 15,
                     color: AgColors.textDim,
@@ -631,12 +707,11 @@ class _TerminalTabChip extends StatelessWidget {
                 onPressed: onClose,
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 18, height: 18),
-                icon:  Icon(
-                  Icons.close,
-                  size: 11,
-                  color: AgColors.textFaint,
+                constraints: const BoxConstraints.tightFor(
+                  width: 18,
+                  height: 18,
                 ),
+                icon: Icon(Icons.close, size: 11, color: AgColors.textFaint),
               )
             else
               const SizedBox(width: 6),
