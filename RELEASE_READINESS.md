@@ -239,6 +239,35 @@ Ordered by "would this hurt a real user on day one".
     local, explicitly shared crash report exist; egress, MCP and browser
     in-page network paths remain outside the command policy.
 
+## Final release verification (2026-12-19)
+
+Re-run on commit `25c363e55f79b3ad8db3a5855f08e840b25b3f41` (VER-14):
+
+- `flutter test`: **706 pass, 2 skipped** (opt-in live tests).
+- `flutter build linux --release`: built `build/linux/arm64/release/bundle/antigravity_flutter`.
+- `UPDATE_SIGNING_KEY=/tmp/opencode/update-key.pem tool/package_linux.sh --skip-build`:
+  Version 0.10.0 (arm64) packaged; manifest signature generated with the
+  throwaway local key (see limitation 13); `UPDATE_BASE_URL` is still the
+  placeholder.
+- `tool/test_install.sh`: PASS fresh install launches (`--help`), desktop entry
+  points at the prefix; PASS versioned layout, launcher and automatic/manual
+  rollback verified; PASS `.deb` layout and extracted binary verified.
+- `tool/test_update_e2e.sh` (with `DART=...`): PASS tampered checksum rejected;
+  PASS tampered signature rejected; PASS signed update downloaded, verified,
+  installed and restarted (0.10.0), user data preserved.
+
+Artifact SHA-256 hashes for this build (`dist/SHA256SUMS`):
+
+```
+2b4c54578bb0285e08106cc77bf297710aca60bcda3ffffe3af52b92aba28e1a  antigravity-0.10.0-linux-arm64.tar.gz
+3140d29a1f9ff2c9a2c8415bda2cba231c408591f8f4d1a48f3c9fb258397500  antigravity_0.10.0_arm64.deb
+58a66d70a8a61c1c6a20658b6e5821e199cdc0846366addc171788570a353119  sbom.json
+a5fc4acdfa122e79b26710765fe1b4afeaf92737bd4ed5dfe8c76be1b10e6b6f  update-manifest.json
+```
+
+The artifacts remain unchanged by the documentation-only commit that adds this
+section; the code under test is `25c363e`.
+
 ## Sign-off
 
 - Tests: **706 / 706 pass**, 2 opt-in live checks skipped.
