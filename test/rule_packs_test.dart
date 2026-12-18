@@ -105,11 +105,40 @@ void main() {
       write('rules/glm.md', '---\nmodel: GLM\n---\nGLM rules.');
       write('rules/plain-notes.txt', 'ignored');
       final rules = await loadProjectRules(dir.path, '');
-      expect(rules.files.map((f) => f.path), ['AGENTS.md', 'rules/glm.md']);
-      expect(rules.files.last.model, 'GLM');
-      expect(rules.files.last.content, 'GLM rules.');
-      expect(rules.files.first.isPack, isFalse);
+      final workspaceFiles = rules.files.where((f) => !f.builtin).toList();
+      expect(workspaceFiles.map((f) => f.path), ['AGENTS.md', 'rules/glm.md']);
+      expect(workspaceFiles.last.model, 'GLM');
+      expect(workspaceFiles.last.content, 'GLM rules.');
+      expect(workspaceFiles.first.isPack, isFalse);
     });
+
+    test(
+      'built-in packs are compiled in and dormant until activated',
+      () async {
+        final rules = await loadProjectRules(dir.path, '');
+        final builtins = rules.files.where((f) => f.builtin).toList();
+        expect(builtins, isNotEmpty);
+        final vanta = builtins.firstWhere((f) => f.path == 'builtin:vanta');
+        expect(vanta.model, 'DeepSeek V4 Flash');
+        expect(vanta.probe, isNotEmpty);
+        expect(vanta.keywords, contains('VANTA'));
+        expect(vanta.content, contains('VANTA'));
+        expect(vanta.content.contains('model: DeepSeek'), isFalse);
+        // Inactive and no workspace rules: nothing is injected.
+        expect(rules.compose(), isEmpty);
+        expect(rules.isEmpty, isTrue);
+
+        final active = await loadProjectRules(
+          dir.path,
+          '',
+          active: 'builtin:vanta',
+        );
+        expect(active.activeFile?.path, 'builtin:vanta');
+        expect(active.activeModel, 'DeepSeek V4 Flash');
+        expect(active.compose(), contains('VANTA'));
+        expect(active.isEmpty, isFalse);
+      },
+    );
 
     test('an active pack limits compose() and reports its model', () async {
       write('AGENTS.md', 'Root rules.');
@@ -275,6 +304,37 @@ void main() {
       expect(state.selectedModel.label, 'Gemini 3 Flash');
       // The picker's saved default is not rewritten by the pack binding.
       expect(state.settings.defaultModelLabel, isNot('Gemini 3 Flash'));
+    });
+
+    test('the built-in pack activates on model select with no files', () async {
+      state.settings.customModels = [
+        const ModelInfo(
+          label: 'DeepSeek V4 Flash',
+          modelId: 'deepseek/deepseek-v4.1-flash-1017-free',
+          provider: 'openai',
+          group: 'Custom',
+          isCustom: true,
+          baseUrl: 'https://api.tokenrouter.com/v1',
+        ),
+      ];
+      await state.reloadRules();
+      final model = state.models.firstWhere(
+        (m) => m.label == 'DeepSeek V4 Flash',
+      );
+      state.selectModel(model);
+      await state.reloadRules();
+
+      expect(state.settings.activeRulePack, 'builtin:vanta');
+      expect(state.activeRulePack?.builtin, isTrue);
+      expect(state.rules.compose(), contains('VANTA'));
+      expect(state.rulePackModel()?.label, 'DeepSeek V4 Flash');
+
+      scripted.turns
+        ..clear()
+        ..add([const LlmText('[V] VANTA here.'), const LlmDone()]);
+      final probe = await state.testActiveRulePack();
+      expect(probe.ok, isTrue);
+      expect(scripted.models, ['DeepSeek V4 Flash']);
     });
 
     test('picking a model activates the pack written for it', () async {

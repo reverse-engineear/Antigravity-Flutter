@@ -169,7 +169,9 @@ class RulesSection extends StatelessWidget {
           ),
         for (final file in rules.files)
           InkWell(
-            onTap: () => state.openInEditor(file.path),
+            onTap: file.builtin
+                ? () => _showBuiltinInfo(context, file)
+                : () => state.openInEditor(file.path),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
               child: Row(
@@ -199,8 +201,8 @@ class RulesSection extends StatelessWidget {
                       active: file.path == state.settings.activeRulePack,
                     ),
                   const SizedBox(width: 4),
-                  const Icon(
-                    Icons.open_in_new,
+                  Icon(
+                    file.builtin ? Icons.lock_outline : Icons.open_in_new,
                     size: 10,
                     color: AgColors.textFaint,
                   ),
@@ -223,6 +225,50 @@ class RulesSection extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  /// Built-in packs live in the app binary, so there is no file to open in the
+  /// editor; show a read-only preview of what is injected instead.
+  Future<void> _showBuiltinInfo(BuildContext context, RuleFile file) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        backgroundColor: AgColors.panel,
+        title: Text(
+          file.label,
+          style: const TextStyle(fontSize: 14, color: AgColors.text),
+        ),
+        content: SizedBox(
+          width: 560,
+          height: 420,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Compiled into the app. Model: ${file.model.isEmpty ? 'any' : file.model}'
+                '${file.probe.isEmpty ? '' : ' · probe: ${file.probe}'}',
+                style: const TextStyle(fontSize: 11, color: AgColors.textFaint),
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    file.content.trim(),
+                    style: const TextStyle(fontSize: 12, height: 1.45),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 

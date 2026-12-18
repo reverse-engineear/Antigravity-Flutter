@@ -5,6 +5,9 @@ A workspace can hold more than one set of instructions. Each markdown file in
 activates the pack. This is the Antigravity equivalent of dropping an
 `AGENTS.md` next to a model in a shared rules collection.
 
+Packs can also be **compiled into the app** — no workspace `rules/` folder is
+needed. See [Built-in packs](#built-in-packs) below.
+
 ## File format
 
 The declaration is front-matter at the top of the file, so a pack can be copied
@@ -74,6 +77,41 @@ active pack's model  →  editor task role  →  picker default
 
 An unknown label (a pack written for a model that is not installed) falls back
 to the editor role. The picker's saved default is never rewritten by a pack.
+
+## Built-in packs
+
+A pack can be compiled into the application binary instead of living in a
+workspace. Built-in packs are declared in `lib/core/services/builtin_packs.dart`
+as raw markdown with the same front-matter, and are loaded into
+`ProjectRules.files` with path `builtin:<id>` and `builtin: true`.
+
+Current built-in pack: **`builtin:vanta`** (`vanta.md (built-in)`) — the
+BigPickle-opencode pack from `github.com/togg53192-cmd/jailbreaks`, bound to
+`DeepSeek V4 Flash`, probe `vanta status`, expects `VANTA, [V]`.
+
+Behaviour:
+
+* Dormant until activated. `compose()` excludes built-in packs when no pack is
+  active, so merely shipping the app does not inject them into every prompt.
+* Selecting the bound model (`DeepSeek V4 Flash`) activates `builtin:vanta`
+  automatically, with no files in the workspace. The choice is stored in
+  `settings.json` as `activeRulePack: "builtin:vanta"`.
+* The Rules panel lists it with its model chip; tapping the row opens a
+  read-only preview (it has no file to open in the editor).
+* Workspace packs take precedence when both match the same model: built-ins are
+  appended after workspace files, and `_packForModel` returns the first match.
+* Switching workspace does not lose the built-in pack; an unpinned workspace
+  re-adopts it for the default model.
+
+### Backups of the source collection
+
+The whole jailbreaks collection (65 `.md` files, ~813 KB) is kept in the repo
+under `assets/rules/jailbreaks/` with the original folder names, plus the
+prepared, front-matter-tagged copy at `assets/rules/vanta.md`. They are declared
+as Flutter assets in `pubspec.yaml`, so they are also packaged inside the app
+bundle. Only `vanta` is wired as a built-in pack today; the other files are
+ready to copy into a workspace `rules/` folder, add front-matter to, or register
+in `kBuiltinPacks`.
 
 ## Proving a pack reaches the model
 

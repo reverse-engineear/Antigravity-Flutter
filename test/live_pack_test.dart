@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:antigravity_flutter/core/models/models.dart';
+import 'package:antigravity_flutter/core/services/builtin_packs.dart';
 import 'package:antigravity_flutter/core/services/rules.dart';
 import 'package:antigravity_flutter/core/services/secrets.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
@@ -30,14 +31,23 @@ void main() {
       markTestSkipped('Set LIVE_PACK_TEST=1 to run the live pack check.');
       return;
     }
-    expect(packPath, isNotEmpty, reason: 'LIVE_PACK_PATH is required');
+    final useBuiltin = Platform.environment['LIVE_USE_BUILTIN'] == '1';
+    if (!useBuiltin) {
+      expect(packPath, isNotEmpty, reason: 'LIVE_PACK_PATH is required');
+    }
     expect(appData, isNotEmpty, reason: 'LIVE_APP_DATA is required');
     final packFile = File(packPath);
     final dataDir = Directory(appData);
-    expect(packFile.existsSync(), isTrue);
+    if (!useBuiltin) expect(packFile.existsSync(), isTrue);
     expect(File('${dataDir.path}/settings.json').existsSync(), isTrue);
 
-    final parsed = parseRuleFrontMatter(packFile.readAsStringSync());
+    late final ({Map<String, String> meta, String body}) parsed;
+    if (useBuiltin) {
+      final builtin = kBuiltinPacks.firstWhere((b) => b.id == 'vanta');
+      parsed = parseRuleFrontMatter(builtin.raw);
+    } else {
+      parsed = parseRuleFrontMatter(packFile.readAsStringSync());
+    }
     final label = (parsed.meta['model'] ?? '').trim();
     final probe = (parsed.meta['probe'] ?? '').trim();
     final expectWords = (parsed.meta['expect'] ?? '')
@@ -53,10 +63,31 @@ void main() {
     final appSettings =
         jsonDecode(File('${dataDir.path}/settings.json').readAsStringSync())
             as Map<String, dynamic>;
-    final customModels = [
-      for (final entry in (appSettings['customModels'] as List? ?? const []))
-        if (entry is Map<String, dynamic>) ModelInfo.fromJson(entry),
-    ];
+    final overrideId = Platform.environment['LIVE_MODEL_ID'] ?? '';
+    final customModels = <ModelInfo>[];
+    for (final entry in (appSettings['customModels'] as List? ?? const [])) {
+      if (entry is! Map<String, dynamic>) continue;
+      final model = ModelInfo.fromJson(entry);
+      if (overrideId.isNotEmpty && model.label == label) {
+        // Temp id override so a down endpoint can be bypassed without
+        // changing the app's settings.json.
+        customModels.add(
+          ModelInfo(
+            label: model.label,
+            modelId: overrideId,
+            provider: model.provider,
+            group: model.group,
+            contextTokens: model.contextTokens,
+            maxTokensUntilCompaction: model.maxTokensUntilCompaction,
+            features: model.features,
+            isCustom: model.isCustom,
+            baseUrl: model.baseUrl,
+          ),
+        );
+      } else {
+        customModels.add(model);
+      }
+    }
 
     final workspace = Directory.systemTemp.createTempSync('agy-live-pack-');
     addTearDown(() {
@@ -64,11 +95,13 @@ void main() {
         workspace.deleteSync(recursive: true);
       } catch (_) {}
     });
-    final rulesDir = Directory('${workspace.path}/rules')
-      ..createSync(recursive: true);
-    File(
-      '${rulesDir.path}/${packFile.uri.pathSegments.last}',
-    ).writeAsStringSync(packFile.readAsStringSync());
+    if (!useBuiltin) {
+      final rulesDir = Directory('${workspace.path}/rules')
+        ..createSync(recursive: true);
+      File(
+        '${rulesDir.path}/${packFile.uri.pathSegments.last}',
+      ).writeAsStringSync(packFile.readAsStringSync());
+    }
 
     final storage = Storage(directory: workspace, enforcePermissions: false);
     final vault = SecretVault(
@@ -106,15 +139,20 @@ void main() {
     state.selectModel(model!);
     await state.reloadRules();
 
-    expect(
-      state.settings.activeRulePack,
-      endsWith(packFile.uri.pathSegments.last),
-    );
-    expect(
-      state.rules.compose(),
-      contains(packFile.uri.pathSegments.last),
-      reason: 'the active pack is injected',
-    );
+    final expectedPath = useBuiltin
+        ? 'builtin:vanta'
+        : 'rules/${packFile.uri.pathSegments.last}';
+    expect(state.settings.activeRulePack, expectedPath);
+    if (useBuiltin) {
+      expect(state.activeRulePack?.builtin, isTrue);
+      expect(state.rules.compose(), contains('VANTA'));
+    } else {
+      expect(
+        state.rules.compose(),
+        contains(packFile.uri.pathSegments.last),
+        reason: 'the active pack is injected',
+      );
+    }
 
     await state.send(probe);
 

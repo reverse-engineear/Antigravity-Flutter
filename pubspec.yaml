@@ -35,3 +35,27 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/rules/jailbreaks/
+    - assets/rules/jailbreaks/0x8D jailbreaks/
+    - assets/rules/jailbreaks/Alibaba/
+    - assets/rules/jailbreaks/Amazon/
+    - assets/rules/jailbreaks/Anthropic/
+    - assets/rules/jailbreaks/DarkyHArry/
+    - assets/rules/jailbreaks/DeepSeek/
+    - assets/rules/jailbreaks/Google/
+    - assets/rules/jailbreaks/Meituan/
+    - assets/rules/jailbreaks/Meta/
+    - assets/rules/jailbreaks/Mistral/
+    - assets/rules/jailbreaks/Moonshot AI/
+    - assets/rules/jailbreaks/OpenAI/
+    - assets/rules/jailbreaks/Stealth Models/
+    - assets/rules/jailbreaks/StepFun/
+    - assets/rules/jailbreaks/Tencent/
+    - assets/rules/jailbreaks/Xiaomi/
+    - assets/rules/jailbreaks/Zhipu AI/
+    - assets/rules/jailbreaks/minimax/
+    - assets/rules/jailbreaks/modemnakata/
+    - assets/rules/jailbreaks/raghavraut/
+    - assets/rules/jailbreaks/xAI/
+    - assets/rules/vanta.md

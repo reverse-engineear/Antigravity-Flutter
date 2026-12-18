@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'builtin_packs.dart';
+
 /// A rule pack: one markdown file of instructions, optionally declaring which
 /// model it was written for.
 ///
@@ -30,6 +32,10 @@ class RuleFile {
   final String probe;
   final List<String> keywords;
 
+  /// True when the pack is compiled into the app (`builtin:<id>`) rather than
+  /// read from the workspace. A built-in pack is only injected when active.
+  final bool builtin;
+
   const RuleFile({
     required this.path,
     required this.label,
@@ -38,6 +44,7 @@ class RuleFile {
     this.description = '',
     this.probe = '',
     this.keywords = const [],
+    this.builtin = false,
   });
 
   /// A pack that names a model can be activated as a unit; an unlabelled file
@@ -59,7 +66,10 @@ class ProjectRules {
     this.active = '',
   });
 
-  bool get isEmpty => files.isEmpty && global.trim().isEmpty;
+  bool get isEmpty =>
+      global.trim().isEmpty &&
+      files.where((file) => !file.builtin).isEmpty &&
+      activeFile == null;
 
   RuleFile? get activeFile {
     if (active.trim().isEmpty) return null;
@@ -84,7 +94,11 @@ class ProjectRules {
       buffer.writeln();
     }
     final selected = activeFile;
-    final chosen = selected == null ? files : [selected];
+    // Inactive built-in packs stay dormant: they are only injected when chosen
+    // as the active pack.
+    final chosen = selected == null
+        ? files.where((file) => !file.builtin).toList()
+        : [selected];
     for (final file in chosen) {
       buffer.writeln('## ${file.label}');
       final content = file.content.trim();
@@ -182,6 +196,25 @@ Future<ProjectRules> loadProjectRules(
       await _addRuleFile(files, root, candidate.relative, candidate.label);
     }
     await _addRuleDirectory(files, root, 'rules');
+  }
+  for (final builtin in kBuiltinPacks) {
+    final parsed = parseRuleFrontMatter(builtin.raw);
+    files.add(
+      RuleFile(
+        path: 'builtin:${builtin.id}',
+        label: builtin.label,
+        content: parsed.body,
+        model: parsed.meta['model'] ?? '',
+        description: parsed.meta['description'] ?? '',
+        probe: parsed.meta['probe'] ?? '',
+        keywords: (parsed.meta['expect'] ?? '')
+            .split(',')
+            .map((word) => word.trim())
+            .where((word) => word.isNotEmpty)
+            .toList(),
+        builtin: true,
+      ),
+    );
   }
   return ProjectRules(files: files, global: global, active: active.trim());
 }

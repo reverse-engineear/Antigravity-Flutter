@@ -454,6 +454,12 @@ panel lists each pack with its model, and a flask button sends the pack's own
 `tool/pack_probe.dart` does the same from a shell against the app's stored
 credential. See `docs/rule-packs.md`.
 
+One pack ships **compiled into the app** (`builtin:vanta`, in
+`lib/core/services/builtin_packs.dart`) so no workspace `rules/` folder is
+needed: selecting DeepSeek V4 Flash activates it automatically. The source
+collection of 65 jailbreak markdown files is backed up under
+`assets/rules/jailbreaks/` and `assets/rules/vanta.md`.
+
 ### Settings, updates and notifications
 
 Settings covers workspace, keys, base URL, auto-approve, checkpoints, subagent
@@ -496,7 +502,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **646 tests pass** and
+Result at the time of writing: **648 tests pass** and
 `flutter build linux --release` produces a working bundle that packages,
 installs and upgrades (see `RELEASE_READINESS.md`).
 
