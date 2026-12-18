@@ -9,10 +9,12 @@ import '../../core/services/model_profile.dart';
 import '../../core/services/shortcuts.dart';
 import '../help/help_dialog.dart';
 import '../../core/services/cost.dart';
+import '../../core/services/diagnostics.dart';
 import '../../core/services/support_bundle.dart';
 import '../../core/services/updates.dart';
 import '../../core/services/workspace_health.dart';
 import '../../core/state/app_state.dart';
+import 'hub_error.dart';
 import 'hub_ui.dart';
 
 class HubSettingsModal extends StatefulWidget {
@@ -1274,7 +1276,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       );
     } catch (error) {
       if (!mounted) return;
-      _info('Check for Updates', 'Update check failed: $error');
+      await _report('Check for Updates', error, contextLabel: 'update check');
     }
   }
 
@@ -2826,6 +2828,18 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     }
   }
 
+  /// Error variant of [_info]: classifies the failure and offers copy/open
+  /// logs instead of dumping a raw exception string.
+  Future<void> _report(String title, Object error, {String? contextLabel}) {
+    return showErrorDialog(
+      context,
+      ActionableError.from(error, context: contextLabel),
+      logsPath: widget.state.settingsStore.storage.directoryPath ?? '',
+      contextLabel: contextLabel ?? title,
+      title: title,
+    );
+  }
+
   Future<void> _info(String title, String body) async {
     await showDialog<void>(
       context: context,
@@ -3050,7 +3064,10 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                 try {
                   parseMcpConfigJson(controller.text);
                 } catch (e) {
-                  setLocal(() => error = 'Could not parse JSON: $e');
+                  final issue = ActionableError.from(e, context: 'MCP config');
+                  setLocal(
+                    () => error = '${issue.cause}\nNext: ${issue.nextStep}',
+                  );
                   return;
                 }
                 Navigator.of(context).pop(true);
@@ -3068,7 +3085,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       }
       setState(() {});
     } catch (e) {
-      if (mounted) _info('Import MCP servers', 'Could not import: $e');
+      if (mounted) await _report('Import MCP servers', e, contextLabel: 'MCP import');
     }
   }
 

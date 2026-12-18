@@ -8,7 +8,9 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
+import '../../core/services/diagnostics.dart';
 import '../../core/state/app_state.dart';
+import 'hub_error.dart';
 import 'hub_ui.dart';
 import 'syntax.dart';
 
@@ -501,6 +503,8 @@ class _ThreadState extends State<_Thread> {
                 verbose: false,
                 isLast: index == (lastText < 0 ? messages.length - 1 : lastText),
                 workspace: widget.state.settings.workspacePath,
+                logsPath:
+                    widget.state.settingsStore.storage.directoryPath ?? '',
               );
             },
           ),
@@ -552,12 +556,14 @@ class _MessageView extends StatefulWidget {
   final bool verbose;
   final bool isLast;
   final String workspace;
+  final String logsPath;
 
   const _MessageView({
     required this.message,
     required this.verbose,
     required this.isLast,
     this.workspace = '',
+    this.logsPath = '',
   });
 
   @override
@@ -629,10 +635,21 @@ class _MessageViewState extends State<_MessageView> {
                   ),
                 ),
             if (bodyText.trim().isNotEmpty)
-              _HubMarkdown(
-                text: bodyText,
-                color: message.isError ? HubColors.red : HubColors.textBody,
-              ),
+              if (message.isError)
+                HubErrorCard(
+                  error: ActionableError.fromMessage(
+                    bodyText,
+                    context: 'conversation',
+                  ),
+                  logsPath: widget.logsPath,
+                  contextLabel: 'conversation',
+                  compact: true,
+                )
+              else
+                _HubMarkdown(
+                  text: bodyText,
+                  color: HubColors.textBody,
+                ),
             if (showActions) ...[
               const SizedBox(height: 10),
               Row(

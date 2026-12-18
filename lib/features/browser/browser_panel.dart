@@ -4,9 +4,11 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../core/services/browser.dart';
+import '../../core/services/diagnostics.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
+import '../hub/hub_error.dart';
 import '../hub/hub_ui.dart';
 
 /// Live view of the shared Chromium tab: a screenshot that accepts clicks, an
@@ -243,12 +245,14 @@ class _BrowserPanelState extends State<BrowserPanel> {
   }
 
   Widget _errorBar() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      color: AgColors.red.withValues(alpha: 0.12),
-      child: Text(
-        _error!,
-        style:  TextStyle(fontSize: 11.5, color: AgColors.red),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: HubErrorCard(
+        error: ActionableError.fromMessage(_error!, context: 'browser'),
+        logsPath: widget.state.settingsStore.storage.directoryPath ?? '',
+        contextLabel: 'browser',
+        onRetry: _refresh,
+        compact: true,
       ),
     );
   }
@@ -707,14 +711,14 @@ class _BrowserInlineState extends State<BrowserInline> {
           ),
         ),
         if (_error != null)
-          Container(
-            padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
-            color: HubColors.red.withValues(alpha: 0.12),
-            child: Text(
-              _error!,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: hubText(11, color: HubColors.red),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 7, 10, 0),
+            child: HubErrorCard(
+              error: ActionableError.fromMessage(_error!, context: 'browser'),
+              logsPath: state.settingsStore.storage.directoryPath ?? '',
+              contextLabel: 'browser',
+              onRetry: _refresh,
+              compact: true,
             ),
           ),
         Expanded(

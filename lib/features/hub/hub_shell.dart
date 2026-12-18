@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
+import '../../core/services/diagnostics.dart';
 import '../../core/services/git.dart';
 import '../../core/services/shortcuts.dart';
 import '../browser/browser_panel.dart';
@@ -12,6 +13,7 @@ import '../palette/command_palette.dart';
 import '../search/search_panel.dart';
 import '../terminal/terminal_panel.dart';
 import 'hub_automations.dart';
+import 'hub_error.dart';
 import 'hub_home.dart';
 import 'hub_settings.dart';
 import 'hub_ui.dart';
@@ -1446,7 +1448,15 @@ class _FilesPane extends StatelessWidget {
       final raw = await file.readAsString();
       text = raw.length > 20000 ? '${raw.substring(0, 20000)}\n…' : raw;
     } catch (e) {
-      text = 'Cannot read file: $e';
+      if (!context.mounted) return;
+      await showErrorDialog(
+        context,
+        ActionableError.from(e, context: 'file preview'),
+        logsPath: state.settingsStore.storage.directoryPath ?? '',
+        contextLabel: 'file preview',
+        title: 'Cannot read file',
+      );
+      return;
     }
     if (!context.mounted) return;
     await showDialog<void>(

@@ -105,6 +105,8 @@ ready):
   upgrade evidence, plus the prioritized release blockers.
 - [`docs/testing.md`](docs/testing.md) — test layers, coverage ratchet, CI and
   the quarantine policy.
+- [`docs/errors.md`](docs/errors.md) — how failures are classified into cause,
+  next step and copyable diagnostics, and which surfaces use the error card.
 - [`task.md`](task.md) — the full backlog to a complete, shippable product:
   165 tasks across verification, tests, agent depth, security, UX, distribution,
   cross-platform and cloud, with milestones and estimates.
@@ -462,7 +464,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **567 tests pass** and
+Result at the time of writing: **579 tests pass** and
 `flutter build linux --release` produces a working bundle that packages,
 installs and upgrades (see `RELEASE_READINESS.md`).
 

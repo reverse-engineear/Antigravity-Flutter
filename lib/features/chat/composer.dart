@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/services/attachments.dart';
+import '../../core/services/diagnostics.dart';
 import '../../core/services/commands.dart';
 import '../../core/services/workspace_fs.dart';
 import '../../core/state/app_state.dart';
@@ -180,9 +181,16 @@ class _ComposerState extends State<Composer> {
       if (mounted) setState(() {});
     } catch (e) {
       if (!mounted) return;
+      final issue = ActionableError.from(e, context: 'read $trimmed');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not read $trimmed: $e'),
+          content: Text('${issue.cause}\nNext: ${issue.nextStep}'),
+          action: SnackBarAction(
+            label: 'Copy details',
+            onPressed: () => Clipboard.setData(
+              ClipboardData(text: issue.clipboardText()),
+            ),
+          ),
           backgroundColor: AgColors.surfaceHi,
         ),
       );
@@ -208,7 +216,13 @@ class _ComposerState extends State<Composer> {
     );
     if (!mounted) return;
     if (result.attachment == null) {
-      _snack(result.error ?? 'Could not attach that file.');
+      _errorSnack(
+        ActionableError.fromMessage(
+          result.error ?? 'Could not attach that file.',
+          context: 'attachment',
+          detail: result.error,
+        ),
+      );
       return;
     }
     if (!result.attachment!.mime.startsWith('image/')) {
@@ -216,6 +230,27 @@ class _ComposerState extends State<Composer> {
       return;
     }
     setState(() => _attachments.add(result.attachment!));
+  }
+
+  /// Errors in the composer are one line plus a copyable diagnostic block;
+  /// a snack bar is too small for a full card but must not swallow the cause.
+  void _errorSnack(ActionableError issue) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          '${issue.cause}\nNext: ${issue.nextStep}',
+          style: const TextStyle(fontSize: 12),
+        ),
+        duration: const Duration(seconds: 6),
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(
+          label: 'Copy details',
+          onPressed: () => Clipboard.setData(
+            ClipboardData(text: issue.clipboardText()),
+          ),
+        ),
+      ),
+    );
   }
 
   void _snack(String message) {
