@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import 'redact.dart';
+import 'structured.dart';
 import 'workspace_fs.dart';
 
 /// Everything the pipeline needs from a model: a system prompt and a user
@@ -62,6 +63,50 @@ class PipelineConfig {
     this.maxOutputChars = 24000,
   });
 }
+
+/// The JSON contracts the pipeline depends on. A reply that parses but has the
+/// wrong shape is repaired with these problems instead of being half-consumed.
+const StructSchema kRequirementsSchema = StructSchema('requirements', [
+  StructField('summary', StructType.string, required: true, nonEmpty: true),
+  StructField('goals', StructType.stringList),
+  StructField('acceptance', StructType.stringList),
+]);
+
+const StructSchema kTaskSchema = StructSchema('task', [
+  StructField('id', StructType.string, required: true, nonEmpty: true),
+  StructField('title', StructType.string),
+  StructField('files', StructType.stringList, required: true, minItems: 1),
+  StructField('depends_on', StructType.stringList),
+  StructField('instructions', StructType.string),
+]);
+
+const StructSchema kPlanSchema = StructSchema('plan', [
+  StructField('summary', StructType.string),
+  StructField('stack', StructType.string, required: true, nonEmpty: true),
+  StructField('layout', StructType.stringList),
+  StructField('tasks', StructType.objectList,
+      required: true, minItems: 1, item: kTaskSchema),
+  StructField('install', StructType.string),
+  StructField('build', StructType.string),
+  StructField('test', StructType.string),
+  StructField('run', StructType.string),
+]);
+
+const StructSchema kFileSchema = StructSchema('file', [
+  StructField('path', StructType.string, required: true, nonEmpty: true),
+  StructField('content', StructType.string, required: true),
+]);
+
+const StructSchema kFilesSchema = StructSchema('files', [
+  StructField('files', StructType.objectList,
+      required: true, minItems: 1, item: kFileSchema),
+]);
+
+const StructSchema kRepairSchema = StructSchema('repair', [
+  StructField('explanation', StructType.string),
+  StructField('files', StructType.objectList,
+      required: true, minItems: 1, item: kFileSchema),
+]);
 
 class DevRequest {
   final String title;
@@ -842,22 +887,45 @@ class DevPipeline {
     return text.length <= 160 ? text : '${text.substring(0, 160)}…';
   }
 
+  /// Ask for a JSON object and enforce [schema] with bounded repair.
+  ///
+  /// The repair prompt names the exact problems (for example
+  /// `"tasks[0].files" must be a list of strings`), which is far more
+  /// effective than asking the model to "try again". Giving up after
+  /// [maxRepairs] keeps a confused model from burning the whole budget.
   Future<Map<String, dynamic>?> _askJson(
     String system,
     String user, {
-    bool repaired = false,
+    StructSchema? schema,
+    int maxRepairs = 2,
   }) async {
-    final answer = await _askText(system, user);
-    if (answer == null) return null;
-    final decoded = extractJsonObject(answer);
-    if (decoded != null) return decoded;
-    if (repaired) return null;
-    final retry = await _askText(
-      system,
-      '$user\n\nYour previous reply was not valid JSON. Reply with the JSON '
-          'object only — no prose, no markdown fences.',
+    final result = await requestStructured(
+      ask: (prompt) => _askText(system, prompt),
+      prompt: user,
+      parse: extractJsonObject,
+      schema: schema,
+      maxRepairs: maxRepairs,
     );
-    return retry == null ? null : extractJsonObject(retry);
+    if (!result.ok) {
+      _debugStructureFailure(result);
+      return null;
+    }
+    return result.value;
+  }
+
+  /// Debug hook for `AGY_DEBUG_LLM`: a schema failure is more useful than the
+  /// raw turn alone when a plan keeps coming back unusable.
+  void _debugStructureFailure(StructuredResult result) {
+    final dir = Platform.environment['AGY_DEBUG_LLM'];
+    if (dir == null || dir.isEmpty) return;
+    try {
+      final file = File('$dir/structure-failures.log');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(
+        '${DateTime.now().toIso8601String()} ${result.summary}\n',
+        mode: FileMode.append,
+      );
+    } catch (_) {}
   }
 
   Future<PipelineReport> run(
@@ -1172,6 +1240,7 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
           'Return JSON {"summary": string, "goals": [string], '
           '"acceptance": [string]} describing what must exist and how success '
           'is checked. Keep it under 120 words total.',
+      schema: kRequirementsSchema,
     );
     if (json == null) {
       return _Outcome(true, '${request.title}: ${request.brief}');
@@ -1209,6 +1278,7 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
           'first task is the project scaffold (manifests, entrypoint). Use '
           '${defaults.install.isEmpty ? 'an empty string' : defaults.install} '
           'for install when unsure. Keep each task to at most 4 files.',
+      schema: kPlanSchema,
     );
     if (json == null) {
       _emit(
@@ -1224,6 +1294,7 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
             '"depends_on": [string], "instructions": string}], '
             '"build": string, "test": string}. 2-4 tasks, one file each, '
             'no prose.',
+        schema: kPlanSchema,
       );
     }
     if (json == null) return _fallbackPlan(request, defaults: defaults);
@@ -1383,6 +1454,7 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
           '{"files":[{"path": string, "content": string}]}. '
           'Every path above must appear exactly once. No placeholders, no '
           'ellipses, no TODO stubs.',
+      schema: kFilesSchema,
     );
     final files = <String, String>{};
     if (json != null) _collectFiles(json, files, task.files);
@@ -1507,6 +1579,7 @@ Reply only with the JSON object the user asks for. No prose, no fences.''';
           '"files": [{"path": string, "content": string}]} with complete '
           'replacement contents for only the files you change. Do not invent '
           'new dependencies unless required.',
+      schema: kRepairSchema,
     );
     if (json == null) return const _Outcome(false, 'Repair reply was not JSON.');
     final patches = <String, String>{};
