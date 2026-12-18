@@ -8,9 +8,11 @@ import '../services/artifacts.dart';
 import '../services/untrusted.dart';
 import '../services/workspace_health.dart';
 import '../services/browser.dart';
+import '../services/browser_policy.dart';
 import '../services/checkpoints.dart';
 import '../services/command_policy.dart';
 import '../services/context.dart';
+import '../services/continuation.dart';
 import '../services/editor_recovery.dart';
 import '../services/cost.dart';
 import '../services/gateway.dart';
@@ -899,6 +901,31 @@ class AppState extends ChangeNotifier {
     current = conversation;
     _persist();
     notifyListeners();
+  }
+
+  /// Starts a new conversation seeded with a digest of the most recent
+  /// conversation in this workspace and sends it. Returns null on success, or
+  /// a human-readable reason when nothing could be continued.
+  Future<String?> continuePreviousConversation() async {
+    if (streaming) return 'A run is already in progress.';
+    final source = findContinuationSource(
+      conversations,
+      settings.workspacePath,
+    );
+    if (source == null) {
+      return 'No previous conversation with messages in this workspace.';
+    }
+    final prompt = buildContinuationPrompt(source);
+    final title = source.title.length > 44
+        ? source.title.substring(0, 44)
+        : source.title;
+    final conversation = _newConversationObject()..title = 'Continue: $title';
+    conversations.insert(0, conversation);
+    current = conversation;
+    _persist();
+    notifyListeners();
+    await send(prompt);
+    return null;
   }
 
   /// Clears the current conversation in place (the `/clear` command): messages,
@@ -2731,10 +2758,67 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     notifyListeners();
   }
 
+  BrowserDomainPolicy get browserDomainPolicy => BrowserDomainPolicy.parse(
+    allowed: settings.browserAllowedDomains,
+    blocked: settings.browserBlockedDomains,
+  );
+
+  void setBrowserAllowedDomains(String value) {
+    settings.browserAllowedDomains = value.trim();
+    _persist();
+    notifyListeners();
+  }
+
+  void setBrowserBlockedDomains(String value) {
+    settings.browserBlockedDomains = value.trim();
+    _persist();
+    notifyListeners();
+  }
+
+  /// After an action that can navigate in-page, enforce the domain policy on
+  /// the live URL. A violating page is sent to about:blank and the error is
+  /// returned so the model does not read or act on it.
+  Future<String?> _browserNavigationViolation(BrowserSession session) async {
+    final policy = browserDomainPolicy;
+    if (policy.isOpen) return null;
+    String current;
+    try {
+      current = (await session.currentUrl()).trim();
+    } catch (_) {
+      return null;
+    }
+    if (current.isEmpty) return null;
+    final decision = policy.checkUrl(current);
+    if (decision.allowed) return null;
+    try {
+      await session.navigate('about:blank');
+    } catch (_) {}
+    return 'Browser navigation blocked: ${decision.reason}';
+  }
+
   Future<ToolResult> _browserTool(
     String name,
     Map<String, dynamic> args,
   ) async {
+    // Refuse a disallowed URL before launching Chromium, so a blocked domain
+    // never reaches the browser process at all.
+    final requestedUrl = (name == 'browser_open' || name == 'browser_new_tab')
+        ? (args['url']?.toString().trim() ?? '')
+        : '';
+    if (name == 'browser_open' && requestedUrl.isEmpty) {
+      return ToolResult('browser_open needs a url.', failed: true);
+    }
+    if (requestedUrl.isNotEmpty) {
+      final uri = Uri.tryParse(requestedUrl);
+      if (uri == null)
+        return ToolResult('Invalid URL: $requestedUrl', failed: true);
+      if (name == 'browser_open') {
+        final decision = egressPolicy.check(uri, tool: 'browser');
+        if (!decision.allowed) return ToolResult(decision.reason, failed: true);
+      }
+      final domain = browserDomainPolicy.checkUrl(requestedUrl);
+      if (!domain.allowed) return ToolResult(domain.reason, failed: true);
+    }
     BrowserSession session;
     try {
       session = await _ensureBrowser();
@@ -2755,6 +2839,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           if (!decision.allowed) {
             return ToolResult(decision.reason, failed: true);
           }
+          final domain = browserDomainPolicy.checkUrl(url);
+          if (!domain.allowed) {
+            return ToolResult(domain.reason, failed: true);
+          }
           await session.navigate(url);
           final outline = await session.snapshot();
           return ToolResult(_clipBrowser('Opened $url\n\n$outline'));
@@ -2766,6 +2854,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             return ToolResult('browser_click needs a selector.', failed: true);
           }
           await session.click(selector);
+          final blocked = await _browserNavigationViolation(session);
+          if (blocked != null) {
+            return ToolResult(blocked, failed: true);
+          }
           return ToolResult(
             'Clicked $selector.\n\n${_clipBrowser(await session.snapshot())}',
           );
@@ -2777,6 +2869,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           }
           final submit = args['submit'] == true;
           await session.typeText(selector, text, submit: submit);
+          final blocked = await _browserNavigationViolation(session);
+          if (blocked != null) {
+            return ToolResult(blocked, failed: true);
+          }
           return ToolResult(
             'Typed ${text.length} characters into $selector'
             '${submit ? ' and pressed Enter' : ''}.',
@@ -2784,6 +2880,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         case 'browser_press':
           final key = args['key']?.toString().trim() ?? '';
           await session.press(key);
+          final blocked = await _browserNavigationViolation(session);
+          if (blocked != null) {
+            return ToolResult(blocked, failed: true);
+          }
           return ToolResult('Pressed $key.');
         case 'browser_eval':
           final expression = args['expression']?.toString() ?? '';
@@ -2793,7 +2893,12 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
               failed: true,
             );
           }
-          return ToolResult(_clipBrowser(await session.evaluate(expression)));
+          final value = await session.evaluate(expression);
+          final blocked = await _browserNavigationViolation(session);
+          if (blocked != null) {
+            return ToolResult(blocked, failed: true);
+          }
+          return ToolResult(_clipBrowser(value));
         case 'browser_screenshot':
           final path = await session.screenshot(
             label: args['label']?.toString() ?? '',
@@ -2862,7 +2967,14 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           }
           return ToolResult(_clipBrowser(lines.join('\n')));
         case 'browser_new_tab':
-          final tab = await session.newTab(args['url']?.toString() ?? '');
+          final url = args['url']?.toString() ?? '';
+          if (url.trim().isNotEmpty) {
+            final domain = browserDomainPolicy.checkUrl(url);
+            if (!domain.allowed) {
+              return ToolResult(domain.reason, failed: true);
+            }
+          }
+          final tab = await session.newTab(url);
           final outline = await session.snapshot();
           return ToolResult(_clipBrowser('Opened tab ${tab.id}\n\n$outline'));
         case 'browser_select_tab':
@@ -2871,6 +2983,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             return ToolResult('browser_select_tab needs a tab.', failed: true);
           }
           final tab = await session.selectTab(reference);
+          final blocked = await _browserNavigationViolation(session);
+          if (blocked != null) {
+            return ToolResult(blocked, failed: true);
+          }
           final outline = await session.snapshot();
           return ToolResult(
             _clipBrowser('Switched to ${tab.label}\n\n$outline'),
@@ -3016,7 +3132,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       ),
     );
     if (conversation.messages.where((m) => m.role == ChatRole.user).length ==
-        1) {
+            1 &&
+        conversation.title == 'New conversation') {
       conversation.title = trimmed.length > 58
           ? '${trimmed.substring(0, 58)}\u2026'
           : trimmed;

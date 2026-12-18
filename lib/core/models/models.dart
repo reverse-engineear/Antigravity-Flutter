@@ -1709,6 +1709,12 @@ class AppSettings {
   bool browserEnabled;
   bool browserHeadless;
   String browserExecutable;
+
+  /// Per-domain browser policy for agent runs: one host pattern per line or
+  /// comma (same syntax as the egress allowlist). Blocked wins; a non-empty
+  /// allow list restricts navigation to matching hosts.
+  String browserAllowedDomains;
+  String browserBlockedDomains;
   String globalRules;
   bool completionEnabled;
   bool formatOnSave;
@@ -1848,6 +1854,8 @@ class AppSettings {
     this.browserEnabled = true,
     this.browserHeadless = true,
     this.browserExecutable = '',
+    this.browserAllowedDomains = '',
+    this.browserBlockedDomains = '',
     this.globalRules = '',
     this.completionEnabled = true,
     this.formatOnSave = true,
@@ -1928,6 +1936,8 @@ class AppSettings {
     'browserEnabled': browserEnabled,
     'browserHeadless': browserHeadless,
     'browserExecutable': browserExecutable,
+    'browserAllowedDomains': browserAllowedDomains,
+    'browserBlockedDomains': browserBlockedDomains,
     'globalRules': globalRules,
     'completionEnabled': completionEnabled,
     'formatOnSave': formatOnSave,
@@ -2018,6 +2028,8 @@ class AppSettings {
     browserEnabled: json['browserEnabled'] as bool? ?? true,
     browserHeadless: json['browserHeadless'] as bool? ?? true,
     browserExecutable: json['browserExecutable'] as String? ?? '',
+    browserAllowedDomains: json['browserAllowedDomains'] as String? ?? '',
+    browserBlockedDomains: json['browserBlockedDomains'] as String? ?? '',
     globalRules: json['globalRules'] as String? ?? '',
     completionEnabled: json['completionEnabled'] as bool? ?? true,
     formatOnSave: json['formatOnSave'] as bool? ?? true,

@@ -62,6 +62,19 @@ class _CommandPaletteState extends State<_CommandPalette> {
       },
     ),
     _PaletteAction(
+      label: 'Continue last conversation',
+      hint: 'Carry this project\'s latest work into a new chat',
+      icon: Icons.playlist_play,
+      run: () async {
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        Navigator.of(context).pop();
+        final error = await widget.state.continuePreviousConversation();
+        if (error != null) {
+          messenger?.showSnackBar(SnackBar(content: Text(error)));
+        }
+      },
+    ),
+    _PaletteAction(
       label: 'Agent manager',
       hint: 'Running and finished subagents across conversations',
       icon: Icons.hub_outlined,
@@ -237,46 +250,46 @@ class _CommandPaletteState extends State<_CommandPalette> {
   }
 
   List<
-      ({
-        String label,
-        String hint,
-        IconData icon,
-        Future<void> Function() run
-      })> get _entries {
+    ({String label, String hint, IconData icon, Future<void> Function() run})
+  >
+  get _entries {
     final query = _query.text.trim().toLowerCase();
-    final entries = <({
-      String label,
-      String hint,
-      IconData icon,
-      Future<void> Function() run
-    })>[
-      for (final action in _actions)
-        if (query.isEmpty ||
-            action.label.toLowerCase().contains(query) ||
-            action.hint.toLowerCase().contains(query))
-          (
-            label: action.label,
-            hint: action.hint,
-            icon: action.icon,
-            run: action.run,
-          ),
-      for (final conversation in widget.state.conversations)
-        if (query.isNotEmpty &&
-            (conversation.title.toLowerCase().contains(query) ||
-                conversation.messages.any(
-                  (message) => message.text.toLowerCase().contains(query),
-                )))
-          (
-            label: conversation.title,
-            hint:
-                'Open conversation · ${conversation.messages.length} messages',
-            icon: Icons.chat_bubble_outline,
-            run: () async {
-              Navigator.of(context).pop();
-              widget.state.selectConversation(conversation.id);
-            },
-          ),
-    ];
+    final entries =
+        <
+          ({
+            String label,
+            String hint,
+            IconData icon,
+            Future<void> Function() run,
+          })
+        >[
+          for (final action in _actions)
+            if (query.isEmpty ||
+                action.label.toLowerCase().contains(query) ||
+                action.hint.toLowerCase().contains(query))
+              (
+                label: action.label,
+                hint: action.hint,
+                icon: action.icon,
+                run: action.run,
+              ),
+          for (final conversation in widget.state.conversations)
+            if (query.isNotEmpty &&
+                (conversation.title.toLowerCase().contains(query) ||
+                    conversation.messages.any(
+                      (message) => message.text.toLowerCase().contains(query),
+                    )))
+              (
+                label: conversation.title,
+                hint:
+                    'Open conversation · ${conversation.messages.length} messages',
+                icon: Icons.chat_bubble_outline,
+                run: () async {
+                  Navigator.of(context).pop();
+                  widget.state.selectConversation(conversation.id);
+                },
+              ),
+        ];
     return entries;
   }
 
@@ -303,7 +316,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
       insetPadding: const EdgeInsets.only(top: 120, left: 80, right: 80),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side:  BorderSide(color: AgColors.border),
+        side: BorderSide(color: AgColors.border),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620, maxHeight: 440),
@@ -323,8 +336,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
                   padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
                   child: Row(
                     children: [
-                       Icon(Icons.search,
-                          size: 16, color: AgColors.textDim),
+                      Icon(Icons.search, size: 16, color: AgColors.textDim),
                       const SizedBox(width: 9),
                       Expanded(
                         child: TextField(
@@ -351,10 +363,10 @@ class _CommandPaletteState extends State<_CommandPalette> {
                 ),
               ),
             ),
-             Divider(height: 1, thickness: 1, color: AgColors.border),
+            Divider(height: 1, thickness: 1, color: AgColors.border),
             Flexible(
               child: entries.isEmpty
-                  ?  Padding(
+                  ? Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
                         'No matching actions.',
@@ -388,8 +400,9 @@ class _CommandPaletteState extends State<_CommandPalette> {
                                 Icon(
                                   entry.icon,
                                   size: 15,
-                                  color:
-                                      active ? AgColors.text : AgColors.textDim,
+                                  color: active
+                                      ? AgColors.text
+                                      : AgColors.textDim,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -408,7 +421,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
                                       Text(
                                         entry.hint,
                                         overflow: TextOverflow.ellipsis,
-                                        style:  TextStyle(
+                                        style: TextStyle(
                                           fontSize: 10.5,
                                           color: AgColors.textFaint,
                                         ),
@@ -423,11 +436,11 @@ class _CommandPaletteState extends State<_CommandPalette> {
                       },
                     ),
             ),
-             Divider(height: 1, thickness: 1, color: AgColors.border),
+            Divider(height: 1, thickness: 1, color: AgColors.border),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
               alignment: Alignment.centerLeft,
-              child:  Text(
+              child: Text(
                 '↑↓ to navigate · Enter to run · Esc to close',
                 style: TextStyle(fontSize: 10, color: AgColors.textFaint),
               ),
@@ -441,10 +454,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
 
 /// Placeholder to keep the palette's imports honest if the picker signature
 /// changes; the real picker is `showModelPicker`.
-Future<void> openModelPickerFromPalette(
-  BuildContext context,
-  AppState state,
-) =>
+Future<void> openModelPickerFromPalette(BuildContext context, AppState state) =>
     showModelPicker(context, state);
 
 /// Conversations are matched by title and message text; keep the helper here so

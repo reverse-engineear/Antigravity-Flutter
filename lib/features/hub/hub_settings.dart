@@ -2873,15 +2873,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         _divider(),
         HubSettingRow(
           label: 'Browser actuation rules',
-          description:
-              'Configure allowed and denied URLs for the browser subagent (invoked with /browser). Requires Google Chrome.',
-          trailing: HubGhostButton(
-            label: 'Edit',
-            onTap: () => _info(
-              'Browser actuation rules',
-              'Allowed and denied URL patterns for the browser subagent.',
-            ),
-          ),
+          description: _browserDomainSummary(),
+          trailing: HubGhostButton(label: 'Edit', onTap: _editBrowserDomains),
         ),
       ],
     ),
@@ -3521,6 +3514,70 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     } catch (e) {
       if (mounted)
         await _report('Import MCP servers', e, contextLabel: 'MCP import');
+    }
+  }
+
+  String _browserDomainSummary() {
+    final allowed = widget.state.settings.browserAllowedDomains.trim();
+    final blocked = widget.state.settings.browserBlockedDomains.trim();
+    if (allowed.isEmpty && blocked.isEmpty) {
+      return 'Any http/https page is reachable. Restrict allowed or blocked '
+          'domains for agent browser runs.';
+    }
+    String listed(String value) =>
+        value.replaceAll(RegExp(r'[\n,]+'), ', ').trim();
+    final parts = <String>[];
+    if (allowed.isNotEmpty) parts.add('Allow: ${listed(allowed)}');
+    if (blocked.isNotEmpty) parts.add('Block: ${listed(blocked)}');
+    return parts.join(' · ');
+  }
+
+  Future<void> _editBrowserDomains() async {
+    final allowed = TextEditingController(
+      text: widget.state.settings.browserAllowedDomains,
+    );
+    final blocked = TextEditingController(
+      text: widget.state.settings.browserBlockedDomains,
+    );
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Browser actuation rules',
+        subtitle:
+            'One host pattern per line or comma: example.com, *.example.com, '
+            'example.com:8443. Blocked wins. An empty allow list permits every '
+            'host that is not blocked.',
+        children: [
+          TextField(
+            controller: allowed,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              labelText: 'Allowed domains (empty = all)',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: blocked,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: 'Blocked domains'),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(false),
+          ),
+          HubPrimaryButton(
+            label: 'Save',
+            onTap: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (saved == true) {
+      widget.state.setBrowserAllowedDomains(allowed.text);
+      widget.state.setBrowserBlockedDomains(blocked.text);
+      setState(() {});
     }
   }
 

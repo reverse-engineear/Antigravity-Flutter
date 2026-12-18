@@ -28,6 +28,7 @@ jobs:
           python3 -m pip install --quiet pyyaml
           python3 tool/third_party_notices.py --check
           python3 tool/sbom.py --out /tmp/sbom.json
+          python3 tool/check_licenses.py
 
   test:
     runs-on: ubuntu-22.04
