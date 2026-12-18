@@ -1155,6 +1155,19 @@ class _HubComposerState extends State<HubComposer> {
   String _attached = '';
 
   @override
+  void initState() {
+    super.initState();
+    // Onboarding's sample task lands here once; it is a draft, not a sent
+    // prompt, so the user still chooses when to run it.
+    final seed = widget.state.takeSeededPrompt();
+    if (seed.isNotEmpty) {
+      _controller.text = seed;
+      _controller.selection =
+          TextSelection.collapsed(offset: _controller.text.length);
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     _focus.dispose();

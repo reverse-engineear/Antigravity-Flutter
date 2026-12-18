@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'features/hub/hub_shell.dart';
 import 'features/hub/hub_ui.dart';
 import 'features/hub/syntax.dart';
+import 'features/onboarding/onboarding.dart';
 import 'core/models/models.dart';
 import 'core/services/crash_reporter.dart';
 import 'core/services/launch.dart';
@@ -104,8 +105,9 @@ class _AntigravityAppState extends ConsumerState<AntigravityApp>
     AgColors.use(AgPalette.of(dark: dark, strong: strong));
     HubColors.use(HubPalette.of(dark: dark, strong: strong));
     SyntaxColors.use(dark: dark);
-    hubFontFamily =
-        settings.uiFont == 'System' ? 'Liberation Sans' : settings.uiFont;
+    hubFontFamily = settings.uiFont == 'System'
+        ? 'Liberation Sans'
+        : settings.uiFont;
     final scale = settings.uiFontSize.clamp(11, 20) / 13.0;
 
     return MaterialApp(
@@ -122,7 +124,15 @@ class _AntigravityAppState extends ConsumerState<AntigravityApp>
           child: child,
         );
       },
-      home: AppScope(notifier: state, child: HubShell(state: state)),
+      // A fresh install runs setup before the shell exists. Completing (or
+      // skipping) setup flips the persisted flag, which rebuilds this tree into
+      // the single-window shell.
+      home: AppScope(
+        notifier: state,
+        child: settings.onboardingComplete
+            ? HubShell(state: state)
+            : OnboardingWizard(state: state),
+      ),
     );
   }
 }

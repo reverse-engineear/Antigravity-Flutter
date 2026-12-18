@@ -16,16 +16,16 @@ class ModelFeatures {
   });
 
   Map<String, dynamic> toJson() => {
-        'images': images,
-        'toolCalls': toolCalls,
-        'thinking': thinking,
-      };
+    'images': images,
+    'toolCalls': toolCalls,
+    'thinking': thinking,
+  };
 
   factory ModelFeatures.fromJson(Map<String, dynamic>? json) => ModelFeatures(
-        images: json?['images'] as bool? ?? true,
-        toolCalls: json?['toolCalls'] as bool? ?? true,
-        thinking: json?['thinking'] as bool? ?? true,
-      );
+    images: json?['images'] as bool? ?? true,
+    toolCalls: json?['toolCalls'] as bool? ?? true,
+    thinking: json?['thinking'] as bool? ?? true,
+  );
 }
 
 /// A selectable model. Built-in entries use a real provider + API model id.
@@ -66,31 +66,31 @@ class ModelInfo {
   }
 
   Map<String, dynamic> toJson() => {
-        'label': label,
-        'modelId': modelId,
-        'provider': provider,
-        'group': group,
-        'contextTokens': contextTokens,
-        'maxTokensUntilCompaction': maxTokensUntilCompaction,
-        'features': features.toJson(),
-        'isCustom': isCustom,
-        if (baseUrl != null) 'baseUrl': baseUrl,
-      };
+    'label': label,
+    'modelId': modelId,
+    'provider': provider,
+    'group': group,
+    'contextTokens': contextTokens,
+    'maxTokensUntilCompaction': maxTokensUntilCompaction,
+    'features': features.toJson(),
+    'isCustom': isCustom,
+    if (baseUrl != null) 'baseUrl': baseUrl,
+  };
 
   factory ModelInfo.fromJson(Map<String, dynamic> json) => ModelInfo(
-        label: json['label'] as String? ?? 'Custom model',
-        modelId: json['modelId'] as String? ?? '',
-        provider: json['provider'] as String? ?? 'gemini',
-        group: json['group'] as String? ?? 'Custom',
-        contextTokens: (json['contextTokens'] as num?)?.toInt() ?? 256000,
-        maxTokensUntilCompaction:
-            (json['maxTokensUntilCompaction'] as num?)?.toInt() ?? 128000,
-        features: ModelFeatures.fromJson(
-          (json['features'] as Map?)?.cast<String, dynamic>(),
-        ),
-        isCustom: json['isCustom'] as bool? ?? false,
-        baseUrl: json['baseUrl'] as String?,
-      );
+    label: json['label'] as String? ?? 'Custom model',
+    modelId: json['modelId'] as String? ?? '',
+    provider: json['provider'] as String? ?? 'gemini',
+    group: json['group'] as String? ?? 'Custom',
+    contextTokens: (json['contextTokens'] as num?)?.toInt() ?? 256000,
+    maxTokensUntilCompaction:
+        (json['maxTokensUntilCompaction'] as num?)?.toInt() ?? 128000,
+    features: ModelFeatures.fromJson(
+      (json['features'] as Map?)?.cast<String, dynamic>(),
+    ),
+    isCustom: json['isCustom'] as bool? ?? false,
+    baseUrl: json['baseUrl'] as String?,
+  );
 
   ModelInfo copyWith({String? label, int? maxTokensUntilCompaction}) =>
       ModelInfo(
@@ -196,19 +196,19 @@ class ToolSpec {
   const ToolSpec(this.name, this.description, this.parameters);
 
   Map<String, dynamic> toGemini() => {
-        'name': name,
-        'description': description,
-        'parameters': parameters,
-      };
+    'name': name,
+    'description': description,
+    'parameters': parameters,
+  };
 
   Map<String, dynamic> toOpenAi() => {
-        'type': 'function',
-        'function': {
-          'name': name,
-          'description': description,
-          'parameters': parameters,
-        },
-      };
+    'type': 'function',
+    'function': {
+      'name': name,
+      'description': description,
+      'parameters': parameters,
+    },
+  };
 }
 
 /// The parent agent's delegation tool. Only offered while the configured
@@ -247,7 +247,7 @@ const ToolSpec kSpawnSubagentSpec = ToolSpec(
               'enum': ['general', 'browser'],
               'description':
                   'Use "browser" for anything that needs a web page. Defaults '
-                      'to "general".',
+                  'to "general".',
             },
           },
           'required': ['prompt'],
@@ -273,15 +273,12 @@ const ToolSpec kDevPipelineSpec = ToolSpec(
   {
     'type': 'object',
     'properties': {
-      'title': {
-        'type': 'string',
-        'description': 'Short project name.',
-      },
+      'title': {'type': 'string', 'description': 'Short project name.'},
       'brief': {
         'type': 'string',
         'description':
             'What the project must do, including the stack and any acceptance '
-                'criteria.',
+            'criteria.',
       },
       'platform': {
         'type': 'string',
@@ -292,7 +289,7 @@ const ToolSpec kDevPipelineSpec = ToolSpec(
         'type': 'string',
         'description':
             'Optional command that proves the app runs, e.g. a CLI invocation '
-                'or a scripted check. Long-running servers are skipped.',
+            'or a scripted check. Long-running servers are skipped.',
       },
       'smoke_expect': {
         'type': 'string',
@@ -305,7 +302,8 @@ const ToolSpec kDevPipelineSpec = ToolSpec(
 
 /// Tools handed to a browser subagent. They drive a real headless Chromium over
 /// the Chrome DevTools Protocol, so they see what a user would see.
-const List<ToolSpec> kBrowserToolSpecs = [  ToolSpec(
+const List<ToolSpec> kBrowserToolSpecs = [
+  ToolSpec(
     'browser_open',
     'Navigate the browser tab to a URL and wait for the page to load.',
     {
@@ -320,10 +318,7 @@ const List<ToolSpec> kBrowserToolSpecs = [  ToolSpec(
     'browser_snapshot',
     'Return a text outline of the current page: URL, title, and the DOM tree '
         'with element ids/classes, ARIA labels, visible text and links.',
-    {
-      'type': 'object',
-      'properties': <String, dynamic>{},
-    },
+    {'type': 'object', 'properties': <String, dynamic>{}},
   ),
   ToolSpec(
     'browser_click',
@@ -390,10 +385,7 @@ const List<ToolSpec> kBrowserToolSpecs = [  ToolSpec(
   ToolSpec(
     'browser_console',
     'Return recent console messages and uncaught page errors.',
-    {
-      'type': 'object',
-      'properties': <String, dynamic>{},
-    },
+    {'type': 'object', 'properties': <String, dynamic>{}},
   ),
   ToolSpec(
     'browser_wait',
@@ -445,18 +437,12 @@ const List<ToolSpec> kBrowserToolSpecs = [  ToolSpec(
   ToolSpec(
     'browser_network',
     'List recent network requests with status, method, URL and resource type.',
-    {
-      'type': 'object',
-      'properties': <String, dynamic>{},
-    },
+    {'type': 'object', 'properties': <String, dynamic>{}},
   ),
   ToolSpec(
     'browser_tabs',
     'List every open browser tab with its index, title, URL and id.',
-    {
-      'type': 'object',
-      'properties': <String, dynamic>{},
-    },
+    {'type': 'object', 'properties': <String, dynamic>{}},
   ),
   ToolSpec(
     'browser_new_tab',
@@ -493,10 +479,7 @@ const List<ToolSpec> kBrowserToolSpecs = [  ToolSpec(
   ToolSpec(
     'browser_downloads',
     'Return downloads started in this browser session and their state.',
-    {
-      'type': 'object',
-      'properties': <String, dynamic>{},
-    },
+    {'type': 'object', 'properties': <String, dynamic>{}},
   ),
   ToolSpec(
     'browser_upload',
@@ -706,10 +689,7 @@ const List<ToolSpec> kToolSpecs = [
   ToolSpec(
     'list_resources',
     'List MCP resources and prompt templates exposed by connected servers.',
-    {
-      'type': 'object',
-      'properties': {},
-    },
+    {'type': 'object', 'properties': {}},
   ),
   ToolSpec(
     'read_resource',
@@ -926,10 +906,7 @@ const List<ToolSpec> kAutomationToolSpecs = [
   ToolSpec(
     'list_permissions',
     'List stored permission grants and recent permission decisions.',
-    {
-      'type': 'object',
-      'properties': {},
-    },
+    {'type': 'object', 'properties': {}},
   ),
   ToolSpec(
     'remember',
@@ -951,34 +928,24 @@ const List<ToolSpec> kAutomationToolSpecs = [
       'required': ['text'],
     },
   ),
-  ToolSpec(
-    'recall',
-    'Search stored memories for facts relevant to a query.',
-    {
-      'type': 'object',
-      'properties': {
-        'query': {'type': 'string'},
-        'limit': {'type': 'integer'},
-      },
-      'required': ['query'],
+  ToolSpec('recall', 'Search stored memories for facts relevant to a query.', {
+    'type': 'object',
+    'properties': {
+      'query': {'type': 'string'},
+      'limit': {'type': 'integer'},
     },
-  ),
+    'required': ['query'],
+  }),
   ToolSpec(
     'computer_status',
     'Report whether this desktop supports computer use and which driver is '
         'active.',
-    {
-      'type': 'object',
-      'properties': {},
-    },
+    {'type': 'object', 'properties': {}},
   ),
   ToolSpec(
     'computer_screenshot',
     'Capture the whole desktop into the workspace artifacts folder.',
-    {
-      'type': 'object',
-      'properties': {},
-    },
+    {'type': 'object', 'properties': {}},
   ),
   ToolSpec(
     'computer_move',
@@ -1062,31 +1029,31 @@ class ToolCallRecord {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'args': args,
-        'status': status.name,
-        'output': output,
-        'exitCode': exitCode,
-        'durationMs': duration?.inMilliseconds,
-        'diff': diff,
-      };
+    'id': id,
+    'name': name,
+    'args': args,
+    'status': status.name,
+    'output': output,
+    'exitCode': exitCode,
+    'durationMs': duration?.inMilliseconds,
+    'diff': diff,
+  };
 
   factory ToolCallRecord.fromJson(Map<String, dynamic> json) => ToolCallRecord(
-        id: json['id'] as String? ?? '',
-        name: json['name'] as String? ?? '',
-        args: (json['args'] as Map?)?.cast<String, dynamic>() ?? const {},
-        status: ToolStatus.values.firstWhere(
-          (s) => s.name == json['status'],
-          orElse: () => ToolStatus.done,
-        ),
-        output: json['output'] as String?,
-        exitCode: (json['exitCode'] as num?)?.toInt(),
-        duration: json['durationMs'] == null
-            ? null
-            : Duration(milliseconds: (json['durationMs'] as num).toInt()),
-        diff: json['diff'] as String?,
-      );
+    id: json['id'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+    args: (json['args'] as Map?)?.cast<String, dynamic>() ?? const {},
+    status: ToolStatus.values.firstWhere(
+      (s) => s.name == json['status'],
+      orElse: () => ToolStatus.done,
+    ),
+    output: json['output'] as String?,
+    exitCode: (json['exitCode'] as num?)?.toInt(),
+    duration: json['durationMs'] == null
+        ? null
+        : Duration(milliseconds: (json['durationMs'] as num).toInt()),
+    diff: json['diff'] as String?,
+  );
 
   String get summary {
     switch (name) {
@@ -1101,8 +1068,8 @@ class ToolCallRecord {
               titles.add(
                 (title == null || title.isEmpty)
                     ? (prompt.length > 40
-                        ? '${prompt.substring(0, 40)}…'
-                        : prompt)
+                          ? '${prompt.substring(0, 40)}…'
+                          : prompt)
                     : title,
               );
             }
@@ -1138,25 +1105,26 @@ class TaskItem {
   String title;
   TaskStatus status;
 
-  TaskItem(
-      {required this.id,
-      required this.title,
-      this.status = TaskStatus.pending});
+  TaskItem({
+    required this.id,
+    required this.title,
+    this.status = TaskStatus.pending,
+  });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'status': status.name,
-      };
+    'id': id,
+    'title': title,
+    'status': status.name,
+  };
 
   factory TaskItem.fromJson(Map<String, dynamic> json) => TaskItem(
-        id: json['id'] as String? ?? uniqueId(),
-        title: json['title'] as String? ?? '',
-        status: TaskStatus.values.firstWhere(
-          (s) => s.name == json['status'],
-          orElse: () => TaskStatus.pending,
-        ),
-      );
+    id: json['id'] as String? ?? uniqueId(),
+    title: json['title'] as String? ?? '',
+    status: TaskStatus.values.firstWhere(
+      (s) => s.name == json['status'],
+      orElse: () => TaskStatus.pending,
+    ),
+  );
 }
 
 /// Normalizes the `update_tasks` tool arguments into a bounded list. Invalid
@@ -1194,17 +1162,13 @@ class Attachment {
     this.mime = 'image/png',
   });
 
-  Map<String, dynamic> toJson() => {
-        'path': path,
-        'name': name,
-        'mime': mime,
-      };
+  Map<String, dynamic> toJson() => {'path': path, 'name': name, 'mime': mime};
 
   factory Attachment.fromJson(Map<String, dynamic> json) => Attachment(
-        path: json['path'] as String? ?? '',
-        name: json['name'] as String? ?? '',
-        mime: json['mime'] as String? ?? 'image/png',
-      );
+    path: json['path'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+    mime: json['mime'] as String? ?? 'image/png',
+  );
 }
 
 class ChatMessage {
@@ -1232,49 +1196,52 @@ class ChatMessage {
     this.toolCallId,
     this.toolName,
     List<Attachment>? attachments,
-  })  : createdAt = createdAt ?? DateTime.now(),
-        attachments = attachments ?? [];
+  }) : createdAt = createdAt ?? DateTime.now(),
+       attachments = attachments ?? [];
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'role': role.name,
-        'text': text,
-        'thinking': thinking,
-        'toolCalls': toolCalls.map((t) => t.toJson()).toList(),
-        'createdAt': createdAt.toIso8601String(),
-        'modelLabel': modelLabel,
-        'isError': isError,
-        'toolCallId': toolCallId,
-        'toolName': toolName,
-        'attachments': attachments.map((a) => a.toJson()).toList(),
-      };
+    'id': id,
+    'role': role.name,
+    'text': text,
+    'thinking': thinking,
+    'toolCalls': toolCalls.map((t) => t.toJson()).toList(),
+    'createdAt': createdAt.toIso8601String(),
+    'modelLabel': modelLabel,
+    'isError': isError,
+    'toolCallId': toolCallId,
+    'toolName': toolName,
+    'attachments': attachments.map((a) => a.toJson()).toList(),
+  };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
-        id: json['id'] as String? ?? uniqueId(),
-        role: ChatRole.values.firstWhere(
-          (r) => r.name == json['role'],
-          orElse: () => ChatRole.assistant,
-        ),
-        text: json['text'] as String? ?? '',
-        thinking: json['thinking'] as String?,
-        toolCalls: (json['toolCalls'] as List?)
-                ?.map(
-                  (e) => ToolCallRecord.fromJson(
-                      (e as Map).cast<String, dynamic>()),
-                )
-                .toList() ??
-            const [],
-        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
-        modelLabel: json['modelLabel'] as String?,
-        isError: json['isError'] as bool? ?? false,
-        toolCallId: json['toolCallId'] as String?,
-        toolName: json['toolName'] as String?,
-        attachments: (json['attachments'] as List?)
-                ?.map((e) =>
-                    Attachment.fromJson((e as Map).cast<String, dynamic>()))
-                .toList() ??
-            [],
-      );
+    id: json['id'] as String? ?? uniqueId(),
+    role: ChatRole.values.firstWhere(
+      (r) => r.name == json['role'],
+      orElse: () => ChatRole.assistant,
+    ),
+    text: json['text'] as String? ?? '',
+    thinking: json['thinking'] as String?,
+    toolCalls:
+        (json['toolCalls'] as List?)
+            ?.map(
+              (e) =>
+                  ToolCallRecord.fromJson((e as Map).cast<String, dynamic>()),
+            )
+            .toList() ??
+        const [],
+    createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+    modelLabel: json['modelLabel'] as String?,
+    isError: json['isError'] as bool? ?? false,
+    toolCallId: json['toolCallId'] as String?,
+    toolName: json['toolName'] as String?,
+    attachments:
+        (json['attachments'] as List?)
+            ?.map(
+              (e) => Attachment.fromJson((e as Map).cast<String, dynamic>()),
+            )
+            .toList() ??
+        [],
+  );
 }
 
 class CheckpointFile {
@@ -1295,18 +1262,18 @@ class CheckpointFile {
   });
 
   Map<String, dynamic> toJson() => {
-        'path': path,
-        'existed': existed,
-        'content': content,
-        'complete': complete,
-      };
+    'path': path,
+    'existed': existed,
+    'content': content,
+    'complete': complete,
+  };
 
   factory CheckpointFile.fromJson(Map<String, dynamic> json) => CheckpointFile(
-        path: json['path'] as String? ?? '',
-        existed: json['existed'] as bool? ?? false,
-        content: json['content'] as String? ?? '',
-        complete: json['complete'] as bool? ?? true,
-      );
+    path: json['path'] as String? ?? '',
+    existed: json['existed'] as bool? ?? false,
+    content: json['content'] as String? ?? '',
+    complete: json['complete'] as bool? ?? true,
+  );
 }
 
 /// A restorable point in a conversation. Captured before mutating tool calls
@@ -1334,29 +1301,30 @@ class Checkpoint {
   int get byteSize => files.fold(0, (sum, file) => sum + file.content.length);
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'label': label,
-        'messageIndex': messageIndex,
-        'createdAt': createdAt.toIso8601String(),
-        'files': files.map((f) => f.toJson()).toList(),
-        'workspaceSnapshot': workspaceSnapshot,
-      };
+    'id': id,
+    'label': label,
+    'messageIndex': messageIndex,
+    'createdAt': createdAt.toIso8601String(),
+    'files': files.map((f) => f.toJson()).toList(),
+    'workspaceSnapshot': workspaceSnapshot,
+  };
 
   factory Checkpoint.fromJson(Map<String, dynamic> json) => Checkpoint(
-        id: json['id'] as String? ?? uniqueId(),
-        label: json['label'] as String? ?? 'Checkpoint',
-        messageIndex: (json['messageIndex'] as num?)?.toInt() ?? 0,
-        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
-            DateTime.now(),
-        files: (json['files'] as List?)
-                ?.map(
-                  (e) => CheckpointFile.fromJson(
-                      (e as Map).cast<String, dynamic>()),
-                )
-                .toList() ??
-            [],
-        workspaceSnapshot: json['workspaceSnapshot'] as bool? ?? false,
-      );
+    id: json['id'] as String? ?? uniqueId(),
+    label: json['label'] as String? ?? 'Checkpoint',
+    messageIndex: (json['messageIndex'] as num?)?.toInt() ?? 0,
+    createdAt:
+        DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+    files:
+        (json['files'] as List?)
+            ?.map(
+              (e) =>
+                  CheckpointFile.fromJson((e as Map).cast<String, dynamic>()),
+            )
+            .toList() ??
+        [],
+    workspaceSnapshot: json['workspaceSnapshot'] as bool? ?? false,
+  );
 }
 
 enum ArtifactKind { code, markdown, image, html, json, data, other }
@@ -1383,27 +1351,27 @@ class Artifact {
   }) : createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
-        'path': path,
-        'kind': kind.name,
-        'title': title,
-        'bytes': bytes,
-        'createdAt': createdAt.toIso8601String(),
-        'sourceTool': sourceTool,
-        'pinned': pinned,
-      };
+    'path': path,
+    'kind': kind.name,
+    'title': title,
+    'bytes': bytes,
+    'createdAt': createdAt.toIso8601String(),
+    'sourceTool': sourceTool,
+    'pinned': pinned,
+  };
 
   factory Artifact.fromJson(Map<String, dynamic> json) => Artifact(
-        path: json['path'] as String? ?? '',
-        kind: ArtifactKind.values.firstWhere(
-          (k) => k.name == json['kind'],
-          orElse: () => ArtifactKind.other,
-        ),
-        title: json['title'] as String? ?? '',
-        bytes: (json['bytes'] as num?)?.toInt() ?? 0,
-        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
-        sourceTool: json['sourceTool'] as String? ?? '',
-        pinned: json['pinned'] as bool? ?? false,
-      );
+    path: json['path'] as String? ?? '',
+    kind: ArtifactKind.values.firstWhere(
+      (k) => k.name == json['kind'],
+      orElse: () => ArtifactKind.other,
+    ),
+    title: json['title'] as String? ?? '',
+    bytes: (json['bytes'] as num?)?.toInt() ?? 0,
+    createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+    sourceTool: json['sourceTool'] as String? ?? '',
+    pinned: json['pinned'] as bool? ?? false,
+  );
 
   String get sizeLabel {
     if (bytes < 1024) return '$bytes B';
@@ -1435,59 +1403,58 @@ class Conversation {
     List<Checkpoint>? checkpoints,
     List<Artifact>? artifacts,
     List<TaskItem>? tasks,
-  })  : messages = messages ?? [],
-        checkpoints = checkpoints ?? [],
-        artifacts = artifacts ?? [],
-        tasks = tasks ?? [];
+  }) : messages = messages ?? [],
+       checkpoints = checkpoints ?? [],
+       artifacts = artifacts ?? [],
+       tasks = tasks ?? [];
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        'workspace': workspace,
-        'modelLabel': modelLabel,
-        'messages': messages.map((m) => m.toJson()).toList(),
-        'checkpoints': checkpoints.map((c) => c.toJson()).toList(),
-        'artifacts': artifacts.map((a) => a.toJson()).toList(),
-        'tasks': tasks.map((t) => t.toJson()).toList(),
-      };
+    'id': id,
+    'title': title,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    'workspace': workspace,
+    'modelLabel': modelLabel,
+    'messages': messages.map((m) => m.toJson()).toList(),
+    'checkpoints': checkpoints.map((c) => c.toJson()).toList(),
+    'artifacts': artifacts.map((a) => a.toJson()).toList(),
+    'tasks': tasks.map((t) => t.toJson()).toList(),
+  };
 
   factory Conversation.fromJson(Map<String, dynamic> json) => Conversation(
-        id: json['id'] as String? ?? uniqueId(),
-        title: json['title'] as String? ?? 'New conversation',
-        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
-            DateTime.now(),
-        updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '') ??
-            DateTime.now(),
-        workspace: json['workspace'] as String? ?? '',
-        modelLabel: json['modelLabel'] as String? ?? 'Gemini 3 Pro',
-        messages: (json['messages'] as List?)
-                ?.map(
-                  (e) =>
-                      ChatMessage.fromJson((e as Map).cast<String, dynamic>()),
-                )
-                .toList() ??
-            [],
-        checkpoints: (json['checkpoints'] as List?)
-                ?.map(
-                  (e) =>
-                      Checkpoint.fromJson((e as Map).cast<String, dynamic>()),
-                )
-                .toList() ??
-            [],
-        artifacts: (json['artifacts'] as List?)
-                ?.map(
-                  (e) => Artifact.fromJson((e as Map).cast<String, dynamic>()),
-                )
-                .toList() ??
-            [],
-        tasks: (json['tasks'] as List?)
-                ?.map((e) =>
-                    TaskItem.fromJson((e as Map).cast<String, dynamic>()))
-                .toList() ??
-            [],
-      );
+    id: json['id'] as String? ?? uniqueId(),
+    title: json['title'] as String? ?? 'New conversation',
+    createdAt:
+        DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+    updatedAt:
+        DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? DateTime.now(),
+    workspace: json['workspace'] as String? ?? '',
+    modelLabel: json['modelLabel'] as String? ?? 'Gemini 3 Pro',
+    messages:
+        (json['messages'] as List?)
+            ?.map(
+              (e) => ChatMessage.fromJson((e as Map).cast<String, dynamic>()),
+            )
+            .toList() ??
+        [],
+    checkpoints:
+        (json['checkpoints'] as List?)
+            ?.map(
+              (e) => Checkpoint.fromJson((e as Map).cast<String, dynamic>()),
+            )
+            .toList() ??
+        [],
+    artifacts:
+        (json['artifacts'] as List?)
+            ?.map((e) => Artifact.fromJson((e as Map).cast<String, dynamic>()))
+            .toList() ??
+        [],
+    tasks:
+        (json['tasks'] as List?)
+            ?.map((e) => TaskItem.fromJson((e as Map).cast<String, dynamic>()))
+            .toList() ??
+        [],
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1525,9 +1492,9 @@ class McpServerConfig {
     Map<String, String>? headers,
     this.enabled = true,
     this.timeoutMs = 30000,
-  })  : args = args ?? [],
-        env = env ?? {},
-        headers = headers ?? {};
+  }) : args = args ?? [],
+       env = env ?? {},
+       headers = headers ?? {};
 
   bool get isHttp => transport == 'http';
 
@@ -1536,28 +1503,28 @@ class McpServerConfig {
       (isHttp ? url.trim().isNotEmpty : command.trim().isNotEmpty);
 
   String get signature => [
-        name,
-        transport,
-        command,
-        args.join('\u0001'),
-        env.entries.map((e) => '${e.key}=${e.value}').join('\u0001'),
-        url,
-        headers.entries.map((e) => '${e.key}=${e.value}').join('\u0001'),
-        enabled.toString(),
-        timeoutMs.toString(),
-      ].join('\u0002');
+    name,
+    transport,
+    command,
+    args.join('\u0001'),
+    env.entries.map((e) => '${e.key}=${e.value}').join('\u0001'),
+    url,
+    headers.entries.map((e) => '${e.key}=${e.value}').join('\u0001'),
+    enabled.toString(),
+    timeoutMs.toString(),
+  ].join('\u0002');
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'transport': transport,
-        'command': command,
-        'args': args,
-        'env': env,
-        'url': url,
-        'headers': headers,
-        'enabled': enabled,
-        'timeoutMs': timeoutMs,
-      };
+    'name': name,
+    'transport': transport,
+    'command': command,
+    'args': args,
+    'env': env,
+    'url': url,
+    'headers': headers,
+    'enabled': enabled,
+    'timeoutMs': timeoutMs,
+  };
 
   factory McpServerConfig.fromJson(Map<String, dynamic> json) =>
       McpServerConfig(
@@ -1565,12 +1532,14 @@ class McpServerConfig {
         transport: json['transport'] as String? ?? 'stdio',
         command: json['command'] as String? ?? '',
         args: (json['args'] as List?)?.map((e) => e.toString()).toList() ?? [],
-        env: (json['env'] as Map?)?.map(
+        env:
+            (json['env'] as Map?)?.map(
               (k, v) => MapEntry(k.toString(), v.toString()),
             ) ??
             {},
         url: json['url'] as String? ?? '',
-        headers: (json['headers'] as Map?)?.map(
+        headers:
+            (json['headers'] as Map?)?.map(
               (k, v) => MapEntry(k.toString(), v.toString()),
             ) ??
             {},
@@ -1601,22 +1570,21 @@ class ProjectInfo {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'path': path,
-        'archived': archived,
-      };
+    'id': id,
+    'name': name,
+    'path': path,
+    'archived': archived,
+  };
 
   factory ProjectInfo.fromJson(Map<String, dynamic> json) => ProjectInfo(
-        id: json['id'] as String? ?? uniqueId(),
-        name: json['name'] as String? ?? '',
-        path: json['path'] as String? ?? '',
-        archived: json['archived'] as bool? ?? false,
-      );
+    id: json['id'] as String? ?? uniqueId(),
+    name: json['name'] as String? ?? '',
+    path: json['path'] as String? ?? '',
+    archived: json['archived'] as bool? ?? false,
+  );
 
   ProjectInfo copy() => ProjectInfo.fromJson(toJson());
 }
-
 
 /// A named shell configuration for the terminal panel. An empty [shell] uses
 /// the process `$SHELL` (or `COMSPEC` on Windows); an empty [cwd] starts in the
@@ -1637,12 +1605,12 @@ class TerminalProfile {
   }) : env = env ?? {};
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'shell': shell,
-        'cwd': cwd,
-        'env': env,
-      };
+    'id': id,
+    'name': name,
+    'shell': shell,
+    'cwd': cwd,
+    'env': env,
+  };
 
   factory TerminalProfile.fromJson(Map<String, dynamic> json) {
     final raw = json['env'];
@@ -1709,10 +1677,10 @@ class TerminalTabSnapshot {
   });
 
   Map<String, dynamic> toJson() => {
-        'title': title,
-        'profileId': profileId,
-        'cwd': cwd,
-      };
+    'title': title,
+    'profileId': profileId,
+    'cwd': cwd,
+  };
 
   factory TerminalTabSnapshot.fromJson(Map<String, dynamic> json) =>
       TerminalTabSnapshot(
@@ -1756,6 +1724,10 @@ class AppSettings {
 
   /// Settings > General > Interface Layout.
   String interfaceLayout;
+
+  /// False until the first-run setup wizard finishes. An existing settings file
+  /// without the key is treated as complete, so upgrades do not replay setup.
+  bool onboardingComplete;
 
   /// Terminal profiles and the last used one. Empty id means the built-in
   /// shell. `restoreTerminalTabs` recreates tabs (not sessions) next launch.
@@ -1865,6 +1837,7 @@ class AppSettings {
     List<ProjectInfo>? projects,
     this.activeProjectId = '',
     this.interfaceLayout = 'Software Engineering',
+    this.onboardingComplete = false,
     List<TerminalProfile>? terminalProfiles,
     this.terminalProfileId = '',
     this.restoreTerminalTabs = true,
@@ -1903,188 +1876,186 @@ class AppSettings {
     this.updatePublicKey = '',
     this.updateRequireSignature = false,
     this.secretsBackend = '',
-  })  : shortcutOverrides = shortcutOverrides ?? {},
-        customModels = customModels ?? [],
-        mcpServers = mcpServers ?? [],
-        modelApiKeys = modelApiKeys ?? {},
-        terminalProfiles = terminalProfiles ?? [],
-        terminalTabSnapshots = terminalTabSnapshots ?? [],
-        projects = projects ?? [];
+  }) : shortcutOverrides = shortcutOverrides ?? {},
+       customModels = customModels ?? [],
+       mcpServers = mcpServers ?? [],
+       modelApiKeys = modelApiKeys ?? {},
+       terminalProfiles = terminalProfiles ?? [],
+       terminalTabSnapshots = terminalTabSnapshots ?? [],
+       projects = projects ?? [];
 
   Map<String, dynamic> toJson() => {
-        'geminiApiKey': geminiApiKey,
-        'openaiApiKey': openaiApiKey,
-        'openaiBaseUrl': openaiBaseUrl,
-        'modelApiKeys': modelApiKeys,
-        'workspacePath': workspacePath,
-        'autoApproveTools': autoApproveTools,
-        'defaultModelLabel': defaultModelLabel,
-        'customModels': customModels.map((m) => m.toJson()).toList(),
-        'mcpServers': mcpServers.map((s) => s.toJson()).toList(),
-        'checkpointsEnabled': checkpointsEnabled,
-        'maxSubagentDepth': maxSubagentDepth,
-        'browserEnabled': browserEnabled,
-        'browserHeadless': browserHeadless,
-        'browserExecutable': browserExecutable,
-        'globalRules': globalRules,
-        'completionEnabled': completionEnabled,
-        'formatOnSave': formatOnSave,
-        'updateManifestUrl': updateManifestUrl,
-        'workspaceKind': workspaceKind,
-        'workspaceHost': workspaceHost,
-        'workspaceDistro': workspaceDistro,
-        'workspaceContainer': workspaceContainer,
-        'projects': projects.map((p) => p.toJson()).toList(),
-        'activeProjectId': activeProjectId,
-        'interfaceLayout': interfaceLayout,
-        'terminalProfiles': terminalProfiles.map((p) => p.toJson()).toList(),
-        'terminalProfileId': terminalProfileId,
-        'restoreTerminalTabs': restoreTerminalTabs,
-        'terminalTabSnapshots':
-            terminalTabSnapshots.map((t) => t.toJson()).toList(),
-        'automaticUpdates': automaticUpdates,
-        'keepInMenuBar': keepInMenuBar,
-        'preventSleep': preventSleep,
-        'interfaceLanguage': interfaceLanguage,
-        'themeMode': themeMode,
-        'uiContrast': uiContrast,
-        'uiFont': uiFont,
-        'uiFontSize': uiFontSize,
-        'shortcutOverrides': shortcutOverrides,
-        'notificationsEnabled': notificationsEnabled,
-        'notificationSounds': notificationSounds,
-        'notificationVolume': notificationVolume,
-        'searchIgnoreRules': searchIgnoreRules,
-        'commandSandbox': commandSandbox,
-        'sandboxAllowNetwork': sandboxAllowNetwork,
-        'egressBlockByDefault': egressBlockByDefault,
-        'egressAllowedHosts': egressAllowedHosts,
-        'egressAllowedTools': egressAllowedTools,
-        'egressProxy': egressProxy,
-        'requireApprovalForDangerous': requireApprovalForDangerous,
-        'redactSensitiveOutput': redactSensitiveOutput,
-        'scanFileSecrets': scanFileSecrets,
-        'sessionTokenBudget': sessionTokenBudget,
-        'sessionCostBudget': sessionCostBudget,
-        'turnTokenBudget': turnTokenBudget,
-        'gatewayMaxAttempts': gatewayMaxAttempts,
-        'gatewayTimeoutSeconds': gatewayTimeoutSeconds,
-        'modelFallbackLabel': modelFallbackLabel,
-        'allowModelFallback': allowModelFallback,
-        'resumeInterruptedRuns': resumeInterruptedRuns,
-        'selfCheckOnFinish': selfCheckOnFinish,
-        'updatePublicKey': updatePublicKey,
-        'updateRequireSignature': updateRequireSignature,
-        'secretsBackend': secretsBackend,
-      };
+    'geminiApiKey': geminiApiKey,
+    'openaiApiKey': openaiApiKey,
+    'openaiBaseUrl': openaiBaseUrl,
+    'modelApiKeys': modelApiKeys,
+    'workspacePath': workspacePath,
+    'autoApproveTools': autoApproveTools,
+    'defaultModelLabel': defaultModelLabel,
+    'customModels': customModels.map((m) => m.toJson()).toList(),
+    'mcpServers': mcpServers.map((s) => s.toJson()).toList(),
+    'checkpointsEnabled': checkpointsEnabled,
+    'maxSubagentDepth': maxSubagentDepth,
+    'browserEnabled': browserEnabled,
+    'browserHeadless': browserHeadless,
+    'browserExecutable': browserExecutable,
+    'globalRules': globalRules,
+    'completionEnabled': completionEnabled,
+    'formatOnSave': formatOnSave,
+    'updateManifestUrl': updateManifestUrl,
+    'workspaceKind': workspaceKind,
+    'workspaceHost': workspaceHost,
+    'workspaceDistro': workspaceDistro,
+    'workspaceContainer': workspaceContainer,
+    'projects': projects.map((p) => p.toJson()).toList(),
+    'activeProjectId': activeProjectId,
+    'interfaceLayout': interfaceLayout,
+    'onboardingComplete': onboardingComplete,
+    'terminalProfiles': terminalProfiles.map((p) => p.toJson()).toList(),
+    'terminalProfileId': terminalProfileId,
+    'restoreTerminalTabs': restoreTerminalTabs,
+    'terminalTabSnapshots': terminalTabSnapshots
+        .map((t) => t.toJson())
+        .toList(),
+    'automaticUpdates': automaticUpdates,
+    'keepInMenuBar': keepInMenuBar,
+    'preventSleep': preventSleep,
+    'interfaceLanguage': interfaceLanguage,
+    'themeMode': themeMode,
+    'uiContrast': uiContrast,
+    'uiFont': uiFont,
+    'uiFontSize': uiFontSize,
+    'shortcutOverrides': shortcutOverrides,
+    'notificationsEnabled': notificationsEnabled,
+    'notificationSounds': notificationSounds,
+    'notificationVolume': notificationVolume,
+    'searchIgnoreRules': searchIgnoreRules,
+    'commandSandbox': commandSandbox,
+    'sandboxAllowNetwork': sandboxAllowNetwork,
+    'egressBlockByDefault': egressBlockByDefault,
+    'egressAllowedHosts': egressAllowedHosts,
+    'egressAllowedTools': egressAllowedTools,
+    'egressProxy': egressProxy,
+    'requireApprovalForDangerous': requireApprovalForDangerous,
+    'redactSensitiveOutput': redactSensitiveOutput,
+    'scanFileSecrets': scanFileSecrets,
+    'sessionTokenBudget': sessionTokenBudget,
+    'sessionCostBudget': sessionCostBudget,
+    'turnTokenBudget': turnTokenBudget,
+    'gatewayMaxAttempts': gatewayMaxAttempts,
+    'gatewayTimeoutSeconds': gatewayTimeoutSeconds,
+    'modelFallbackLabel': modelFallbackLabel,
+    'allowModelFallback': allowModelFallback,
+    'resumeInterruptedRuns': resumeInterruptedRuns,
+    'selfCheckOnFinish': selfCheckOnFinish,
+    'updatePublicKey': updatePublicKey,
+    'updateRequireSignature': updateRequireSignature,
+    'secretsBackend': secretsBackend,
+  };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
-        geminiApiKey: json['geminiApiKey'] as String? ?? '',
-        openaiApiKey: json['openaiApiKey'] as String? ?? '',
-        openaiBaseUrl:
-            json['openaiBaseUrl'] as String? ?? 'https://api.openai.com/v1',
-        modelApiKeys: (json['modelApiKeys'] as Map?)?.map(
-              (key, value) => MapEntry('$key', '$value'),
-            ) ??
-            <String, String>{},
-        workspacePath: json['workspacePath'] as String? ?? '',
-        autoApproveTools: json['autoApproveTools'] as bool? ?? false,
-        defaultModelLabel:
-            json['defaultModelLabel'] as String? ?? 'Gemini 3 Pro',
-        customModels: (json['customModels'] as List?)
-                ?.map((e) =>
-                    ModelInfo.fromJson((e as Map).cast<String, dynamic>()))
-                .toList() ??
-            [],
-        mcpServers: (json['mcpServers'] as List?)
-                ?.map((e) => McpServerConfig.fromJson(
-                    (e as Map).cast<String, dynamic>()))
-                .toList() ??
-            [],
-        checkpointsEnabled: json['checkpointsEnabled'] as bool? ?? true,
-        maxSubagentDepth: (json['maxSubagentDepth'] as num?)?.toInt() ?? 2,
-        browserEnabled: json['browserEnabled'] as bool? ?? true,
-        browserHeadless: json['browserHeadless'] as bool? ?? true,
-        browserExecutable: json['browserExecutable'] as String? ?? '',
-        globalRules: json['globalRules'] as String? ?? '',
-        completionEnabled: json['completionEnabled'] as bool? ?? true,
-        formatOnSave: json['formatOnSave'] as bool? ?? true,
-        updateManifestUrl: json['updateManifestUrl'] as String? ?? '',
-        workspaceKind: json['workspaceKind'] as String? ?? 'local',
-        workspaceHost: json['workspaceHost'] as String? ?? '',
-        workspaceDistro: json['workspaceDistro'] as String? ?? '',
-        workspaceContainer: json['workspaceContainer'] as String? ?? '',
-        projects: (json['projects'] as List?)
-                ?.map((e) => ProjectInfo.fromJson((e as Map).cast<String, dynamic>()))
-                .toList() ??
-            [],
-        activeProjectId: json['activeProjectId'] as String? ?? '',
-        interfaceLayout:
-            json['interfaceLayout'] as String? ?? 'Software Engineering',
-        terminalProfiles: [
-          for (final item in (json['terminalProfiles'] as List? ?? const []))
-            if (item is Map)
-              TerminalProfile.fromJson(item.cast<String, dynamic>()),
-        ],
-        terminalProfileId: json['terminalProfileId'] as String? ?? '',
-        restoreTerminalTabs: json['restoreTerminalTabs'] as bool? ?? true,
-        terminalTabSnapshots: [
-          for (final item
-              in (json['terminalTabSnapshots'] as List? ?? const []))
-            if (item is Map)
-              TerminalTabSnapshot.fromJson(item.cast<String, dynamic>()),
-        ],
-        automaticUpdates: json['automaticUpdates'] as bool? ?? true,
-        keepInMenuBar: json['keepInMenuBar'] as bool? ?? false,
-        preventSleep: json['preventSleep'] as bool? ?? false,
-        interfaceLanguage:
-            json['interfaceLanguage'] as String? ?? 'System default',
-        themeMode: json['themeMode'] as String? ?? 'dark',
-        uiContrast: json['uiContrast'] as String? ?? 'default',
-        uiFont: json['uiFont'] as String? ?? 'System',
-        uiFontSize: (json['uiFontSize'] as num?)?.toInt() ?? 13,
-        shortcutOverrides: (json['shortcutOverrides'] as Map?)?.map(
-              (key, value) => MapEntry('$key', '$value'),
-            ) ??
-            <String, String>{},
-        notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
-        notificationSounds: json['notificationSounds'] as bool? ?? true,
-        notificationVolume:
-            (json['notificationVolume'] as num?)?.toDouble() ?? 0.6,
-        searchIgnoreRules: json['searchIgnoreRules'] as String? ?? '',
-        commandSandbox: json['commandSandbox'] as String? ?? 'auto',
-        sandboxAllowNetwork: json['sandboxAllowNetwork'] as bool? ?? true,
-        egressBlockByDefault:
-            json['egressBlockByDefault'] as bool? ?? false,
-        egressAllowedHosts: json['egressAllowedHosts'] as String? ?? '',
-        egressAllowedTools:
-            json['egressAllowedTools'] as String? ?? 'web_fetch,browser',
-        egressProxy: json['egressProxy'] as String? ?? '',
-        requireApprovalForDangerous:
-            json['requireApprovalForDangerous'] as bool? ?? true,
-        redactSensitiveOutput:
-            json['redactSensitiveOutput'] as bool? ?? true,
-        scanFileSecrets: json['scanFileSecrets'] as bool? ?? true,
-        sessionTokenBudget:
-            (json['sessionTokenBudget'] as num?)?.toInt() ?? 0,
-        sessionCostBudget:
-            (json['sessionCostBudget'] as num?)?.toDouble() ?? 0,
-        turnTokenBudget: (json['turnTokenBudget'] as num?)?.toInt() ?? 0,
-        gatewayMaxAttempts:
-            (json['gatewayMaxAttempts'] as num?)?.toInt() ?? 4,
-        gatewayTimeoutSeconds:
-            (json['gatewayTimeoutSeconds'] as num?)?.toInt() ?? 180,
-        modelFallbackLabel: json['modelFallbackLabel'] as String? ?? '',
-        allowModelFallback: json['allowModelFallback'] as bool? ?? false,
-        resumeInterruptedRuns:
-            json['resumeInterruptedRuns'] as bool? ?? true,
-        selfCheckOnFinish:
-            json['selfCheckOnFinish'] as bool? ?? false,
-        updatePublicKey: json['updatePublicKey'] as String? ?? '',
-        updateRequireSignature:
-            json['updateRequireSignature'] as bool? ?? false,
-        secretsBackend: json['secretsBackend'] as String? ?? '',
-      );
+    geminiApiKey: json['geminiApiKey'] as String? ?? '',
+    openaiApiKey: json['openaiApiKey'] as String? ?? '',
+    openaiBaseUrl:
+        json['openaiBaseUrl'] as String? ?? 'https://api.openai.com/v1',
+    modelApiKeys:
+        (json['modelApiKeys'] as Map?)?.map(
+          (key, value) => MapEntry('$key', '$value'),
+        ) ??
+        <String, String>{},
+    workspacePath: json['workspacePath'] as String? ?? '',
+    autoApproveTools: json['autoApproveTools'] as bool? ?? false,
+    defaultModelLabel: json['defaultModelLabel'] as String? ?? 'Gemini 3 Pro',
+    customModels:
+        (json['customModels'] as List?)
+            ?.map((e) => ModelInfo.fromJson((e as Map).cast<String, dynamic>()))
+            .toList() ??
+        [],
+    mcpServers:
+        (json['mcpServers'] as List?)
+            ?.map(
+              (e) =>
+                  McpServerConfig.fromJson((e as Map).cast<String, dynamic>()),
+            )
+            .toList() ??
+        [],
+    checkpointsEnabled: json['checkpointsEnabled'] as bool? ?? true,
+    maxSubagentDepth: (json['maxSubagentDepth'] as num?)?.toInt() ?? 2,
+    browserEnabled: json['browserEnabled'] as bool? ?? true,
+    browserHeadless: json['browserHeadless'] as bool? ?? true,
+    browserExecutable: json['browserExecutable'] as String? ?? '',
+    globalRules: json['globalRules'] as String? ?? '',
+    completionEnabled: json['completionEnabled'] as bool? ?? true,
+    formatOnSave: json['formatOnSave'] as bool? ?? true,
+    updateManifestUrl: json['updateManifestUrl'] as String? ?? '',
+    workspaceKind: json['workspaceKind'] as String? ?? 'local',
+    workspaceHost: json['workspaceHost'] as String? ?? '',
+    workspaceDistro: json['workspaceDistro'] as String? ?? '',
+    workspaceContainer: json['workspaceContainer'] as String? ?? '',
+    projects:
+        (json['projects'] as List?)
+            ?.map(
+              (e) => ProjectInfo.fromJson((e as Map).cast<String, dynamic>()),
+            )
+            .toList() ??
+        [],
+    activeProjectId: json['activeProjectId'] as String? ?? '',
+    interfaceLayout:
+        json['interfaceLayout'] as String? ?? 'Software Engineering',
+    onboardingComplete: json['onboardingComplete'] as bool? ?? true,
+    terminalProfiles: [
+      for (final item in (json['terminalProfiles'] as List? ?? const []))
+        if (item is Map) TerminalProfile.fromJson(item.cast<String, dynamic>()),
+    ],
+    terminalProfileId: json['terminalProfileId'] as String? ?? '',
+    restoreTerminalTabs: json['restoreTerminalTabs'] as bool? ?? true,
+    terminalTabSnapshots: [
+      for (final item in (json['terminalTabSnapshots'] as List? ?? const []))
+        if (item is Map)
+          TerminalTabSnapshot.fromJson(item.cast<String, dynamic>()),
+    ],
+    automaticUpdates: json['automaticUpdates'] as bool? ?? true,
+    keepInMenuBar: json['keepInMenuBar'] as bool? ?? false,
+    preventSleep: json['preventSleep'] as bool? ?? false,
+    interfaceLanguage: json['interfaceLanguage'] as String? ?? 'System default',
+    themeMode: json['themeMode'] as String? ?? 'dark',
+    uiContrast: json['uiContrast'] as String? ?? 'default',
+    uiFont: json['uiFont'] as String? ?? 'System',
+    uiFontSize: (json['uiFontSize'] as num?)?.toInt() ?? 13,
+    shortcutOverrides:
+        (json['shortcutOverrides'] as Map?)?.map(
+          (key, value) => MapEntry('$key', '$value'),
+        ) ??
+        <String, String>{},
+    notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
+    notificationSounds: json['notificationSounds'] as bool? ?? true,
+    notificationVolume: (json['notificationVolume'] as num?)?.toDouble() ?? 0.6,
+    searchIgnoreRules: json['searchIgnoreRules'] as String? ?? '',
+    commandSandbox: json['commandSandbox'] as String? ?? 'auto',
+    sandboxAllowNetwork: json['sandboxAllowNetwork'] as bool? ?? true,
+    egressBlockByDefault: json['egressBlockByDefault'] as bool? ?? false,
+    egressAllowedHosts: json['egressAllowedHosts'] as String? ?? '',
+    egressAllowedTools:
+        json['egressAllowedTools'] as String? ?? 'web_fetch,browser',
+    egressProxy: json['egressProxy'] as String? ?? '',
+    requireApprovalForDangerous:
+        json['requireApprovalForDangerous'] as bool? ?? true,
+    redactSensitiveOutput: json['redactSensitiveOutput'] as bool? ?? true,
+    scanFileSecrets: json['scanFileSecrets'] as bool? ?? true,
+    sessionTokenBudget: (json['sessionTokenBudget'] as num?)?.toInt() ?? 0,
+    sessionCostBudget: (json['sessionCostBudget'] as num?)?.toDouble() ?? 0,
+    turnTokenBudget: (json['turnTokenBudget'] as num?)?.toInt() ?? 0,
+    gatewayMaxAttempts: (json['gatewayMaxAttempts'] as num?)?.toInt() ?? 4,
+    gatewayTimeoutSeconds:
+        (json['gatewayTimeoutSeconds'] as num?)?.toInt() ?? 180,
+    modelFallbackLabel: json['modelFallbackLabel'] as String? ?? '',
+    allowModelFallback: json['allowModelFallback'] as bool? ?? false,
+    resumeInterruptedRuns: json['resumeInterruptedRuns'] as bool? ?? true,
+    selfCheckOnFinish: json['selfCheckOnFinish'] as bool? ?? false,
+    updatePublicKey: json['updatePublicKey'] as String? ?? '',
+    updateRequireSignature: json['updateRequireSignature'] as bool? ?? false,
+    secretsBackend: json['secretsBackend'] as String? ?? '',
+  );
 
   String encode() => const JsonEncoder.withIndent('  ').convert(toJson());
 }

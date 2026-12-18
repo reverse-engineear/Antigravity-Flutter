@@ -92,7 +92,12 @@ class PendingQuestion {
   final List<String> options;
   final bool allowFreeform;
   final Completer<String> completer;
-  PendingQuestion(this.question, this.options, this.allowFreeform, this.completer);
+  PendingQuestion(
+    this.question,
+    this.options,
+    this.allowFreeform,
+    this.completer,
+  );
 }
 
 T? _firstOrNull<T>(Iterable<T> items) {
@@ -197,8 +202,8 @@ class AppState extends ChangeNotifier {
 
   TerminalTab? get terminalTab =>
       terminalTabs.isEmpty || activeTerminal >= terminalTabs.length
-          ? null
-          : terminalTabs[activeTerminal];
+      ? null
+      : terminalTabs[activeTerminal];
 
   List<String> get terminalLog => terminalTab?.log ?? const [];
 
@@ -250,10 +255,10 @@ class AppState extends ChangeNotifier {
   final EditorRecovery editorRecovery;
 
   BudgetLimits get budgetLimits => BudgetLimits(
-        sessionTokens: settings.sessionTokenBudget,
-        sessionCost: settings.sessionCostBudget,
-        turnTokens: settings.turnTokenBudget,
-      );
+    sessionTokens: settings.sessionTokenBudget,
+    sessionCost: settings.sessionCostBudget,
+    turnTokens: settings.turnTokenBudget,
+  );
 
   void setSessionTokenBudget(int value) {
     settings.sessionTokenBudget = value < 0 ? 0 : value;
@@ -296,10 +301,10 @@ class AppState extends ChangeNotifier {
     SecretVault? vault,
     RunStore? runStore,
     this.clientOverride,
-  })  : hub = hub ?? AutomationHub(),
-        vault = vault ?? SecretVault(settingsStore.storage),
-        runStore = runStore ?? RunStore(settingsStore.storage),
-        editorRecovery = EditorRecovery(settingsStore.storage) {
+  }) : hub = hub ?? AutomationHub(),
+       vault = vault ?? SecretVault(settingsStore.storage),
+       runStore = runStore ?? RunStore(settingsStore.storage),
+       editorRecovery = EditorRecovery(settingsStore.storage) {
     this.hub.onPermissionRequest = _requestPermission;
   }
 
@@ -432,8 +437,7 @@ class AppState extends ChangeNotifier {
       settings.geminiApiKey,
       settings.openaiApiKey,
       ...settings.modelApiKeys.values,
-      for (final server in settings.mcpServers)
-        ...server.headers.values,
+      for (final server in settings.mcpServers) ...server.headers.values,
       for (final server in settings.mcpServers) ...server.env.values,
     ]);
     if (vault.stripFromSettings) {
@@ -443,8 +447,9 @@ class AppState extends ChangeNotifier {
     }
     runStore.redactor = redactor;
     await runStore.load();
-    interruptedRun =
-        settings.resumeInterruptedRuns ? runStore.interrupted : null;
+    interruptedRun = settings.resumeInterruptedRuns
+        ? runStore.interrupted
+        : null;
     CrashReporter.install(
       directory: settingsStore.storage.directoryPath ?? '',
       appVersion: kAppVersion,
@@ -454,8 +459,9 @@ class AppState extends ChangeNotifier {
 
     gatewayPolicy = GatewayPolicy(
       maxAttempts: settings.gatewayMaxAttempts.clamp(1, 8).toInt(),
-      attemptTimeout:
-          Duration(seconds: settings.gatewayTimeoutSeconds.clamp(20, 600)),
+      attemptTimeout: Duration(
+        seconds: settings.gatewayTimeoutSeconds.clamp(20, 600),
+      ),
     );
     sandboxMode = await CommandSandbox.detect(
       requested: settings.commandSandbox,
@@ -495,14 +501,14 @@ class AppState extends ChangeNotifier {
     final storage = settingsStore.storage;
     final savedTokens = await storage.readJson('mcp_oauth.json');
     mcpOauth.store.load(savedTokens);
-    mcpOauth.onChanged = () => unawaited(
-          storage.writeJson('mcp_oauth.json', mcpOauth.store.toJson()),
-        );
+    mcpOauth.onChanged = () =>
+        unawaited(storage.writeJson('mcp_oauth.json', mcpOauth.store.toJson()));
     mcp.authorization = (url) => mcpOauth.headersFor(url);
     mcp.onUnauthorized = (name) {
       hub.inbox.add(
         title: 'Sign in to $name',
-        body: 'The MCP server $name requires authorization before it can be '
+        body:
+            'The MCP server $name requires authorization before it can be '
             'used. Open Settings → MCP servers and press Sign in.',
         kind: 'auth',
         source: 'mcp:$name',
@@ -584,8 +590,8 @@ class AppState extends ChangeNotifier {
       final conversation = _newConversationObject()
         ..title = item.title.isEmpty
             ? item.prompt.length > 58
-                ? '${item.prompt.substring(0, 58)}\u2026'
-                : item.prompt
+                  ? '${item.prompt.substring(0, 58)}\u2026'
+                  : item.prompt
             : item.title;
       conversations.insert(0, conversation);
       current = conversation;
@@ -749,6 +755,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Completion of the first-run wizard. Persisted immediately through the
+  /// normal debounce, so a crash during setup replays the wizard instead of
+  /// dropping the user into an unconfigured shell.
+  void completeOnboarding() {
+    settings.onboardingComplete = true;
+    // Before `init()` the live settings object is not yet the store's object;
+    // writing both makes the flag persist from either state and is a no-op
+    // afterwards (they are the same instance).
+    settingsStore.settings.onboardingComplete = true;
+    _persist();
+    notifyListeners();
+  }
+
+  String _seededPrompt = '';
+
+  /// A sample task chosen in onboarding, consumed once by the composer so the
+  /// first prompt is prefilled instead of sent automatically (the user still
+  /// decides whether to run it).
+  void seedPrompt(String text) {
+    _seededPrompt = text.trim();
+  }
+
+  String takeSeededPrompt() {
+    final text = _seededPrompt;
+    _seededPrompt = '';
+    return text;
+  }
+
   void updateWorkspace(String path) {
     final previous = settings.workspacePath;
     settings.workspacePath = path;
@@ -865,7 +899,9 @@ class AppState extends ChangeNotifier {
       settings.activeProjectId = settings.projects.isEmpty
           ? ''
           : settings.projects.first.id;
-      final next = settings.projects.isEmpty ? '' : settings.projects.first.path;
+      final next = settings.projects.isEmpty
+          ? ''
+          : settings.projects.first.path;
       settings.workspacePath = next;
       if (current != null) current!.workspace = next;
       _configureFs();
@@ -946,15 +982,15 @@ class AppState extends ChangeNotifier {
 
   /// The configured workspace target, built from the primitive settings.
   WorkspaceTarget get workspaceTarget => WorkspaceTarget(
-        kind: WorkspaceKind.values.firstWhere(
-          (kind) => kind.name == settings.workspaceKind,
-          orElse: () => WorkspaceKind.local,
-        ),
-        root: settings.workspacePath,
-        host: settings.workspaceHost,
-        distro: settings.workspaceDistro,
-        container: settings.workspaceContainer,
-      );
+    kind: WorkspaceKind.values.firstWhere(
+      (kind) => kind.name == settings.workspaceKind,
+      orElse: () => WorkspaceKind.local,
+    ),
+    root: settings.workspacePath,
+    host: settings.workspaceHost,
+    distro: settings.workspaceDistro,
+    container: settings.workspaceContainer,
+  );
 
   /// Points the workspace at a local folder, an SSH host, a WSL distribution or
   /// a running container. The filesystem is rebuilt immediately so the tree and
@@ -1036,8 +1072,7 @@ class AppState extends ChangeNotifier {
     String path,
     int offset,
     String text,
-  ) =>
-      lsp.completions(path, offset, text);
+  ) => lsp.completions(path, offset, text);
 
   Future<String> lspHover(String path, int offset, String text) =>
       lsp.hover(path, offset, text);
@@ -1046,8 +1081,7 @@ class AppState extends ChangeNotifier {
     String path,
     int offset,
     String text,
-  ) =>
-      lsp.references(path, offset, text);
+  ) => lsp.references(path, offset, text);
 
   Future<List<LspSymbol>> lspSymbols(String path, String text) =>
       lsp.symbolsFor(path, text);
@@ -1059,37 +1093,28 @@ class AppState extends ChangeNotifier {
     String path,
     int offset,
     String text,
-  ) =>
-      lsp.definition(path, offset, text);
+  ) => lsp.definition(path, offset, text);
 
   /// Formats through the language server, returning `null` when no server is
   /// available or it has no formatter.
-  Future<String?> lspFormat(String path, String text) =>
-      lsp.format(path, text);
+  Future<String?> lspFormat(String path, String text) => lsp.format(path, text);
 
   Future<({LspWorkspaceEdit edit, String error, String server})> lspRename(
     String path,
     int offset,
     String text,
     String newName,
-  ) =>
-      lsp.rename(path, offset, text, newName);
+  ) => lsp.rename(path, offset, text, newName);
 
   Future<({List<LspCodeAction> actions, String error, String server})>
-      lspCodeActions(
-    String path,
-    int offset,
-    String text, {
-    int? endOffset,
-  }) =>
-          lsp.codeActions(path, offset, text, endOffset: endOffset);
+  lspCodeActions(String path, int offset, String text, {int? endOffset}) =>
+      lsp.codeActions(path, offset, text, endOffset: endOffset);
 
   Future<String> lspExecuteCommand(
     String path,
     String command,
     List<dynamic> arguments,
-  ) =>
-      lsp.executeCommand(path, command, arguments);
+  ) => lsp.executeCommand(path, command, arguments);
 
   /// Git runs through the workspace backend, so a remote checkout is a normal
   /// repository: `fs` is passed when the target is not local.
@@ -1141,22 +1166,31 @@ class AppState extends ChangeNotifier {
   }
 
   Future<String?> commitGit(String message) async {
-    final result =
-        await commitChanges(settings.workspacePath, message, fs: _gitFs);
+    final result = await commitChanges(
+      settings.workspacePath,
+      message,
+      fs: _gitFs,
+    );
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> switchGitBranch(String branch) async {
-    final result =
-        await switchBranch(settings.workspacePath, branch, fs: _gitFs);
+    final result = await switchBranch(
+      settings.workspacePath,
+      branch,
+      fs: _gitFs,
+    );
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> createGitBranch(String branch) async {
-    final result =
-        await createBranch(settings.workspacePath, branch, fs: _gitFs);
+    final result = await createBranch(
+      settings.workspacePath,
+      branch,
+      fs: _gitFs,
+    );
     await refreshGit();
     return result.ok ? null : result.output;
   }
@@ -1232,8 +1266,11 @@ class AppState extends ChangeNotifier {
   Future<String?> pullGit() async {
     final remote = await currentGitRemote();
     final auth = await _gitAuthFor(remote);
-    final result =
-        await pullBranch(settings.workspacePath, fs: _gitFs, auth: auth);
+    final result = await pullBranch(
+      settings.workspacePath,
+      fs: _gitFs,
+      auth: auth,
+    );
     await refreshGit();
     return _gitFailure(remote, result, auth);
   }
@@ -1241,8 +1278,11 @@ class AppState extends ChangeNotifier {
   Future<String?> fetchGit() async {
     final remote = await currentGitRemote();
     final auth = await _gitAuthFor(remote);
-    final result =
-        await fetchRemote(settings.workspacePath, fs: _gitFs, auth: auth);
+    final result = await fetchRemote(
+      settings.workspacePath,
+      fs: _gitFs,
+      auth: auth,
+    );
     await refreshGit();
     return _gitFailure(remote, result, auth);
   }
@@ -1251,19 +1291,26 @@ class AppState extends ChangeNotifier {
       readGitLog(settings.workspacePath, limit: limit, fs: _gitFs);
 
   Future<String> gitBlame(String path) async {
-    final result =
-        await readGitBlame(settings.workspacePath, path, fs: _gitFs);
+    final result = await readGitBlame(settings.workspacePath, path, fs: _gitFs);
     return result.ok ? result.output : result.output;
   }
 
   Future<String?> mergeGit(String branch) async {
-    final result = await mergeBranch(settings.workspacePath, branch, fs: _gitFs);
+    final result = await mergeBranch(
+      settings.workspacePath,
+      branch,
+      fs: _gitFs,
+    );
     await refreshGit();
     return result.ok ? null : result.output;
   }
 
   Future<String?> rebaseGit(String branch) async {
-    final result = await rebaseBranch(settings.workspacePath, branch, fs: _gitFs);
+    final result = await rebaseBranch(
+      settings.workspacePath,
+      branch,
+      fs: _gitFs,
+    );
     await refreshGit();
     return result.ok ? null : result.output;
   }
@@ -1294,8 +1341,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<String?> markGitConflictResolved(String path) async {
-    final result =
-        await markConflictResolved(settings.workspacePath, path, fs: _gitFs);
+    final result = await markConflictResolved(
+      settings.workspacePath,
+      path,
+      fs: _gitFs,
+    );
     await refreshGit();
     return result.ok ? null : result.output;
   }
@@ -1307,8 +1357,11 @@ class AppState extends ChangeNotifier {
       readGitStashes(settings.workspacePath, fs: _gitFs);
 
   Future<String?> stashGit({String message = ''}) async {
-    final result =
-        await stashSave(settings.workspacePath, message: message, fs: _gitFs);
+    final result = await stashSave(
+      settings.workspacePath,
+      message: message,
+      fs: _gitFs,
+    );
     await refreshGit();
     return result.ok ? null : result.output;
   }
@@ -1376,7 +1429,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<String?> removeGitWorktree(String path) async {
-    final result = await removeWorktree(settings.workspacePath, path, fs: _gitFs);
+    final result = await removeWorktree(
+      settings.workspacePath,
+      path,
+      fs: _gitFs,
+    );
     await refreshGit();
     return result.ok ? null : result.output;
   }
@@ -1397,8 +1454,10 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> reloadRules() async {
-    rules =
-        await loadProjectRules(settings.workspacePath, settings.globalRules);
+    rules = await loadProjectRules(
+      settings.workspacePath,
+      settings.globalRules,
+    );
     notifyListeners();
   }
 
@@ -1554,8 +1613,8 @@ class AppState extends ChangeNotifier {
     if (cwd.startsWith('~/')) {
       cwd = '${home.isEmpty ? '.' : home}/${cwd.substring(2)}';
     }
-    final absolute = cwd.startsWith('/') ||
-        RegExp(r'^[A-Za-z]:[\\/]').hasMatch(cwd);
+    final absolute =
+        cwd.startsWith('/') || RegExp(r'^[A-Za-z]:[\\/]').hasMatch(cwd);
     if (absolute || settings.workspacePath.trim().isEmpty) return cwd;
     return '${settings.workspacePath.replaceAll(RegExp(r'/+$'), '')}/$cwd';
   }
@@ -1563,8 +1622,9 @@ class AppState extends ChangeNotifier {
   /// Adds or updates a profile. Tabs already running keep their session; the
   /// next start (or an explicit switch) uses the new values.
   void saveTerminalProfile(TerminalProfile profile) {
-    final index = settings.terminalProfiles
-        .indexWhere((item) => item.id == profile.id);
+    final index = settings.terminalProfiles.indexWhere(
+      (item) => item.id == profile.id,
+    );
     if (index >= 0) {
       settings.terminalProfiles[index] = profile;
     } else {
@@ -1701,9 +1761,10 @@ class AppState extends ChangeNotifier {
       WorkspaceKind.ssh => 'ssh',
       WorkspaceKind.wsl => 'wsl',
       WorkspaceKind.container => 'docker',
-      WorkspaceKind.local => Platform.isWindows
-          ? 'cmd'
-          : (Platform.environment['SHELL'] ?? 'sh').split('/').last,
+      WorkspaceKind.local =>
+        Platform.isWindows
+            ? 'cmd'
+            : (Platform.environment['SHELL'] ?? 'sh').split('/').last,
     };
     return terminalTabs.isEmpty ? shell : '$shell ${terminalTabs.length + 1}';
   }
@@ -1731,7 +1792,8 @@ class AppState extends ChangeNotifier {
   int shareTerminalTranscript({int maxLines = 200}) {
     final transcript = terminalTranscript(maxLines: maxLines);
     if (transcript.trim().isEmpty) return 0;
-    final text = 'Terminal output shared with the agent '
+    final text =
+        'Terminal output shared with the agent '
         '(${terminalTab?.title ?? 'shell'}, last '
         '${transcript.split('\n').length} lines):\n\n```\n$transcript\n```';
     if (streaming) {
@@ -1825,7 +1887,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       final client = LlmService(settings).clientFor(selectedModel);
-      final prompt = '''
+      final prompt =
+          '''
 Complete the code at the cursor. Reply with only the text to insert, no
 Markdown fences, no explanation. Match the surrounding style.
 
@@ -1981,11 +2044,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           mode: ProcessStartMode.detached,
         );
       } else {
-        await Process.start(
-          'xdg-open',
-          [target],
-          mode: ProcessStartMode.detached,
-        );
+        await Process.start('xdg-open', [
+          target,
+        ], mode: ProcessStartMode.detached);
       }
     } catch (error) {
       throw StateError('Could not open a browser: $error');
@@ -2040,7 +2101,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
   }
 
   /// The most recent user prompt, used to seed the battle dialog.
-  String get lastUserPrompt {    final messages = current?.messages ?? const <ChatMessage>[];
+  String get lastUserPrompt {
+    final messages = current?.messages ?? const <ChatMessage>[];
     for (var i = messages.length - 1; i >= 0; i--) {
       if (messages[i].role == ChatRole.user) return messages[i].text;
     }
@@ -2296,8 +2358,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             selector: selector,
             text: text,
             timeout: Duration(
-              milliseconds:
-                  (args['timeout_ms'] as num?)?.toInt() ?? 15000,
+              milliseconds: (args['timeout_ms'] as num?)?.toInt() ?? 15000,
             ),
           );
           return ToolResult(
@@ -2343,9 +2404,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         case 'browser_new_tab':
           final tab = await session.newTab(args['url']?.toString() ?? '');
           final outline = await session.snapshot();
-          return ToolResult(
-            _clipBrowser('Opened tab ${tab.id}\n\n$outline'),
-          );
+          return ToolResult(_clipBrowser('Opened tab ${tab.id}\n\n$outline'));
         case 'browser_select_tab':
           final reference = args['tab']?.toString().trim() ?? '';
           if (reference.isEmpty) {
@@ -2468,8 +2527,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     if (conversation.messages.where((m) => m.role == ChatRole.user).length ==
         _steering.length) {
       final first = _steering.first.text;
-      conversation.title =
-          first.length > 58 ? '${first.substring(0, 58)}\u2026' : first;
+      conversation.title = first.length > 58
+          ? '${first.substring(0, 58)}\u2026'
+          : first;
     }
     conversation.updatedAt = DateTime.now();
     _steering.clear();
@@ -2497,8 +2557,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     );
     if (conversation.messages.where((m) => m.role == ChatRole.user).length ==
         1) {
-      conversation.title =
-          trimmed.length > 58 ? '${trimmed.substring(0, 58)}\u2026' : trimmed;
+      conversation.title = trimmed.length > 58
+          ? '${trimmed.substring(0, 58)}\u2026'
+          : trimmed;
     }
     conversation.updatedAt = DateTime.now();
     _persist();
@@ -2525,45 +2586,49 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
   }
 
   List<ToolSpec> _toolSpecs(int depth) => [
-        // The visible task list belongs to the parent conversation; children
-        // return findings in their transcript instead.
-        ...(depth == 0
-            ? kToolSpecs
-            : kToolSpecs.where((spec) => spec.name != 'update_tasks')),
-        // Web access and recall are safe for children; definitions, scheduling
-        // and permissions stay with the parent. Feature flags gate each family.
-        ...kAutomationToolSpecs.where(
-          (spec) =>
-              (depth == 0 ||
-                  const {'search_web', 'read_url_content', 'recall', 'remember'}
-                      .contains(spec.name)) &&
-              hub.toolEnabled(spec.name),
-        ),
-        ...mcp.toolSpecs,
-        // The parent agent drives the same Chromium tab a browser subagent
-        // would; without these it can only delegate.
-        if (depth == 0 && settings.browserEnabled) ...kBrowserToolSpecs,
-        if (depth == 0) kDevPipelineSpec,
-        if (depth < settings.maxSubagentDepth) kSpawnSubagentSpec,
-      ];
+    // The visible task list belongs to the parent conversation; children
+    // return findings in their transcript instead.
+    ...(depth == 0
+        ? kToolSpecs
+        : kToolSpecs.where((spec) => spec.name != 'update_tasks')),
+    // Web access and recall are safe for children; definitions, scheduling
+    // and permissions stay with the parent. Feature flags gate each family.
+    ...kAutomationToolSpecs.where(
+      (spec) =>
+          (depth == 0 ||
+              const {
+                'search_web',
+                'read_url_content',
+                'recall',
+                'remember',
+              }.contains(spec.name)) &&
+          hub.toolEnabled(spec.name),
+    ),
+    ...mcp.toolSpecs,
+    // The parent agent drives the same Chromium tab a browser subagent
+    // would; without these it can only delegate.
+    if (depth == 0 && settings.browserEnabled) ...kBrowserToolSpecs,
+    if (depth == 0) kDevPipelineSpec,
+    if (depth < settings.maxSubagentDepth) kSpawnSubagentSpec,
+  ];
 
   List<ToolSpec> _toolSpecsFor(SubagentKind kind, int depth) =>
       kind == SubagentKind.browser
-          ? [
-              ...kBrowserToolSpecs,
-              kToolSpecs.firstWhere((spec) => spec.name == 'read_file'),
-            ]
-          : _toolSpecs(depth);
+      ? [
+          ...kBrowserToolSpecs,
+          kToolSpecs.firstWhere((spec) => spec.name == 'read_file'),
+        ]
+      : _toolSpecs(depth);
 
   static bool _isMutating(ToolCallRecord call) => isMutatingTool(call.name);
 
   /// Reads never need a prompt; Accept-edits auto-approves file edits; every
   /// other mutating tool follows the global auto-approve setting.
   bool _needsApproval(ToolCallRecord call) => needsApproval(
-        mode: mode,
-        autoApprove: settings.autoApproveTools,
-        toolName: call.name,
-      );
+    mode: mode,
+    autoApprove: settings.autoApproveTools,
+    toolName: call.name,
+  );
 
   /// Builds the execution-layer runner with the current sandbox and redaction
   /// policy. `confirmDangerous` is intentionally left unset: the agent loop
@@ -2571,27 +2636,27 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
   /// therefore refuses destructive commands instead of inheriting a blanket
   /// approval.
   EgressPolicy get egressPolicy => EgressPolicy.fromSettings(
-        blockByDefault: settings.egressBlockByDefault,
-        allowedHosts: settings.egressAllowedHosts,
-        allowedTools: settings.egressAllowedTools,
-        proxy: settings.egressProxy,
-      );
+    blockByDefault: settings.egressBlockByDefault,
+    allowedHosts: settings.egressAllowedHosts,
+    allowedTools: settings.egressAllowedTools,
+    proxy: settings.egressProxy,
+  );
 
   ToolRunner _toolRunner({ChangeJournal? journal}) => ToolRunner(
-        settings.workspacePath,
-        journal: journal,
-        fs: fs,
-        sandboxMode: sandboxMode,
-        // Block-by-default also closes the command sandbox's network unless
-        // run_command itself is on the allowlist.
-        sandboxAllowNetwork: settings.sandboxAllowNetwork &&
-            egressPolicy.toolAllowed('run_command'),
-        egress: egressPolicy,
-        mode: mode,
-        redactor: redactor,
-        redactOutput: settings.redactSensitiveOutput,
-        scanSecrets: settings.scanFileSecrets,
-      );
+    settings.workspacePath,
+    journal: journal,
+    fs: fs,
+    sandboxMode: sandboxMode,
+    // Block-by-default also closes the command sandbox's network unless
+    // run_command itself is on the allowlist.
+    sandboxAllowNetwork:
+        settings.sandboxAllowNetwork && egressPolicy.toolAllowed('run_command'),
+    egress: egressPolicy,
+    mode: mode,
+    redactor: redactor,
+    redactOutput: settings.redactSensitiveOutput,
+    scanSecrets: settings.scanFileSecrets,
+  );
 
   /// Commands and MCP tools can write anywhere, so their checkpoint needs a
   /// bounded workspace snapshot; direct file tools only need their target.
@@ -2609,12 +2674,17 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final raw = args['options'];
     final options = raw is List
         ? raw
-            .map((option) => option.toString().trim())
-            .where((option) => option.isNotEmpty)
-            .toList()
+              .map((option) => option.toString().trim())
+              .where((option) => option.isNotEmpty)
+              .toList()
         : <String>[];
     final completer = Completer<String>();
-    pendingQuestion = PendingQuestion(question, options, options.isEmpty, completer);
+    pendingQuestion = PendingQuestion(
+      question,
+      options,
+      options.isEmpty,
+      completer,
+    );
     runStatus = 'Waiting for an answer';
     notifyListeners();
     final answer = await completer.future;
@@ -2635,7 +2705,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
   /// workspace and registered as an artifact, so "read more" is a real path.
   static const int toolOutputBudget = 24000;
 
-  Future<ToolResult> _budgetToolOutput(ToolResult result, String toolName) async {
+  Future<ToolResult> _budgetToolOutput(
+    ToolResult result,
+    String toolName,
+  ) async {
     final clipped = clipToolOutput(result.output, budget: toolOutputBudget);
     if (!clipped.clipped) return result;
     final stamp = DateTime.now().microsecondsSinceEpoch;
@@ -2644,7 +2717,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     try {
       final error = await fs.write(relative, result.output);
       if (error == null) {
-        note = '\n\nFull output saved to `$relative` '
+        note =
+            '\n\nFull output saved to `$relative` '
             '(${result.output.length} characters).';
         final conversation = current;
         if (conversation != null) {
@@ -2685,24 +2759,26 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     notifyListeners();
     ToolResult result;
     try {
-      result = await runner.run(
-        'run_command',
-        {'CommandLine': check.command, 'Cwd': settings.workspacePath},
-      );
+      result = await runner.run('run_command', {
+        'CommandLine': check.command,
+        'Cwd': settings.workspacePath,
+      });
     } catch (error) {
       result = ToolResult('$error', failed: true);
     }
     final exit = result.exitCode;
     final passed = !result.failed && (exit ?? 0) == 0;
     final output = result.output.trim();
-    final clipped =
-        output.length > 2000 ? '${output.substring(0, 2000)}…' : output;
+    final clipped = output.length > 2000
+        ? '${output.substring(0, 2000)}…'
+        : output;
     conversation.messages.add(
       ChatMessage(
         id: uniqueId(),
         role: ChatRole.assistant,
         modelLabel: selectedModel.label,
-        text: '[Self-check] ${check.label} ${passed ? 'passed' : 'failed'} '
+        text:
+            '[Self-check] ${check.label} ${passed ? 'passed' : 'failed'} '
             '(${check.command}, exit ${exit ?? 'n/a'}).\n\n$clipped',
       ),
     );
@@ -2752,7 +2828,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     } else if (name.startsWith('mcp__')) {
       final raw = await mcp.call(name, args);
       result = ToolResult(
-        wrapUntrusted('mcp:${name.split('__').length > 1 ? name.split('__')[1] : 'mcp'}', raw.output),
+        wrapUntrusted(
+          'mcp:${name.split('__').length > 1 ? name.split('__')[1] : 'mcp'}',
+          raw.output,
+        ),
         exitCode: raw.exitCode,
         diff: raw.diff,
         failed: raw.failed,
@@ -2774,7 +2853,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             : const {},
       );
     } else if (hub.handles(name)) {
-      result = await hub.handle(
+      result =
+          await hub.handle(
             name,
             args,
             workspacePath: settings.workspacePath.isEmpty
@@ -2787,7 +2867,11 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           ToolResult('Tool "$name" is not available.', failed: true);
       _persist();
     } else {
-      result = await runner.run(name, args, dangerousApproved: dangerousApproved);
+      result = await runner.run(
+        name,
+        args,
+        dangerousApproved: dangerousApproved,
+      );
     }
     var finalResult = result;
     if (!result.failed &&
@@ -2816,8 +2900,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         : settings.workspacePath;
     final root = workspace.replaceAll('\\', '/');
     final clean = raw.replaceAll('\\', '/');
-    final absolute = clean.startsWith('/') ||
-            RegExp(r'^[a-zA-Z]:').hasMatch(clean)
+    final absolute =
+        clean.startsWith('/') || RegExp(r'^[a-zA-Z]:').hasMatch(clean)
         ? clean
         : (root.endsWith('/') ? '$root$clean' : '$root/$clean');
     final relative = workspaceRelativePath(root, absolute) ?? raw;
@@ -2872,10 +2956,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         }
         final result = await _toolRunner(journal: _activeJournal).run(
           'run_command',
-          {
-            'CommandLine': command,
-            'WaitMsBeforeAsync': timeout.inMilliseconds,
-          },
+          {'CommandLine': command, 'WaitMsBeforeAsync': timeout.inMilliseconds},
         );
         return FsCommandResult(result.output, result.exitCode ?? -1);
       },
@@ -2911,9 +2992,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final buffer = StringBuffer();
     await for (final event in client.stream(
       model: selectedModel,
-      history: [
-        ChatMessage(id: uniqueId(), role: ChatRole.user, text: user),
-      ],
+      history: [ChatMessage(id: uniqueId(), role: ChatRole.user, text: user)],
       systemPrompt: system,
       tools: const [],
     )) {
@@ -2969,34 +3048,34 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final writeRegistry = <String, String>{};
 
     SubagentRunner runnerFor(SubagentKind kind) => SubagentRunner(
-          settings: settings,
-          model: selectedModel,
-          workspace: settings.workspacePath,
-          rules: rules.compose(),
-          conversationId: current?.id,
-          depth: depth + 1,
-          maxSteps: kind == SubagentKind.browser ? 14 : 10,
-          toolSpecs: _toolSpecsFor(kind, depth + 1),
-          isCancelled: () => _run?.cancelled ?? false,
-          writeRegistry: writeRegistry,
-          onUsage: (input, output, cached) =>
-              _recordUsage(selectedModel.modelId, input, output, cached),
-          onUpdate: (run) {
-            if (!subagentRuns.contains(run)) {
-              subagentRuns.add(run);
-              while (subagentRuns.length > 32) {
-                subagentRuns.removeAt(0);
-              }
-            }
-            _notifyThrottled();
-          },
-          execute: (name, callArgs) => _executeTool(
-            name,
-            callArgs,
-            depth + 1,
-            _toolRunner(journal: _activeJournal),
-          ),
-        );
+      settings: settings,
+      model: selectedModel,
+      workspace: settings.workspacePath,
+      rules: rules.compose(),
+      conversationId: current?.id,
+      depth: depth + 1,
+      maxSteps: kind == SubagentKind.browser ? 14 : 10,
+      toolSpecs: _toolSpecsFor(kind, depth + 1),
+      isCancelled: () => _run?.cancelled ?? false,
+      writeRegistry: writeRegistry,
+      onUsage: (input, output, cached) =>
+          _recordUsage(selectedModel.modelId, input, output, cached),
+      onUpdate: (run) {
+        if (!subagentRuns.contains(run)) {
+          subagentRuns.add(run);
+          while (subagentRuns.length > 32) {
+            subagentRuns.removeAt(0);
+          }
+        }
+        _notifyThrottled();
+      },
+      execute: (name, callArgs) => _executeTool(
+        name,
+        callArgs,
+        depth + 1,
+        _toolRunner(journal: _activeJournal),
+      ),
+    );
 
     runStatus = tasks.length == 1
         ? 'Running subagent'
@@ -3006,11 +3085,12 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     // General subagents run in parallel; browser subagents share one tab, so
     // they run one after another while the general batch is in flight.
     final generalTasks = tasks.where((t) => t.kind != SubagentKind.browser);
-    final browserTasks =
-        tasks.where((t) => t.kind == SubagentKind.browser).toList();
-    final generalFuture = runnerFor(SubagentKind.general).runAll(
-      generalTasks.toList(),
-    );
+    final browserTasks = tasks
+        .where((t) => t.kind == SubagentKind.browser)
+        .toList();
+    final generalFuture = runnerFor(
+      SubagentKind.general,
+    ).runAll(generalTasks.toList());
     final browserFuture = () async {
       final results = <SubagentRun>[];
       final runner = runnerFor(SubagentKind.browser);
@@ -3065,8 +3145,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     if (calls.length == 1) {
       final call = calls.single;
       final summary = call.summary;
-      final detail =
-          summary.length > 60 ? '${summary.substring(0, 60)}\u2026' : summary;
+      final detail = summary.length > 60
+          ? '${summary.substring(0, 60)}\u2026'
+          : summary;
       return 'Before ${call.name}${detail.isEmpty ? '' : ' \u00b7 $detail'}';
     }
     return 'Before ${calls.length} tool calls';
@@ -3118,12 +3199,12 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final service = LlmService(settings);
     final runner = _toolRunner();
     final client = ResilientLlmClient(
-      factory: () =>
-          clientOverride?.call() ?? service.clientFor(selectedModel),
+      factory: () => clientOverride?.call() ?? service.clientFor(selectedModel),
       policy: gatewayPolicy,
       isCancelled: () => run.cancelled,
       onRetry: (failure, delay, attempt) {
-        runStatus = 'Retrying ${failure.kind.name} in '
+        runStatus =
+            'Retrying ${failure.kind.name} in '
             '${delay.inSeconds}s (attempt ${attempt + 1})';
         _notifyThrottled();
       },
@@ -3163,14 +3244,15 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           sessionCost: sessionCost,
           estimatedTurnTokens:
               estimateHistoryTokens(conversation.messages) +
-                  estimateTokens(systemPrompt),
+              estimateTokens(systemPrompt),
         );
         if (budgetStop != null) {
           conversation.messages.add(
             ChatMessage(
               id: uniqueId(),
               role: ChatRole.assistant,
-              text: 'Stopped before sending another request. '
+              text:
+                  'Stopped before sending another request. '
                   '${budgetStop.reason}\n\n${budgetStop.hint}',
               isError: true,
             ),
@@ -3225,8 +3307,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             case LlmFailure(:final message):
               failed = true;
               assistant.isError = true;
-              assistant.text =
-                  textBuffer.isEmpty ? message : '$textBuffer\n\n$message';
+              assistant.text = textBuffer.isEmpty
+                  ? message
+                  : '$textBuffer\n\n$message';
               runStatus = 'Error';
               break;
           }
@@ -3252,7 +3335,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
               ChatMessage(
                 id: uniqueId(),
                 role: ChatRole.user,
-                text: '[Fallback] The configured model was unavailable. '
+                text:
+                    '[Fallback] The configured model was unavailable. '
                     'Continue this turn with ${fallback.label}.',
               ),
             );
@@ -3287,7 +3371,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         final ordered = orderToolCalls(calls);
         if (ordered.duplicates.isNotEmpty) {
           assistant.toolCalls = ordered.unique;
-          runStatus = 'Skipped ${ordered.duplicates.length} duplicate '
+          runStatus =
+              'Skipped ${ordered.duplicates.length} duplicate '
               'tool call${ordered.duplicates.length == 1 ? '' : 's'}';
           notifyListeners();
         }
@@ -3326,7 +3411,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
                   role: ChatRole.tool,
                   toolCallId: call.id,
                   toolName: call.name,
-                  text: 'Plan mode is read-only. Present the change as a plan '
+                  text:
+                      'Plan mode is read-only. Present the change as a plan '
                       'for the user to approve by switching modes.',
                 ),
               );
@@ -3337,7 +3423,11 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             // A call with missing or unparseable arguments never reaches the
             // approval prompt or the runner. The tool result explains the
             // schema so the model can repair the call on its next turn.
-            final argError = validateToolArgs(_toolSpecs(0), call.name, call.args);
+            final argError = validateToolArgs(
+              _toolSpecs(0),
+              call.name,
+              call.args,
+            );
             if (argError != null) {
               call
                 ..status = ToolStatus.failed
@@ -3492,7 +3582,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           malformedTurns++;
           if (malformedTurns >= 3) {
             assistant.isError = true;
-            assistant.text = '${assistant.text}\n\nThe model kept sending '
+            assistant.text =
+                '${assistant.text}\n\nThe model kept sending '
                 'tool calls with missing or invalid arguments. Stopped after '
                 'three attempts.';
             runStatus = 'Error';
@@ -3517,7 +3608,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       if (_steering.isNotEmpty) _flushSteering(conversation);
       streaming = false;
       unawaited(_runSessionHooks('session_end'));
-      final completed = runStatus != 'Error' &&
+      final completed =
+          runStatus != 'Error' &&
           runStatus != 'Stopped' &&
           runStatus != 'Budget reached';
       if (completed) runStatus = 'Ready';
@@ -3527,8 +3619,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         status: run.cancelled
             ? 'cancelled'
             : (runStatus == 'Error' || runStatus == 'Budget reached'
-                ? 'failed'
-                : 'completed'),
+                  ? 'failed'
+                  : 'completed'),
       );
       _persist();
       notifyListeners();
@@ -3569,16 +3661,17 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final workspace = settings.workspacePath.isEmpty
         ? Directory.current.path
         : settings.workspacePath;
-    final mcpNames =
-        mcp.servers.where((s) => s.ready).map((s) => s.config.name);
+    final mcpNames = mcp.servers
+        .where((s) => s.ready)
+        .map((s) => s.config.name);
     final mcpLine = mcpNames.isEmpty
         ? 'No MCP servers are connected.'
         : 'Connected MCP servers: ${mcpNames.join(', ')}. Their tools are '
-            'prefixed mcp__server__tool.';
+              'prefixed mcp__server__tool.';
     final rulesText = rules.isEmpty
         ? ''
         : '\nProject and user rules (follow these; they override defaults):\n'
-            '${rules.compose()}\n';
+              '${rules.compose()}\n';
     final modeLine = switch (mode) {
       'Plan' =>
         '\nYou are in Plan mode. Do not modify files or run commands that '
@@ -3595,14 +3688,12 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         ? ''
         : '\n${textOnlyInstructions(selectedModel)}\n';
     final automationText = hub.promptContext(prompt);
-    final memoryBlock = automationText.isEmpty
-        ? ''
-        : '\n$automationText\n';
+    final memoryBlock = automationText.isEmpty ? '' : '\n$automationText\n';
     final scheduled = hub.schedules.items.where((s) => s.enabled).length;
     final scheduleLine = scheduled == 0
         ? ''
         : '\n$scheduled scheduled prompt(s) are pending; the schedule tool can '
-            'list or cancel them.\n';
+              'list or cancel them.\n';
     return '''
 You are Antigravity, an agentic coding assistant running inside a desktop app.
 
@@ -3675,10 +3766,9 @@ Guidelines:
   // Crash recovery
   // -------------------------------------------------------------------------
 
-  String get interruptedSummary =>
-      interruptedRun == null
-          ? ''
-          : '${interruptedRun!.summary} — the app was closed mid-run.';
+  String get interruptedSummary => interruptedRun == null
+      ? ''
+      : '${interruptedRun!.summary} — the app was closed mid-run.';
 
   /// Continues the interrupted turn from the current workspace state. Tools
   /// that were running at the crash are explicitly *not* replayed.
@@ -3712,11 +3802,7 @@ Guidelines:
     }
     buffer.write(' Continue the task from the current workspace state.');
     conversation.messages.add(
-      ChatMessage(
-        id: uniqueId(),
-        role: ChatRole.user,
-        text: buffer.toString(),
-      ),
+      ChatMessage(id: uniqueId(), role: ChatRole.user, text: buffer.toString()),
     );
     hub.inbox.add(
       title: 'Run resumed',
@@ -3743,7 +3829,8 @@ Guidelines:
       ChatMessage(
         id: uniqueId(),
         role: ChatRole.user,
-        text: '${run.lastUserText}\n\n[Retry after restart] An earlier attempt '
+        text:
+            '${run.lastUserText}\n\n[Retry after restart] An earlier attempt '
             'was interrupted. Some changes may already be on disk; check the '
             'workspace before repeating them.',
       ),
@@ -3770,12 +3857,7 @@ Guidelines:
   // -------------------------------------------------------------------------
 
   String get sandboxDescription =>
-      '${CommandSandbox.buildPlan(
-        command: 'true',
-        workspace: settings.workspacePath,
-        cwd: settings.workspacePath,
-        mode: sandboxMode,
-      ).describe()}'
+      '${CommandSandbox.buildPlan(command: 'true', workspace: settings.workspacePath, cwd: settings.workspacePath, mode: sandboxMode).describe()}'
       '${sandboxLimitation.isEmpty ? '' : ' — $sandboxLimitation'}';
 
   String get secretsDescription => vault.describe();
@@ -3852,7 +3934,8 @@ Guidelines:
   /// was saved. Conflicts and unusable keys are rejected here as well as in the
   /// settings UI, so a bad value can never enter the persisted settings.
   String? setShortcut(String actionId, String binding) {
-    if (shortcutAction(actionId) == null) return 'Unknown shortcut "$actionId".';
+    if (shortcutAction(actionId) == null)
+      return 'Unknown shortcut "$actionId".';
     final map = ShortcutMap(settings.shortcutOverrides);
     final problem = validateShortcut(actionId, binding, map);
     if (problem != null) return problem;
@@ -3863,8 +3946,9 @@ Guidelines:
   }
 
   void resetShortcut(String actionId) {
-    settings.shortcutOverrides =
-        ShortcutMap(settings.shortcutOverrides).reset(actionId).toJson();
+    settings.shortcutOverrides = ShortcutMap(
+      settings.shortcutOverrides,
+    ).reset(actionId).toJson();
     _persist();
     notifyListeners();
   }
@@ -3916,8 +4000,9 @@ Guidelines:
     settings.gatewayMaxAttempts = value.clamp(1, 8).toInt();
     gatewayPolicy = GatewayPolicy(
       maxAttempts: settings.gatewayMaxAttempts,
-      attemptTimeout:
-          Duration(seconds: settings.gatewayTimeoutSeconds.clamp(20, 600)),
+      attemptTimeout: Duration(
+        seconds: settings.gatewayTimeoutSeconds.clamp(20, 600),
+      ),
     );
     _persist();
     notifyListeners();
@@ -4011,21 +4096,19 @@ Guidelines:
   Future<void> stashEditorBuffer(String path, String text) =>
       editorRecovery.put(path, text);
 
-  Future<void> clearEditorBuffer(String path) =>
-      editorRecovery.remove(path);
+  Future<void> clearEditorBuffer(String path) => editorRecovery.remove(path);
 
   Future<void> clearAllEditorBuffers() => editorRecovery.clear();
 
   /// Host and workspace checks shown in Settings before the first run.
   Future<List<HealthCheck>> workspaceHealth() => WorkspaceHealth(
-        workspace: settings.workspacePath,
-        sandboxMode: sandboxMode,
-      ).run();
+    workspace: settings.workspacePath,
+    sandboxMode: sandboxMode,
+  ).run();
 
   /// True when the vault is a local encrypted file, the only backend whose key
   /// this app can rotate. Keyrings are rotated by the OS.
-  bool get canRotateCredentialKey =>
-      vault.encryptedAtRest && !vault.isKeyring;
+  bool get canRotateCredentialKey => vault.encryptedAtRest && !vault.isKeyring;
 
   /// Re-encrypts the credential file under a fresh key.
   Future<bool> rotateCredentialKey() async {
@@ -4044,7 +4127,8 @@ Guidelines:
     redactor.register(value);
     final ok = await vault.set(key, value);
     if (!ok) {
-      modelError = 'Could not store the credential in '
+      modelError =
+          'Could not store the credential in '
           '${vault.backendName}. It is kept in memory for this session.';
       notifyListeners();
     }

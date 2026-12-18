@@ -111,6 +111,8 @@ ready):
   state audit for every panel and the shared `HubStateView` contract.
 - [`docs/single-window.md`](docs/single-window.md) — the explicit single-window
   decision, its rationale and what multi-window would require.
+- [`docs/onboarding.md`](docs/onboarding.md) — the first-run workspace,
+  provider and sample-task flow, and its test seam.
 - [`task.md`](task.md) — the full backlog to a complete, shippable product:
   165 tasks across verification, tests, agent depth, security, UX, distribution,
   cross-platform and cloud, with milestones and estimates.
@@ -468,7 +470,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **589 tests pass** and
+Result at the time of writing: **596 tests pass** and
 `flutter build linux --release` produces a working bundle that packages,
 installs and upgrades (see `RELEASE_READINESS.md`).
 

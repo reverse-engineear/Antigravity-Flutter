@@ -12,14 +12,14 @@
 
 **Linux: releasable as a preview/beta, not as a "sandboxed agent" release.**
 The desktop app builds, packages, installs, upgrades without losing user data,
-verifies update artifacts cryptographically, and passes 589 tests. It does **not**
+verifies update artifacts cryptographically, and passes 596 tests. It does **not**
 have a proven command sandbox or keyring on this host, has no successful browser
 rendering evidence, and has no Windows/macOS artifacts. See the blocker list at
 the end.
 
 ## Test suite
 
-- 589 tests pass: `flutter test`, exit 0.
+- 596 tests pass: `flutter test`, exit 0.
 - Baseline before this pass: 189. Added: `security_test.dart` (31),
   `gateway_test.dart` (17), `recovery_test.dart` (8), `release_test.dart` (8).
 - New in this pass, beyond those files: the pipeline execution hook test, the
@@ -140,6 +140,11 @@ the app was not pointed at a live channel.
   covered by `test/widget_test.dart`, and light/dark hub renders were inspected
   as PNGs. No one has reviewed it on a real display with real fonts, and
   `docs/screenshot.png` is still the dark theme.
+- **Onboarding cannot verify a live provider here.** The wizard's **Test
+  connection** makes one real `listModels` request, but this environment has no
+  reachable provider, so only its failure path is exercised. The workspace step
+  has no native folder picker (typed/pasted path), and onboarding is not
+  re-runnable from Settings. See `docs/onboarding.md`.
 - **Single window, no state sync.** The app is one window per process: theme,
   `AppState`, approvals, terminal/LSP/browser sessions and the run journal are
   process-global. Multi-window support is not implemented and not claimed. There
@@ -192,7 +197,7 @@ Ordered by "would this hurt a real user on day one".
    test covers the machinery, not Gemini/OpenAI behaviour.
 9. **Approval dialog clicks are not automated.** Policy enforcement is tested
    below the UI; the bar's button wiring is not.
-10. **CI workflows have never run.** The 589-test bar and install/upgrade test
+10. **CI workflows have never run.** The 596-test bar and install/upgrade test
     are manual gates until GitHub Actions executes them.
 11. **No auto-update end-to-end run** and no rollback if a downloaded build fails
     to start.
@@ -209,7 +214,7 @@ Ordered by "would this hurt a real user on day one".
 
 ## Sign-off
 
-- Tests: **589 / 589 pass**.
+- Tests: **596 / 596 pass**.
 - Linux release build: **verified**.
 - Packaging + fresh install + 0.9.0→0.10.0 upgrade: **verified**.
 - Checksum + signature verification: **verified**.
