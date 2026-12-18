@@ -207,15 +207,15 @@ String hubFontFamily = 'Liberation Sans';
 }
 
 TextStyle get hubFont => TextStyle(
-      fontFamily: hubFontFamily.isEmpty ? null : hubFontFamily,
-      fontFamilyFallback: const [
-        'Google Sans',
-        'Roboto',
-        'Liberation Sans',
-        'Noto Sans',
-        'DejaVu Sans',
-      ],
-    );
+  fontFamily: hubFontFamily.isEmpty ? null : hubFontFamily,
+  fontFamilyFallback: const [
+    'Google Sans',
+    'Roboto',
+    'Liberation Sans',
+    'Noto Sans',
+    'DejaVu Sans',
+  ],
+);
 
 TextStyle hubText(
   double size, {
@@ -223,14 +223,13 @@ TextStyle hubText(
   FontWeight weight = FontWeight.w400,
   double? height,
   double? letterSpacing,
-}) =>
-    hubFont.copyWith(
-      fontSize: size,
-      color: color ?? HubColors.text,
-      fontWeight: weight,
-      height: height,
-      letterSpacing: letterSpacing,
-    );
+}) => hubFont.copyWith(
+  fontSize: size,
+  color: color ?? HubColors.text,
+  fontWeight: weight,
+  height: height,
+  letterSpacing: letterSpacing,
+);
 
 /// The Antigravity arch mark: a filled dome with flared feet and a concave
 /// underside. Outline traced from the shipped 2.41.1 hub bundle.
@@ -256,15 +255,42 @@ class _MarkPainter extends CustomPainter {
   _MarkPainter(this.color);
 
   static const List<(double, double)> _outline = [
-    (0.000, 0.987), (0.012, 0.960), (0.061, 0.905), (0.159, 0.689),
-    (0.220, 0.419), (0.244, 0.365), (0.256, 0.284), (0.342, 0.095),
-    (0.427, 0.013), (0.494, -0.013), (0.585, 0.027), (0.671, 0.135),
-    (0.695, 0.189), (0.695, 0.216), (0.744, 0.351), (0.768, 0.486),
-    (0.793, 0.540), (0.805, 0.622), (0.829, 0.676), (0.829, 0.703),
-    (0.927, 0.919), (0.976, 0.973), (0.878, 0.987), (0.780, 0.878),
-    (0.756, 0.824), (0.732, 0.797), (0.683, 0.689), (0.622, 0.608),
-    (0.573, 0.581), (0.439, 0.568), (0.378, 0.595), (0.329, 0.649),
-    (0.293, 0.703), (0.244, 0.811), (0.171, 0.919), (0.122, 0.973),
+    (0.000, 0.987),
+    (0.012, 0.960),
+    (0.061, 0.905),
+    (0.159, 0.689),
+    (0.220, 0.419),
+    (0.244, 0.365),
+    (0.256, 0.284),
+    (0.342, 0.095),
+    (0.427, 0.013),
+    (0.494, -0.013),
+    (0.585, 0.027),
+    (0.671, 0.135),
+    (0.695, 0.189),
+    (0.695, 0.216),
+    (0.744, 0.351),
+    (0.768, 0.486),
+    (0.793, 0.540),
+    (0.805, 0.622),
+    (0.829, 0.676),
+    (0.829, 0.703),
+    (0.927, 0.919),
+    (0.976, 0.973),
+    (0.878, 0.987),
+    (0.780, 0.878),
+    (0.756, 0.824),
+    (0.732, 0.797),
+    (0.683, 0.689),
+    (0.622, 0.608),
+    (0.573, 0.581),
+    (0.439, 0.568),
+    (0.378, 0.595),
+    (0.329, 0.649),
+    (0.293, 0.703),
+    (0.244, 0.811),
+    (0.171, 0.919),
+    (0.122, 0.973),
   ];
 
   @override
@@ -280,8 +306,7 @@ class _MarkPainter extends CustomPainter {
   /// watermark share one silhouette.
   Path _path(Size size) {
     final pts = [
-      for (final o in _outline)
-        Offset(o.$1 * size.width, o.$2 * size.height),
+      for (final o in _outline) Offset(o.$1 * size.width, o.$2 * size.height),
     ];
     final n = pts.length;
     final path = Path()..moveTo(pts[0].dx, pts[0].dy);
@@ -400,7 +425,13 @@ class _HubIconButtonState extends State<HubIconButton> {
         ),
       ),
     );
-    if (widget.tooltip == null) return child;
+    final labelled = Semantics(
+      button: true,
+      label: widget.tooltip,
+      enabled: widget.onTap != null,
+      child: child,
+    );
+    if (widget.tooltip == null) return labelled;
     return Tooltip(
       message: widget.tooltip!,
       waitDuration: const Duration(milliseconds: 420),
@@ -410,7 +441,7 @@ class _HubIconButtonState extends State<HubIconButton> {
         border: Border.all(color: HubColors.border),
       ),
       textStyle: hubText(11.5),
-      child: child,
+      child: labelled,
     );
   }
 }
@@ -562,10 +593,7 @@ class HubMenuHeader extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: hubText(11.5, color: HubColors.textDim),
-            ),
+            child: Text(label, style: hubText(11.5, color: HubColors.textDim)),
           ),
           if (trailing != null) trailing!,
         ],
@@ -579,7 +607,7 @@ class HubMenuDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return  Padding(
+    return Padding(
       padding: EdgeInsets.symmetric(vertical: 5),
       child: Divider(height: 1, thickness: 1, color: HubColors.border),
     );
@@ -611,7 +639,9 @@ class HubSwitch extends StatelessWidget {
           padding: const EdgeInsets.all(2),
           decoration: BoxDecoration(
             color: value
-                ? (enabled ? HubColors.accent : HubColors.accent.withValues(alpha: 0.5))
+                ? (enabled
+                      ? HubColors.accent
+                      : HubColors.accent.withValues(alpha: 0.5))
                 : HubColors.cardHi,
             borderRadius: BorderRadius.circular(999),
           ),
@@ -693,8 +723,10 @@ class HubSegmented<T> extends StatelessWidget {
             GestureDetector(
               onTap: () => onChanged(option.$1),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
                 decoration: BoxDecoration(
                   color: option.$1 == value
                       ? HubColors.hover
@@ -751,8 +783,7 @@ class HubValueChip extends StatelessWidget {
             Text(label, style: hubText(12.5)),
             if (chevron) ...[
               const SizedBox(width: 5),
-               Icon(Icons.expand_more,
-                  size: 14, color: HubColors.textDim),
+              Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
             ],
           ],
         ),
@@ -802,8 +833,10 @@ class HubSettingRow extends StatelessWidget {
                   Text(label, style: hubText(13.5, color: HubColors.text)),
                   if (eyebrow != null) ...[
                     const SizedBox(height: 2),
-                    Text(eyebrow!,
-                        style: hubText(11.5, color: HubColors.textFaint)),
+                    Text(
+                      eyebrow!,
+                      style: hubText(11.5, color: HubColors.textFaint),
+                    ),
                   ],
                   if (description != null) ...[
                     const SizedBox(height: 3),
@@ -823,10 +856,7 @@ class HubSettingRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) ...[
-              const SizedBox(width: 20),
-              trailing!,
-            ],
+            if (trailing != null) ...[const SizedBox(width: 20), trailing!],
           ],
         ),
       ),
@@ -885,7 +915,7 @@ class HubDialog extends StatelessWidget {
       backgroundColor: HubColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side:  BorderSide(color: HubColors.borderHi),
+        side: BorderSide(color: HubColors.borderHi),
       ),
       child: SizedBox(
         width: width,
@@ -898,8 +928,7 @@ class HubDialog extends StatelessWidget {
               Text(title, style: hubText(17, weight: FontWeight.w600)),
               if (subtitle != null) ...[
                 const SizedBox(height: 6),
-                Text(subtitle!,
-                    style: hubText(12.5, color: HubColors.textDim)),
+                Text(subtitle!, style: hubText(12.5, color: HubColors.textDim)),
               ],
               const SizedBox(height: 16),
               ...children,
@@ -937,9 +966,7 @@ class HubPrimaryButton extends StatelessWidget {
         backgroundColor: HubColors.accent,
         foregroundColor: Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         textStyle: hubText(12.5, weight: FontWeight.w500),
       ),
       child: Text(label),
@@ -961,9 +988,7 @@ class HubGhostButton extends StatelessWidget {
         foregroundColor: HubColors.textBody,
         backgroundColor: HubColors.cardHi,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         textStyle: hubText(12.5),
       ),
       child: Text(label),
@@ -994,11 +1019,8 @@ class HubApiKeyDialog extends StatefulWidget {
   }) {
     return showDialog<String>(
       context: context,
-      builder: (context) => HubApiKeyDialog(
-        title: title,
-        subtitle: subtitle,
-        current: current,
-      ),
+      builder: (context) =>
+          HubApiKeyDialog(title: title, subtitle: subtitle, current: current),
     );
   }
 
@@ -1007,8 +1029,9 @@ class HubApiKeyDialog extends StatefulWidget {
 }
 
 class _HubApiKeyDialogState extends State<HubApiKeyDialog> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.current);
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.current,
+  );
   bool _obscure = true;
 
   @override
@@ -1066,15 +1089,15 @@ class _HubApiKeyDialogState extends State<HubApiKeyDialog> {
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide:  BorderSide(color: HubColors.borderHi),
+              borderSide: BorderSide(color: HubColors.borderHi),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide:  BorderSide(color: HubColors.borderHi),
+              borderSide: BorderSide(color: HubColors.borderHi),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide:  BorderSide(color: HubColors.accent),
+              borderSide: BorderSide(color: HubColors.accent),
             ),
           ),
         ),

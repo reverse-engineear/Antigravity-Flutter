@@ -12,14 +12,14 @@
 
 **Linux: releasable as a preview/beta, not as a "sandboxed agent" release.**
 The desktop app builds, packages, installs, upgrades without losing user data,
-verifies update artifacts cryptographically, and passes 706 tests. It does **not**
+verifies update artifacts cryptographically, and passes 708 tests. It does **not**
 have a proven command sandbox or keyring on this host, has no successful browser
 rendering evidence, and has no Windows/macOS artifacts. See the blocker list at
 the end.
 
 ## Test suite
 
-- 706 tests pass: `flutter test`, exit 0. Two opt-in live network tests
+- 708 tests pass: `flutter test`, exit 0. Two opt-in live network tests
   (`test/live_pack_test.dart` and `test/live_uncensored_test.dart`) are skipped
   unless their env flags are set.
 - Baseline before this pass: 189. Added: `security_test.dart` (31),
@@ -239,6 +239,15 @@ Ordered by "would this hurt a real user on day one".
     local, explicitly shared crash report exist; egress, MCP and browser
     in-page network paths remain outside the command policy.
 
+## Core benchmarks (2026-12-19)
+
+`dart run tool/benchmark.dart --check` (thresholds in
+`tool/benchmark_thresholds.json`) passes: `estimate_tokens` 2 ms,
+`redact_text` 261 ms, `secret_scan` 255 ms, `unified_diff` 150 ms,
+`order_tool_calls` 49 ms, `scope_for_tool` 154 ms, `audit_trail` 365 ms,
+`cost_math` 87 ms (Linux arm64 PRoot container, 6 CPUs, Dart 3.15 dev).
+Full context and what PERF-01..06 still need are in `docs/performance.md`.
+
 ## Final release verification (2026-12-19)
 
 Re-run on commit `25c363e55f79b3ad8db3a5855f08e840b25b3f41` (VER-14):
@@ -270,7 +279,7 @@ section; the code under test is `25c363e`.
 
 ## Sign-off
 
-- Tests: **706 / 706 pass**, 2 opt-in live checks skipped.
+- Tests: **708 / 708 pass**, 2 opt-in live checks skipped.
 - Linux release build: **verified**.
 - Packaging + fresh install + 0.9.0→0.10.0 upgrade: **verified**.
 - Checksum + signature verification: **verified**.

@@ -16,11 +16,11 @@ class _HoverBuilderState extends State<HoverBuilder> {
 
   @override
   Widget build(BuildContext context) => MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: widget.builder(context, _hovered),
-      );
+    cursor: SystemMouseCursors.click,
+    onEnter: (_) => setState(() => _hovered = true),
+    onExit: (_) => setState(() => _hovered = false),
+    child: widget.builder(context, _hovered),
+  );
 }
 
 class GradientAvatar extends StatelessWidget {
@@ -41,7 +41,7 @@ class GradientAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration:  BoxDecoration(
+      decoration: BoxDecoration(
         gradient: AgColors.accentGradient,
         shape: BoxShape.circle,
       ),
@@ -71,17 +71,17 @@ class SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: padding,
-        child: Text(
-          text.toUpperCase(),
-          style:  TextStyle(
-            color: AgColors.textFaint,
-            fontSize: 10.5,
-            letterSpacing: 0.9,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      );
+    padding: padding,
+    child: Text(
+      text.toUpperCase(),
+      style: TextStyle(
+        color: AgColors.textFaint,
+        fontSize: 10.5,
+        letterSpacing: 0.9,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
 }
 
 class IconSquareButton extends StatelessWidget {
@@ -102,29 +102,34 @@ class IconSquareButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: HoverBuilder(
-        builder: (context, hovered) => InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            width: 34,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: active
-                  ? AgColors.surfaceHi
-                  : hovered
-                      ? AgColors.surface
-                      : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: active ? AgColors.borderHi : Colors.transparent,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        enabled: onPressed != null,
+        child: HoverBuilder(
+          builder: (context, hovered) => InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: active
+                    ? AgColors.surfaceHi
+                    : hovered
+                    ? AgColors.surface
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: active ? AgColors.borderHi : Colors.transparent,
+                ),
               ),
-            ),
-            child: Icon(
-              icon,
-              size: 17,
-              color: active ? AgColors.text : AgColors.textDim,
+              child: Icon(
+                icon,
+                size: 17,
+                color: active ? AgColors.text : AgColors.textDim,
+              ),
             ),
           ),
         ),

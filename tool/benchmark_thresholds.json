@@ -1,0 +1,37 @@
+{
+  "comment": "Regression ratchet from tool/benchmark.dart --check. Raise with a note in docs/performance.md.",
+  "cases": {
+    "estimate_tokens": {
+      "maxMs": 208,
+      "description": "estimateTokens over 2000 x 2KB strings"
+    },
+    "redact_text": {
+      "maxMs": 1244,
+      "description": "Redactor patterns + literals over 150 x 8KB log text"
+    },
+    "secret_scan": {
+      "maxMs": 1220,
+      "description": "SecretScan.scan over 100 x 4KB source files with 4 secrets"
+    },
+    "unified_diff": {
+      "maxMs": 800,
+      "description": "unifiedDiff over 120 x 1200-line files with 19 changed lines"
+    },
+    "order_tool_calls": {
+      "maxMs": 396,
+      "description": "orderToolCalls over 1200 batches of 24 calls with duplicates"
+    },
+    "scope_for_tool": {
+      "maxMs": 816,
+      "description": "scopeForTool over 60000 calls"
+    },
+    "audit_trail": {
+      "maxMs": 1660,
+      "description": "PermissionStore.record over 8000 events (capped at 500)"
+    },
+    "cost_math": {
+      "maxMs": 548,
+      "description": "costOf + evaluateBudgetAlerts over 25000 turns"
+    }
+  }
+}

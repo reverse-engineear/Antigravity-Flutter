@@ -118,6 +118,8 @@ ready):
 - [`docs/model-routing.md`](docs/model-routing.md) — editor/planner/summarizer
   model roles and the ordered fallback chain.
 - [`docs/supply-chain.md`](docs/supply-chain.md) — pinned dependencies, licence audit, SBOM and update policy.
+- [`docs/user-guide.md`](docs/user-guide.md) and [`docs/troubleshooting.md`](docs/troubleshooting.md) — end-to-end usage guide, screenshots and a symptom/cause/fix table.
+- [`docs/performance.md`](docs/performance.md) — benchmark harness, measured core numbers and unmeasured UI/laptop budgets.
 - [`docs/terms.md`](docs/terms.md) — terms of use for distributed binaries.
 - [`docs/accessibility.md`](docs/accessibility.md) — self-assessed accessibility statement and known gaps.
 - [`docs/export-control.md`](docs/export-control.md) — cryptography inventory and export-control review notes.
@@ -542,7 +544,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **706 tests pass** and
+Result at the time of writing: **708 tests pass** and
 `flutter build linux --release` produces a working bundle that packages,
 installs and upgrades (see `RELEASE_READINESS.md`).
 

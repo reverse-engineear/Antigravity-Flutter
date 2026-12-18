@@ -38,6 +38,17 @@ conformance level is claimed. Gaps listed below are tracked in `task.md`
 | 3.3 Input assistance | Partially supported | Actionable error cards explain cause/next step; form validation is basic. |
 | 4.1 Compatible | Partially supported | Material semantics used; no formal assistive-technology test pass yet. |
 
+## Verification in this tree
+
+- `test/accessibility_test.dart`: HubShell exposes semantics labels for the
+  composer (`Message to agent`), model chip (`Model: …`), context button
+  (`Add context`, button role); `HubIconButton`/`IconSquareButton` carry a
+  `Semantics(button: true, label: tooltip)` wrapper. The test also drives Tab
+  and Shift+Tab through the settings dialog and asserts focus moves
+  (not trapped).
+- `test/shortcuts_test.dart`: remappable keyboard shortcuts cover the ten hub
+  actions, including sidebar toggling and command palette.
+
 ## Known limitations
 
 - No screen-reader testing with Orca, NVDA or VoiceOver has been done on this

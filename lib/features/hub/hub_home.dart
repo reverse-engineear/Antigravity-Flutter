@@ -1383,27 +1383,30 @@ class _HubComposerState extends State<HubComposer> {
                   },
                 ),
               },
-              child: TextField(
-                controller: _controller,
-                focusNode: _focus,
-                maxLines: 8,
-                minLines: 1,
-                style: hubText(14, color: HubColors.textBody),
-                cursorColor: HubColors.text,
-                cursorWidth: 1.5,
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _send(),
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: false,
-                  hintText: _attached.isEmpty
-                      ? 'Ask anything, @ to mention, / for actions'
-                      : 'Ask about $_attached',
-                  hintStyle: hubText(14, color: HubColors.textFaint),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 5),
+              child: Semantics(
+                label: 'Message to agent',
+                child: TextField(
+                  controller: _controller,
+                  focusNode: _focus,
+                  maxLines: 8,
+                  minLines: 1,
+                  style: hubText(14, color: HubColors.textBody),
+                  cursorColor: HubColors.text,
+                  cursorWidth: 1.5,
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => _send(),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: false,
+                    hintText: _attached.isEmpty
+                        ? 'Ask anything, @ to mention, / for actions'
+                        : 'Ask about $_attached',
+                    hintStyle: hubText(14, color: HubColors.textFaint),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 5),
+                  ),
                 ),
               ),
             ),
@@ -1475,43 +1478,51 @@ class _HubComposerState extends State<HubComposer> {
   }
 
   Widget _projectChip(String label, {required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: hubText(13, color: HubColors.textBody)),
-            const SizedBox(width: 4),
-            Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
-          ],
+    return Semantics(
+      button: true,
+      label: 'Project: $label',
+      child: GestureDetector(
+        onTap: onTap,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label, style: hubText(13, color: HubColors.textBody)),
+              const SizedBox(width: 4),
+              Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _modelChip(AppState state) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: () {
-          final open = !_modelOpen;
-          _closeMenus();
-          setState(() => _modelOpen = open);
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 5),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                state.selectedModel.label,
-                style: hubText(13, color: HubColors.textDim),
-              ),
-              const SizedBox(width: 5),
-              Icon(Icons.expand_more, size: 14, color: HubColors.textFaint),
-            ],
+    return Semantics(
+      button: true,
+      label: 'Model: ${state.selectedModel.label}',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () {
+            final open = !_modelOpen;
+            _closeMenus();
+            setState(() => _modelOpen = open);
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  state.selectedModel.label,
+                  style: hubText(13, color: HubColors.textDim),
+                ),
+                const SizedBox(width: 5),
+                Icon(Icons.expand_more, size: 14, color: HubColors.textFaint),
+              ],
+            ),
           ),
         ),
       ),
