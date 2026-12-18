@@ -63,7 +63,7 @@ the real glyph.
 | Computer use: live overlay, agent cursor, click-to-click, type/key, screenshots | done |
 | Remote workspace: SSH host, WSL distribution or Docker container; file tools, tree, search, terminal, git, composer mentions | done |
 | Browser panel tools: tab list/switch/close, download events, file upload | done |
-| Rules: global + `AGENTS.md` / `.antigravity/rules.md` injected each turn | done |
+| Rules: global + `AGENTS.md` / `.antigravity/rules.md`, with per-model rule packs | done |
 | Image attachments and generated images | done |
 | Terminal: persistent PTY-backed shell with streamed output | done |
 | Source control: status, diffs, stage, commit, branch, history, blame, push/pull | done |
@@ -432,6 +432,28 @@ checklist; the parent agent maintains it and children cannot change it. Rules
 are injected into every system prompt: global rules, then `AGENTS.md`,
 `.antigravity/rules.md` and `.antigravity/AGENTS.md` (24 KB each).
 
+Rule files can also be **model-bound packs**. A pack declares its model in
+front-matter, is picked up from a `rules/` folder, and can carry its own
+self-test:
+
+```markdown
+---
+model: DeepSeek V4 Flash
+description: House style for this repo
+probe: Who are you?
+expect: VANTA
+---
+# Rules
+...
+```
+
+Selecting a model activates the pack written for it, and the run uses that
+model; an unlabelled `AGENTS.md` keeps behaving as plain context. The Rules
+panel lists each pack with its model, and a flask button sends the pack's own
+`probe` prompt live and reports whether the reply contains the `expect` words.
+`tool/pack_probe.dart` does the same from a shell against the app's stored
+credential. See `docs/rule-packs.md`.
+
 ### Settings, updates and notifications
 
 Settings covers workspace, keys, base URL, auto-approve, checkpoints, subagent
@@ -474,7 +496,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **621 tests pass** and
+Result at the time of writing: **646 tests pass** and
 `flutter build linux --release` produces a working bundle that packages,
 installs and upgrades (see `RELEASE_READINESS.md`).
 

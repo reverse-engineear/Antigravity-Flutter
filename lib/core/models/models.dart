@@ -1726,6 +1726,15 @@ class AppSettings {
   /// Extra models tried, in order, after `modelFallbackLabel` when a provider
   /// keeps failing with a retryable error.
   List<String> modelFallbackChain;
+
+  /// Workspace-relative path of the rule pack whose model binding is in force.
+  /// Empty means every rule file is injected and no pack model is used.
+  String activeRulePack;
+
+  /// Whether the user (or the model picker) chose [activeRulePack] explicitly.
+  /// When false, loading a workspace adopts a pack written for the selected
+  /// model; when true, clearing the pack in the Rules panel stays cleared.
+  bool rulePackPinned;
   String workspaceKind;
   String workspaceHost;
   String workspaceDistro;
@@ -1846,6 +1855,8 @@ class AppSettings {
     this.updateChannel = 'stable',
     Map<String, String>? taskModels,
     List<String>? modelFallbackChain,
+    this.activeRulePack = '',
+    this.rulePackPinned = false,
     this.workspaceKind = 'local',
     this.workspaceHost = '',
     this.workspaceDistro = '',
@@ -1924,6 +1935,8 @@ class AppSettings {
     'updateChannel': updateChannel,
     'taskModels': taskModels,
     'modelFallbackChain': modelFallbackChain,
+    'activeRulePack': activeRulePack,
+    'rulePackPinned': rulePackPinned,
     'workspaceKind': workspaceKind,
     'workspaceHost': workspaceHost,
     'workspaceDistro': workspaceDistro,
@@ -2022,6 +2035,8 @@ class AppSettings {
       for (final label in (json['modelFallbackChain'] as List? ?? []))
         if (label is String && label.trim().isNotEmpty) label,
     ],
+    activeRulePack: json['activeRulePack'] as String? ?? '',
+    rulePackPinned: json['rulePackPinned'] as bool? ?? false,
     workspaceKind: json['workspaceKind'] as String? ?? 'local',
     workspaceHost: json['workspaceHost'] as String? ?? '',
     workspaceDistro: json['workspaceDistro'] as String? ?? '',

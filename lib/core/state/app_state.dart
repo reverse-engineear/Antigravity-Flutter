@@ -32,6 +32,7 @@ import '../services/mcp.dart';
 import '../services/mcp_oauth.dart';
 import '../services/notify.dart';
 import '../services/policy.dart';
+import '../services/pack_probe.dart';
 import '../services/pipeline.dart';
 import '../services/rules.dart';
 import '../services/storage.dart';
@@ -211,6 +212,10 @@ class AppState extends ChangeNotifier {
 
   /// Rules injectable into every turn (global setting + workspace files).
   ProjectRules rules = const ProjectRules();
+
+  /// Result of the last pack probe, and whether one is running.
+  PackProbeResult? lastPackProbe;
+  bool packProbeRunning = false;
 
   /// Source-control snapshot for the Agent panel.
   GitStatus? gitStatus;
@@ -970,8 +975,110 @@ class AppState extends ChangeNotifier {
     selectedModel = model;
     settings.defaultModelLabel = model.label;
     if (current != null) current!.modelLabel = model.label;
+    // A pack that names this model is the instructions it was written for, so
+    // picking the model activates it. Picking a model with no pack leaves the
+    // current pack alone rather than silently dropping the user's rules.
+    _activatePackForModel(model);
     _persist();
     notifyListeners();
+  }
+
+  /// The pack bound to [model], if any. Labels are compared case-insensitively
+  /// because packs come from elsewhere and rarely match the catalog exactly.
+  RuleFile? _packForModel(ModelInfo model) {
+    for (final file in rules.files) {
+      if (!file.isPack) continue;
+      if (file.model.trim().toLowerCase() == model.label.trim().toLowerCase()) {
+        return file;
+      }
+    }
+    return null;
+  }
+
+  void _activatePackForModel(ModelInfo model) {
+    final pack = _packForModel(model);
+    if (pack == null || settings.activeRulePack == pack.path) return;
+    settings.activeRulePack = pack.path;
+    settings.rulePackPinned = true;
+    unawaited(reloadRules());
+  }
+
+  RuleFile? get activeRulePack => rules.activeFile;
+
+  /// Sends the active pack's own `probe` prompt to the model the pack names.
+  /// Used by the Rules panel's Test button and by `tool/pack_probe.dart`.
+  Future<PackProbeResult> testActiveRulePack() async {
+    if (packProbeRunning) {
+      return lastPackProbe ??
+          const PackProbeResult(error: 'A probe is already running.');
+    }
+    final pack = rules.activeFile;
+    if (pack == null) {
+      return _finishProbe(
+        const PackProbeResult(
+          error:
+              'No rule pack is active. Pick a pack in the Rules panel first.',
+        ),
+      );
+    }
+    if (pack.probe.trim().isEmpty) {
+      return _finishProbe(
+        PackProbeResult(
+          error:
+              '${pack.label} has no probe: line, so there is nothing to test.',
+        ),
+      );
+    }
+    final model = rulePackModel() ?? selectedModel;
+    packProbeRunning = true;
+    lastPackProbe = null;
+    notifyListeners();
+    final client = ResilientLlmClient(
+      factory: () =>
+          clientOverride?.call() ?? LlmService(settings).clientFor(model),
+      policy: gatewayPolicy,
+      isCancelled: () => false,
+    );
+    final buffer = StringBuffer();
+    var error = '';
+    try {
+      await for (final event in client.stream(
+        model: model,
+        history: [
+          ChatMessage(
+            id: uniqueId(),
+            role: ChatRole.user,
+            text: pack.probe.trim(),
+          ),
+        ],
+        systemPrompt: _systemPrompt(prompt: pack.probe.trim()),
+        tools: const [],
+      )) {
+        switch (event) {
+          case LlmText(:final text):
+            buffer.write(text);
+          case LlmFailure(:final message):
+            error = message;
+          default:
+            break;
+        }
+      }
+    } catch (e) {
+      error = e.toString();
+    }
+    if (error.isNotEmpty) {
+      return _finishProbe(
+        PackProbeResult(reply: buffer.toString(), error: error),
+      );
+    }
+    return _finishProbe(evaluatePackProbe(pack, buffer.toString()));
+  }
+
+  PackProbeResult _finishProbe(PackProbeResult result) {
+    lastPackProbe = result;
+    packProbeRunning = false;
+    notifyListeners();
+    return result;
   }
 
   /// Models assigned to a task role. `editor` is what the agent loop uses,
@@ -1058,6 +1165,12 @@ class AppState extends ChangeNotifier {
 
   void updateWorkspace(String path) {
     final previous = settings.workspacePath;
+    // A pack path is workspace-relative, so it cannot follow the user to a
+    // different folder; let the new workspace adopt its own.
+    if (previous != path) {
+      settings.activeRulePack = '';
+      settings.rulePackPinned = false;
+    }
     settings.workspacePath = path;
     if (current != null) current!.workspace = path;
     _persist();
@@ -1726,12 +1839,61 @@ class AppState extends ChangeNotifier {
     return result.ok ? null : result.output;
   }
 
+  /// Incremented on every reload so a slow earlier load cannot overwrite the
+  /// rules a newer one (for example after the pack was adopted) just produced.
+  int _rulesGeneration = 0;
+
   Future<void> reloadRules() async {
-    rules = await loadProjectRules(
+    final generation = ++_rulesGeneration;
+    final next = await loadProjectRules(
       settings.workspacePath,
       settings.globalRules,
     );
+    // With no pack chosen, a workspace pack written for the selected model is
+    // adopted automatically. This is what makes "pick the model, get its rules"
+    // work for a folder of packs. An explicit choice (including "none") pins
+    // the result, so clearing a pack is not undone by the next reload.
+    if (!settings.rulePackPinned && settings.activeRulePack.trim().isEmpty) {
+      for (final file in next.files) {
+        if (!file.isPack || file.path.trim().isEmpty) continue;
+        if (file.model.trim().toLowerCase() ==
+            selectedModel.label.trim().toLowerCase()) {
+          settings.activeRulePack = file.path;
+          _persist();
+          break;
+        }
+      }
+    }
+    if (generation != _rulesGeneration) return;
+    // Read the active path after the adoption check: a concurrent reload may
+    // have adopted a pack while this load was in flight, and the files it
+    // returned are the same workspace files.
+    rules = ProjectRules(
+      files: next.files,
+      global: next.global,
+      active: settings.activeRulePack,
+    );
     notifyListeners();
+  }
+
+  /// Activates one rule pack (workspace-relative path) or clears the choice.
+  /// The pack's declared model becomes the editor model for the next run; an
+  /// unknown label falls back to the configured editor role.
+  void setActiveRulePack(String path) {
+    final clean = path.trim();
+    settings.activeRulePack = clean;
+    settings.rulePackPinned = true;
+    _persist();
+    unawaited(reloadRules());
+    notifyListeners();
+  }
+
+  /// The model a rule pack binds to, resolved against the model catalog.
+  /// Returns null when no pack is active or its label is unknown.
+  ModelInfo? rulePackModel() {
+    final label = rules.activeModel;
+    if (label.isEmpty) return null;
+    return _findModel(label);
   }
 
   void setGlobalRules(String value) {
@@ -3468,12 +3630,20 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     runStatus = 'Working';
     notifyListeners();
 
+    // The picker can set the active pack a moment before sending. Reload when
+    // the stored choice and the loaded rules disagree, so the first turn after
+    // switching models already has the pack's instructions.
+    if (settings.activeRulePack != rules.active) {
+      await reloadRules();
+    }
+
     final run = RunHandle();
     _run = run;
-    // The editor role decides which model does the loop. Switching here (not
-    // persisting a new default) keeps the picker's stored choice intact while
-    // the run uses the configured editor model.
-    final editorModel = modelForRole('editor');
+    // A rule pack's own model binding wins over the editor role: the pack is
+    // written for that model. Otherwise the editor role decides. Switching
+    // here (not persisting a new default) keeps the picker's stored choice
+    // intact while the run uses the configured model.
+    final editorModel = rulePackModel() ?? modelForRole('editor');
     if (editorModel.label != selectedModel.label) selectedModel = editorModel;
     final service = LlmService(settings);
     final runner = _toolRunner();

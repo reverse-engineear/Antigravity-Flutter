@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
+import '../../core/services/rules.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
@@ -14,8 +15,9 @@ class TasksSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final tasks = state.tasks;
     if (tasks.isEmpty) return const SizedBox.shrink();
-    final done =
-        tasks.where((task) => task.status == TaskStatus.completed).length;
+    final done = tasks
+        .where((task) => task.status == TaskStatus.completed)
+        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -123,6 +125,21 @@ class RulesSection extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              if (state.packProbeRunning)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(strokeWidth: 1.4),
+                  ),
+                )
+              else if (rules.activeFile?.probe.trim().isNotEmpty ?? false)
+                IconSquareButton(
+                  icon: Icons.science_outlined,
+                  tooltip: 'Test the active pack against its model',
+                  onPressed: () => _probe(context),
+                ),
               IconSquareButton(
                 icon: Icons.refresh,
                 tooltip: 'Reload rules',
@@ -136,17 +153,15 @@ class RulesSection extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
             child: Row(
               children: [
-                const Icon(
-                  Icons.public,
-                  size: 12,
-                  color: AgColors.amber,
-                ),
+                const Icon(Icons.public, size: 12, color: AgColors.amber),
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
                     'Global rules (Settings)',
                     style: const TextStyle(
-                        fontSize: 11, color: AgColors.textDim),
+                      fontSize: 11,
+                      color: AgColors.textDim,
+                    ),
                   ),
                 ),
               ],
@@ -159,8 +174,10 @@ class RulesSection extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.rule,
+                  Icon(
+                    file.isPack && file.path == state.settings.activeRulePack
+                        ? Icons.play_circle
+                        : Icons.rule,
                     size: 12,
                     color: AgColors.accent,
                   ),
@@ -175,6 +192,13 @@ class RulesSection extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (file.isPack)
+                    _rulePackChip(
+                      file,
+                      state,
+                      active: file.path == state.settings.activeRulePack,
+                    ),
+                  const SizedBox(width: 4),
                   const Icon(
                     Icons.open_in_new,
                     size: 10,
@@ -188,8 +212,9 @@ class RulesSection extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 14),
             child: Text(
-              'Add AGENTS.md or .antigravity/rules.md in the workspace, or '
-              'global rules in Settings. They are injected into every turn.',
+              'Add AGENTS.md, .antigravity/rules.md or a model-tagged pack in '
+              'rules/ to the workspace, or global rules in Settings. They are '
+              'injected into every turn.',
               style: TextStyle(
                 fontSize: 11,
                 color: AgColors.textFaint,
@@ -198,6 +223,100 @@ class RulesSection extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  /// Runs the active pack's own probe prompt against its model and shows the
+  /// reply plus which expected words appeared. The result is stored on the
+  /// state as `lastPackProbe`, so it can be inspected after the dialog closes.
+  Future<void> _probe(BuildContext context) async {
+    final result = await state.testActiveRulePack();
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        backgroundColor: AgColors.panel,
+        title: Text(
+          result.ok ? 'Pack test passed' : 'Pack test failed',
+          style: TextStyle(
+            fontSize: 14,
+            color: result.ok ? AgColors.green : AgColors.red,
+          ),
+        ),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  result.summary,
+                  style: TextStyle(fontSize: 12, color: AgColors.text),
+                ),
+                if (result.reply.trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Reply',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: AgColors.textFaint,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    result.reply.trim(),
+                    style: const TextStyle(fontSize: 12, height: 1.45),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A pack's model binding. Tapping the chip activates (or clears) the pack,
+  /// which also selects that model for the next run.
+  Widget _rulePackChip(RuleFile file, AppState state, {required bool active}) {
+    return Tooltip(
+      message: active
+          ? 'Active pack — runs use ${file.model}'
+          : 'Run this pack with ${file.model}',
+      child: InkWell(
+        onTap: () => state.setActiveRulePack(active ? '' : file.path),
+        borderRadius: BorderRadius.circular(4),
+        child: Container(
+          margin: const EdgeInsets.only(right: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          decoration: BoxDecoration(
+            color: active
+                ? AgColors.accent.withValues(alpha: 0.16)
+                : Colors.transparent,
+            border: Border.all(
+              color: active ? AgColors.accent : AgColors.border,
+            ),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            file.model,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 9.5,
+              color: active ? AgColors.accent : AgColors.textFaint,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

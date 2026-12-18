@@ -152,9 +152,18 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'absent-query');
       await tester.runAsync(() async {
         await tester.testTextInput.receiveAction(TextInputAction.done);
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
       });
-      await tester.pump();
+      // The panel debounces the query and scans on a worker; pump between real
+      // waits until the empty state appears instead of assuming one fixed delay
+      // is enough under load.
+      for (var i = 0; i < 30; i++) {
+        await tester.pump();
+        if (find.text('No matches').evaluate().isNotEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+      }
 
       expect(find.text('No matches'), findsOneWidget);
       expect(find.textContaining('Nothing here matches'), findsOneWidget);
