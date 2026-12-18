@@ -12,3 +12,5 @@ build/
 
 # Release artifacts (regenerate with tool/package_linux.sh)
 dist/
+
+__pycache__/
