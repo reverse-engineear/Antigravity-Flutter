@@ -6,6 +6,7 @@ import 'dart:io';
 import '../models/models.dart';
 import 'command_policy.dart';
 import 'diff.dart';
+import 'permissions.dart';
 import 'policy.dart';
 import 'redact.dart';
 import 'sandbox.dart';
@@ -31,7 +32,8 @@ String? validateToolArgs(
   }
   if (spec == null) return null;
   final schema = spec.parameters;
-  final required = (schema['required'] as List?)
+  final required =
+      (schema['required'] as List?)
           ?.map((entry) => entry.toString())
           .toList() ??
       const <String>[];
@@ -85,7 +87,8 @@ String? validateToolArgs(
   const keep = 8000;
   final omitted = output.length - keep * 2;
   return (
-    text: '${output.substring(0, keep)}\n\n… $omitted characters omitted …'
+    text:
+        '${output.substring(0, keep)}\n\n… $omitted characters omitted …'
         '\n\n${output.substring(output.length - keep)}',
     clipped: true,
     omitted: omitted,
@@ -98,7 +101,32 @@ class ToolResult {
   final String? diff;
   final bool failed;
 
-  ToolResult(this.output, {this.exitCode, this.diff, this.failed = false});
+  /// True when a policy layer refused the call (plan mode, dangerous command,
+  /// egress, workspace escape) rather than the tool merely erroring.
+  final bool denied;
+
+  ToolResult(
+    this.output, {
+    this.exitCode,
+    this.diff,
+    this.failed = false,
+    this.denied = false,
+  });
+}
+
+/// One policy decision emitted by [ToolRunner] for the audit trail.
+class ToolDecision {
+  final String tool;
+  final String scope;
+  final bool allowed;
+  final String reason;
+
+  const ToolDecision({
+    required this.tool,
+    required this.scope,
+    required this.allowed,
+    this.reason = '',
+  });
 }
 
 /// Pre-image of a file recorded before a mutating tool touches it, used to
@@ -149,10 +177,7 @@ class ChangeJournal {
     if (records.containsKey(normalized)) return;
     try {
       if (!await file.exists()) {
-        records[normalized] = ChangeRecord(
-          path: normalized,
-          existed: false,
-        );
+        records[normalized] = ChangeRecord(path: normalized, existed: false);
         return;
       }
       final stat = await file.stat();
@@ -206,7 +231,12 @@ class ToolRunner {
   /// The agent loop wires it to the user-facing approval prompt so the check
   /// also holds for callers that bypass the loop (subagents, pipelines).
   Future<bool> Function(CommandAssessment assessment, String command)?
-      confirmDangerous;
+  confirmDangerous;
+
+  /// Called once per [run] with the resulting policy decision, so callers can
+  /// append to the audit trail. Subagents and pipelines get this too because
+  /// the hook lives on the runner.
+  void Function(ToolDecision decision)? onDecision;
 
   ToolRunner(
     this.workspace, {
@@ -220,9 +250,31 @@ class ToolRunner {
     this.scanSecrets = true,
     this.egress = EgressPolicy.open,
     this.confirmDangerous,
+    this.onDecision,
   }) : fs = fs ?? LocalWorkspaceFs(workspace);
 
   Future<ToolResult> run(
+    String name,
+    Map<String, dynamic> args, {
+    bool dangerousApproved = false,
+  }) async {
+    final result = await _runInner(
+      name,
+      args,
+      dangerousApproved: dangerousApproved,
+    );
+    onDecision?.call(
+      ToolDecision(
+        tool: name,
+        scope: scopeForTool(name, args),
+        allowed: !result.denied,
+        reason: result.denied ? result.output : '',
+      ),
+    );
+    return result;
+  }
+
+  Future<ToolResult> _runInner(
     String name,
     Map<String, dynamic> args, {
     bool dangerousApproved = false,
@@ -240,6 +292,7 @@ class ToolRunner {
         return ToolResult(
           'Plan mode is read-only; $name is a mutating tool.',
           failed: true,
+          denied: true,
         );
       }
       // Awaited so a throw inside a tool becomes a failed ToolResult rather
@@ -270,26 +323,32 @@ class ToolRunner {
           return ToolResult('Unknown tool "$name".', failed: true);
       }
     } catch (e) {
-      return ToolResult('Tool "$name" failed: $e', failed: true);
+      final message = 'Tool "$name" failed: $e';
+      return ToolResult(
+        message,
+        failed: true,
+        denied: message.contains('Path escapes the workspace'),
+      );
     }
   }
 
   /// External tool output is wrapped before it enters the transcript. The
   /// failed flag, exit code and diff are preserved.
   ToolResult _markUntrusted(String source, ToolResult result) => ToolResult(
-        wrapUntrusted(source, result.output),
-        exitCode: result.exitCode,
-        diff: result.diff,
-        failed: result.failed,
-      );
+    wrapUntrusted(source, result.output),
+    exitCode: result.exitCode,
+    diff: result.diff,
+    failed: result.failed,
+    denied: result.denied,
+  );
 
   String _root() => workspace.isEmpty ? Directory.current.path : workspace;
 
   String _resolve(String? raw) {
     final path = (raw == null || raw.trim().isEmpty) ? '.' : raw.trim();
     final cleanPath = path.replaceAll('\\', '/');
-    final isAbs = cleanPath.startsWith('/') ||
-        RegExp(r'^[a-zA-Z]:').hasMatch(cleanPath);
+    final isAbs =
+        cleanPath.startsWith('/') || RegExp(r'^[a-zA-Z]:').hasMatch(cleanPath);
     final absolute = isAbs
         ? _normalize(cleanPath)
         : _normalize('${_root()}/$cleanPath');
@@ -327,12 +386,14 @@ class ToolRunner {
     }
     final assessment = CommandPolicy.assess(command, workspace: workspace);
     if (assessment.needsExplicitApproval && !dangerousApproved) {
-      final approved = await confirmDangerous?.call(assessment, command) ?? false;
+      final approved =
+          await confirmDangerous?.call(assessment, command) ?? false;
       if (!approved) {
         return ToolResult(
           'Refused: ${assessment.describe()}. This command needs explicit '
           'approval before it can run.',
           failed: true,
+          denied: true,
         );
       }
     }
@@ -341,8 +402,9 @@ class ToolRunner {
     final timeout = Duration(
       milliseconds: timeoutMs.clamp(1000, 600000).toInt(),
     );
-    final workingDirectory =
-        cwd == null || cwd.trim().isEmpty ? null : _rel(cwd);
+    final workingDirectory = cwd == null || cwd.trim().isEmpty
+        ? null
+        : _rel(cwd);
 
     FsCommandResult result;
     final local = fs;
@@ -357,19 +419,21 @@ class ToolRunner {
         allowNetwork: sandboxAllowNetwork,
         cpuSeconds: timeout.inSeconds + 5,
       );
-      result = await local.runPlan(plan, cwd: workingDirectory, timeout: timeout);
-    } else {
-      result = await fs.run(
-        command,
+      result = await local.runPlan(
+        plan,
         cwd: workingDirectory,
         timeout: timeout,
       );
+    } else {
+      result = await fs.run(command, cwd: workingDirectory, timeout: timeout);
     }
     if (result.exitCode == -1 &&
         result.output.toLowerCase().contains('timed out')) {
       return ToolResult(_redact(result.output), failed: true);
     }
-    final raw = result.output.trim().isEmpty ? '(no output)' : _clip(result.output);
+    final raw = result.output.trim().isEmpty
+        ? '(no output)'
+        : _clip(result.output);
     final output = _redact(raw);
     return ToolResult(output, exitCode: result.exitCode);
   }
@@ -404,13 +468,17 @@ class ToolRunner {
     }
     if (redactOutput && isSensitivePath(relative)) {
       final scrubber = redactor;
-      final masked = scrubber == null ? read.text! : scrubber.redact(read.text!);
+      final masked = scrubber == null
+          ? read.text!
+          : scrubber.redact(read.text!);
       final lines = _linesOf(masked);
-      return ToolResult(_clip(
-        'Sensitive file: credential values are masked in this view. '
-        'Edit it with edit_file if a change is needed.\n\n'
-        '${lines.join('\n')}',
-      ));
+      return ToolResult(
+        _clip(
+          'Sensitive file: credential values are masked in this view. '
+          'Edit it with edit_file if a change is needed.\n\n'
+          '${lines.join('\n')}',
+        ),
+      );
     }
     // A token pasted into a harmless file name still must not reach the
     // provider. Scan the content, mask every hit, and say what was found so
@@ -420,8 +488,9 @@ class ToolRunner {
         : SecretScan.empty;
     final text = scan.isEmpty ? read.text! : scan.masked;
     var lines = _linesOf(text);
-    final start =
-        ((args['start_line'] as num?)?.toInt() ?? 1).clamp(1, 1 << 30).toInt();
+    final start = ((args['start_line'] as num?)?.toInt() ?? 1)
+        .clamp(1, 1 << 30)
+        .toInt();
     final end = ((args['end_line'] as num?)?.toInt() ?? lines.length)
         .clamp(start, 1 << 30)
         .toInt();
@@ -439,14 +508,18 @@ class ToolRunner {
         .take(5)
         .map((hit) => 'line ${hit.line} (${hit.label})')
         .join(', ');
-    final more = scan.hits.length > 5 ? ' and ${scan.hits.length - 5} more' : '';
-    return ToolResult(_clip(
-      'Secret scan: ${scan.hits.length} credential-shaped value(s) were '
-      'masked before this file reached the model — $where$more. The file on '
-      'disk is unchanged; use edit_file around the surrounding lines to make '
-      'a change, not the masked value.\n\n'
-      '$body',
-    ));
+    final more = scan.hits.length > 5
+        ? ' and ${scan.hits.length - 5} more'
+        : '';
+    return ToolResult(
+      _clip(
+        'Secret scan: ${scan.hits.length} credential-shaped value(s) were '
+        'masked before this file reached the model — $where$more. The file on '
+        'disk is unchanged; use edit_file around the surrounding lines to make '
+        'a change, not the masked value.\n\n'
+        '$body',
+      ),
+    );
   }
 
   static List<String> _linesOf(String text) {
@@ -461,9 +534,7 @@ class ToolRunner {
   /// turns into a failed result.
   String _rel(String raw) {
     final value = raw.trim().isEmpty ? '.' : raw.trim();
-    final root = (workspace.trim().isEmpty
-            ? Directory.current.path
-            : workspace)
+    final root = (workspace.trim().isEmpty ? Directory.current.path : workspace)
         .replaceAll('\\', '/')
         .replaceAll(RegExp(r'/+$'), '');
     // Absolute paths inside the workspace are legal here (the model often
@@ -535,10 +606,7 @@ class ToolRunner {
     final updated = existing.replaceFirst(oldText, newText);
     final error = await fs.write(relative, updated);
     if (error != null) return ToolResult(error, failed: true);
-    return ToolResult(
-      'Edited $raw.',
-      diff: _diff(oldText, newText, raw),
-    );
+    return ToolResult('Edited $raw.', diff: _diff(oldText, newText, raw));
   }
 
   Future<ToolResult> _listDir(Map<String, dynamic> args) async {
@@ -621,14 +689,18 @@ class ToolRunner {
       );
     }
     await journal?.capture(path);
-    final result = await Process.run(
-      command.$1,
-      [...command.$2, path],
-      stdoutEncoding: utf8,
-      stderrEncoding: utf8,
-    ).timeout(const Duration(seconds: 60), onTimeout: () {
-      return ProcessResult(0, 124, '', 'Formatter timed out.');
-    });
+    final result =
+        await Process.run(
+          command.$1,
+          [...command.$2, path],
+          stdoutEncoding: utf8,
+          stderrEncoding: utf8,
+        ).timeout(
+          const Duration(seconds: 60),
+          onTimeout: () {
+            return ProcessResult(0, 124, '', 'Formatter timed out.');
+          },
+        );
     final output = '${result.stdout}${result.stderr}'.trim();
     if (result.exitCode != 0) {
       return ToolResult(
@@ -676,7 +748,7 @@ class ToolRunner {
     var uri = parsed;
     final decision = egress.check(uri, tool: 'web_fetch');
     if (!decision.allowed) {
-      return ToolResult(decision.reason, failed: true);
+      return ToolResult(decision.reason, failed: true, denied: true);
     }
     final client = HttpClient();
     client.findProxy = (target) => egress.findProxy(target) ?? 'DIRECT';
@@ -686,8 +758,8 @@ class ToolRunner {
         request.followRedirects = false;
         request.headers.set('user-agent', 'antigravity-flutter/0.1');
         final response = await request.close().timeout(
-              const Duration(seconds: 30),
-            );
+          const Duration(seconds: 30),
+        );
         if (response.isRedirect) {
           final location = response.headers.value('location');
           await response.drain<void>();
@@ -705,6 +777,7 @@ class ToolRunner {
             return ToolResult(
               '${hopDecision.reason}\nRedirect target: ${next.host}',
               failed: true,
+              denied: true,
             );
           }
           uri = next;
@@ -753,9 +826,8 @@ class ToolRunner {
     }
     final before = read.text!;
     final pattern = args['pattern']?.toString() ?? '';
-    final replacement = args['replacement']?.toString() ??
-        args['new_text']?.toString() ??
-        '';
+    final replacement =
+        args['replacement']?.toString() ?? args['new_text']?.toString() ?? '';
     String after;
     if (pattern.isNotEmpty) {
       RegExp regex;
@@ -780,8 +852,9 @@ class ToolRunner {
       final lines = before.split('\n');
       final from = (startLine - 1).clamp(0, lines.length);
       final to = ((endLine ?? startLine) - 1).clamp(from, lines.length - 1);
-      final inserted =
-          replacement.isEmpty ? <String>[] : replacement.split('\n');
+      final inserted = replacement.isEmpty
+          ? <String>[]
+          : replacement.split('\n');
       final rewritten = [
         ...lines.sublist(0, from),
         ...inserted,
@@ -799,9 +872,13 @@ class ToolRunner {
   String _htmlToText(String html) {
     var text = html
         .replaceAll(
-        RegExp(r'<script.*?</script>', caseSensitive: false, dotAll: true), ' ')
+          RegExp(r'<script.*?</script>', caseSensitive: false, dotAll: true),
+          ' ',
+        )
         .replaceAll(
-        RegExp(r'<style.*?</style>', caseSensitive: false, dotAll: true), ' ')
+          RegExp(r'<style.*?</style>', caseSensitive: false, dotAll: true),
+          ' ',
+        )
         .replaceAll(RegExp(r'<[^>]+>', dotAll: true), ' ')
         .replaceAll('&nbsp;', ' ')
         .replaceAll('&amp;', '&')
@@ -836,7 +913,8 @@ String organizeDartImports(String source) {
     }
     if (first >= 0) {
       final isBlank = trimmed.isEmpty;
-      final isContinuation = trimmed.startsWith('show ') ||
+      final isContinuation =
+          trimmed.startsWith('show ') ||
           trimmed.startsWith('hide ') ||
           trimmed.startsWith('as ') ||
           trimmed.startsWith("'") ||

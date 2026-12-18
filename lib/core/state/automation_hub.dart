@@ -34,6 +34,20 @@ class AutomationHub {
 
   /// Per-model totals so the Usage tab can price each model separately.
   final Map<String, TokenUsage> usageByModel = {};
+
+  /// Per-day, per-model buckets (`YYYY-MM-DD` local date → model id → usage).
+  /// Kept to the most recent [usageHistoryDays] days.
+  final Map<String, Map<String, TokenUsage>> usageByDay = {};
+  static const int usageHistoryDays = 60;
+
+  /// Local calendar day key used by the daily usage buckets.
+  static String usageDayKey(DateTime when) {
+    final local = when.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${local.year.toString().padLeft(4, '0')}-${two(local.month)}-'
+        '${two(local.day)}';
+  }
+
   final DesktopNotifier notifier = DesktopNotifier();
   final ComputerDriver computer = createComputerDriver();
   FeatureFlags flags = FeatureFlags();
@@ -47,11 +61,11 @@ class AutomationHub {
   /// Set by the UI. Without a responder, a permission request is denied rather
   /// than silently granted.
   Future<bool> Function(String scope, String reason, bool persistent)?
-      onPermissionRequest;
+  onPermissionRequest;
 
   AutomationHub({http.Client? client})
-      : httpClient = client ?? http.Client(),
-        web = WebGateway(client: client ?? http.Client());
+    : httpClient = client ?? http.Client(),
+      web = WebGateway(client: client ?? http.Client());
 
   String workspace = '';
 
@@ -82,6 +96,7 @@ class AutomationHub {
     flags = FeatureFlags.fromJson(await storage.readJson('flags.json'));
     usage.reset();
     usageByModel.clear();
+    usageByDay.clear();
     final storedUsage = await storage.readJson('usage.json');
     _applyUsage(usage, storedUsage);
     final models = storedUsage?['models'];
@@ -96,6 +111,32 @@ class AutomationHub {
         );
         usageByModel[entry.key.toString()] = perModel;
       }
+    }
+    final days = storedUsage?['days'];
+    if (days is Map) {
+      for (final day in days.entries) {
+        if (day.value is! Map) continue;
+        final bucket = <String, TokenUsage>{};
+        for (final entry in (day.value as Map).entries) {
+          if (entry.value is! Map) continue;
+          final perModel = TokenUsage();
+          _applyUsage(perModel, (entry.value as Map).cast<String, dynamic>());
+          bucket[entry.key.toString()] = perModel;
+        }
+        if (bucket.isNotEmpty) {
+          usageByDay[day.key.toString()] = bucket;
+        }
+      }
+    }
+    _pruneUsageDays();
+  }
+
+  void _pruneUsageDays() {
+    if (usageByDay.length <= usageHistoryDays) return;
+    final keys = usageByDay.keys.toList()..sort();
+    final drop = keys.length - usageHistoryDays;
+    for (var i = 0; i < drop; i++) {
+      usageByDay.remove(keys[i]);
     }
   }
 
@@ -115,19 +156,34 @@ class AutomationHub {
     int input = 0,
     int output = 0,
     int cached = 0,
+    DateTime? at,
   }) {
     if (input == 0 && output == 0 && cached == 0) return;
     usage.add(input: input, output: output, cached: cached);
     usageByModel
         .putIfAbsent(modelId, () => TokenUsage())
         .add(input: input, output: output, cached: cached);
+    final day = usageDayKey(at ?? DateTime.now());
+    usageByDay
+        .putIfAbsent(day, () => {})
+        .putIfAbsent(modelId, () => TokenUsage())
+        .add(input: input, output: output, cached: cached);
+    _pruneUsageDays();
     onChanged?.call();
   }
 
   void resetUsage() {
     usage.reset();
     usageByModel.clear();
+    usageByDay.clear();
     onChanged?.call();
+  }
+
+  /// Total tokens for one local day, across every model.
+  int tokensOnDay(String day) {
+    final bucket = usageByDay[day];
+    if (bucket == null) return 0;
+    return bucket.values.fold<int>(0, (sum, usage) => sum + usage.total);
   }
 
   Future<void> save(Storage storage) async {
@@ -143,6 +199,13 @@ class AutomationHub {
         'models': {
           for (final entry in usageByModel.entries)
             entry.key: entry.value.toJson(),
+        },
+        'days': {
+          for (final day in usageByDay.entries)
+            day.key: {
+              for (final entry in day.value.entries)
+                entry.key: entry.value.toJson(),
+            },
         },
       }),
     ]);
@@ -166,26 +229,26 @@ class AutomationHub {
   // -------------------------------------------------------------------------
 
   bool handles(String name) => const {
-        'search_web',
-        'read_url_content',
-        'generate_image',
-        'notebook_execution',
-        'run_workflow',
-        'define_subagent',
-        'manage_subagents',
-        'send_message',
-        'schedule',
-        'ask_permission',
-        'list_permissions',
-        'remember',
-        'recall',
-        'computer_status',
-        'computer_screenshot',
-        'computer_move',
-        'computer_click',
-        'computer_type',
-        'computer_key',
-      }.contains(name);
+    'search_web',
+    'read_url_content',
+    'generate_image',
+    'notebook_execution',
+    'run_workflow',
+    'define_subagent',
+    'manage_subagents',
+    'send_message',
+    'schedule',
+    'ask_permission',
+    'list_permissions',
+    'remember',
+    'recall',
+    'computer_status',
+    'computer_screenshot',
+    'computer_move',
+    'computer_click',
+    'computer_type',
+    'computer_key',
+  }.contains(name);
 
   /// Feature flag that gates each automation tool. `null` means always on.
   static const Map<String, String> _flagFor = {
@@ -449,7 +512,8 @@ class AutomationHub {
     String workspacePath,
   ) async {
     final code = args['code']?.toString() ?? '';
-    if (code.trim().isEmpty) return ToolResult('No workflow code.', failed: true);
+    if (code.trim().isEmpty)
+      return ToolResult('No workflow code.', failed: true);
     final files = <String, String>{};
     final raw = args['files'];
     if (raw is Map) {
@@ -477,14 +541,17 @@ class AutomationHub {
     final name = args['name']?.toString().trim() ?? '';
     final instructions = args['instructions']?.toString().trim() ?? '';
     if (name.isEmpty || instructions.isEmpty) {
-      return ToolResult('A subagent needs a name and instructions.', failed: true);
+      return ToolResult(
+        'A subagent needs a name and instructions.',
+        failed: true,
+      );
     }
     final id = (args['id']?.toString().trim().isNotEmpty ?? false)
         ? args['id']!.toString().trim()
         : name
-            .toLowerCase()
-            .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-            .replaceAll(RegExp(r'^-+|-+$'), '');
+              .toLowerCase()
+              .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+              .replaceAll(RegExp(r'^-+|-+$'), '');
     final tools = (args['tools'] as List? ?? const [])
         .map((e) => e.toString())
         .toList();
@@ -529,7 +596,8 @@ class AutomationHub {
     final title = args['title']?.toString().trim() ?? '';
     final body = args['body']?.toString() ?? '';
     final kind = args['kind']?.toString() ?? 'note';
-    if (title.isEmpty) return ToolResult('A message needs a title.', failed: true);
+    if (title.isEmpty)
+      return ToolResult('A message needs a title.', failed: true);
     inbox.add(title: title, body: body, kind: kind, source: 'agent');
     final sent = await notifier.send(title, body);
     return ToolResult('Message delivered to the inbox. $sent');
@@ -550,7 +618,8 @@ class AutomationHub {
     final prompt = args['prompt']?.toString().trim() ?? '';
     final whenRaw = args['when']?.toString() ?? '';
     final when = parseWhen(whenRaw);
-    if (prompt.isEmpty) return ToolResult('A schedule needs a prompt.', failed: true);
+    if (prompt.isEmpty)
+      return ToolResult('A schedule needs a prompt.', failed: true);
     if (when == null) {
       return ToolResult(
         'Could not understand when "$whenRaw". Use an ISO time or 10m/2h/3d.',
@@ -625,8 +694,10 @@ class AutomationHub {
     }
     return ToolResult(
       hits
-          .map((h) =>
-              '- ${h.entry.text} [${MemoryStore.scopeLabel(h.entry.scope)}]')
+          .map(
+            (h) =>
+                '- ${h.entry.text} [${MemoryStore.scopeLabel(h.entry.scope)}]',
+          )
           .join('\n'),
     );
   }

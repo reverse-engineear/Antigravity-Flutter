@@ -31,6 +31,7 @@ import '../services/workspace_fs.dart';
 import '../services/mcp.dart';
 import '../services/mcp_oauth.dart';
 import '../services/notify.dart';
+import '../services/permissions.dart';
 import '../services/policy.dart';
 import '../services/pack_probe.dart';
 import '../services/pipeline.dart';
@@ -287,6 +288,9 @@ class AppState extends ChangeNotifier {
 
   /// Every provider usage report, including subagents, lands here so the
   /// session budget counts the whole process rather than the parent loop.
+  /// One-shot dedupe keys (`kind:tier`) for budget warnings in this session.
+  final Set<String> _budgetAlertsSent = {};
+
   void _recordUsage(String modelId, int input, int output, int cached) {
     if (input + output + cached > 0) {
       sessionTokens += input + output;
@@ -298,6 +302,27 @@ class AppState extends ChangeNotifier {
       );
     }
     hub.recordUsage(modelId, input: input, output: output, cached: cached);
+    _checkBudgetAlerts();
+  }
+
+  /// Leaves one inbox note when the session crosses 80% or 100% of a budget.
+  void _checkBudgetAlerts() {
+    final alerts = evaluateBudgetAlerts(
+      limits: budgetLimits,
+      sessionTokens: sessionTokens,
+      sessionCost: sessionCost,
+    );
+    for (final alert in alerts) {
+      final tier = alert.reached ? 100 : 80;
+      if (!_budgetAlertsSent.add('${alert.kind}:$tier')) continue;
+      hub.inbox.add(
+        title: alert.reached ? 'Budget reached' : 'Budget warning',
+        body: alert.message,
+        kind: 'budget',
+        source: 'usage',
+      );
+      automationChanged();
+    }
   }
 
   AppState(
@@ -3091,7 +3116,88 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     redactor: redactor,
     redactOutput: settings.redactSensitiveOutput,
     scanSecrets: settings.scanFileSecrets,
+    onDecision: (decision) {
+      hub.permissions.record(
+        tool: decision.tool,
+        scope: decision.scope,
+        action: decision.allowed ? 'allowed' : 'denied',
+        source: 'tool_runner',
+        reason: decision.reason,
+        conversationId: current?.id ?? '',
+      );
+      automationChanged();
+    },
   );
+
+  /// Core tools that only read workspace state or the network. They have no
+  /// approval prompt and no hooks in the parallel path (a batch is skipped when
+  /// hooks are configured), so several can run at once.
+  static const Set<String> _parallelReadTools = {
+    'read_file',
+    'view_file',
+    'list_dir',
+    'grep',
+    'find',
+    'web_fetch',
+    'recall',
+  };
+
+  /// Executes a batch of independent read-only calls concurrently, then writes
+  /// their results into the transcript in the original call order even when a
+  /// later call finishes first.
+  Future<void> _runParallelReads(
+    List<ToolCallRecord> batch,
+    ToolRunner runner,
+    RunSnapshot runSnapshot,
+    Conversation conversation,
+  ) async {
+    final watches = <Stopwatch>[];
+    for (final call in batch) {
+      call.status = ToolStatus.running;
+      runStore.noteToolStart(runSnapshot, call.id, call.name, call.args);
+      watches.add(Stopwatch()..start());
+    }
+    runStatus = 'Running ${batch.length} reads in parallel';
+    unawaited(runStore.save());
+    notifyListeners();
+    final raw = await Future.wait([
+      for (var i = 0; i < batch.length; i++)
+        _executeTool(
+          batch[i].name,
+          batch[i].args,
+          0,
+          runner,
+          dangerousApproved: false,
+        ).whenComplete(() => watches[i].stop()),
+    ]);
+    for (var i = 0; i < batch.length; i++) {
+      final call = batch[i];
+      final result = await _budgetToolOutput(raw[i], call.name);
+      runStore.noteToolEnd(
+        runSnapshot,
+        call.id,
+        status: result.failed ? 'failed' : 'done',
+        output: result.output,
+      );
+      call
+        ..duration = watches[i].elapsed
+        ..output = result.output
+        ..diff = result.diff
+        ..exitCode = result.exitCode
+        ..status = result.failed ? ToolStatus.failed : ToolStatus.done;
+      conversation.messages.add(
+        ChatMessage(
+          id: uniqueId(),
+          role: ChatRole.tool,
+          toolCallId: call.id,
+          toolName: call.name,
+          text: result.output,
+        ),
+      );
+    }
+    unawaited(runStore.save());
+    notifyListeners();
+  }
 
   /// Commands and MCP tools can write anywhere, so their checkpoint needs a
   /// bounded workspace snapshot; direct file tools only need their target.
@@ -3854,12 +3960,50 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
 
         var executedAny = false;
         try {
-          for (final call in ordered.unique) {
+          final parallelSafe = <bool>[
+            for (final call in ordered.unique)
+              hookDefs.isEmpty &&
+                  !fs.isRemote &&
+                  _parallelReadTools.contains(call.name) &&
+                  validateToolArgs(kToolSpecs, call.name, call.args) == null,
+          ];
+          var callIndex = 0;
+          while (callIndex < ordered.unique.length) {
+            if (run.cancelled) break;
+            if (parallelSafe[callIndex]) {
+              var end = callIndex + 1;
+              while (end < ordered.unique.length && parallelSafe[end]) {
+                end++;
+              }
+              if (end - callIndex > 1) {
+                final batch = ordered.unique.sublist(callIndex, end);
+                await _runParallelReads(
+                  batch,
+                  runner,
+                  runSnapshot,
+                  conversation,
+                );
+                executedAny = true;
+                callIndex = end;
+                continue;
+              }
+            }
+            final call = ordered.unique[callIndex];
+            callIndex++;
             if (run.cancelled) break;
 
             if (mode == 'Plan' && planModeBlocks(call.name)) {
               call.status = ToolStatus.denied;
               call.output = 'Plan mode is read-only.';
+              hub.permissions.record(
+                tool: call.name,
+                scope: scopeForTool(call.name, call.args),
+                action: 'denied',
+                source: 'plan',
+                reason: 'Plan mode is read-only',
+                conversationId: conversation.id,
+              );
+              automationChanged();
               conversation.messages.add(
                 ChatMessage(
                   id: uniqueId(),
@@ -3922,6 +4066,17 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
               if (!approved) {
                 call.status = ToolStatus.denied;
                 call.output = 'Denied by user.';
+                hub.permissions.record(
+                  tool: call.name,
+                  scope: scopeForTool(call.name, call.args),
+                  action: 'denied',
+                  source: 'approval',
+                  reason: dangerous
+                      ? assessment!.describe()
+                      : 'user denied the tool call',
+                  conversationId: conversation.id,
+                );
+                automationChanged();
                 conversation.messages.add(
                   ChatMessage(
                     id: uniqueId(),
@@ -3951,6 +4106,15 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
               if (pre != null && pre.blocked) {
                 call.status = ToolStatus.denied;
                 call.output = 'Blocked by a before_tool hook.\n${pre.output}';
+                hub.permissions.record(
+                  tool: call.name,
+                  scope: scopeForTool(call.name, call.args),
+                  action: 'denied',
+                  source: 'hook',
+                  reason: pre.output.trim(),
+                  conversationId: conversation.id,
+                );
+                automationChanged();
                 conversation.messages.add(
                   ChatMessage(
                     id: uniqueId(),

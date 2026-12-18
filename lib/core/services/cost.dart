@@ -33,7 +33,12 @@ class TokenUsage {
   int cached;
   int calls;
 
-  TokenUsage({this.input = 0, this.output = 0, this.cached = 0, this.calls = 0});
+  TokenUsage({
+    this.input = 0,
+    this.output = 0,
+    this.cached = 0,
+    this.calls = 0,
+  });
 
   void add({int input = 0, int output = 0, int cached = 0}) {
     this.input += input;
@@ -45,18 +50,18 @@ class TokenUsage {
   int get total => input + output;
 
   Map<String, dynamic> toJson() => {
-        'input': input,
-        'output': output,
-        'cached': cached,
-        'calls': calls,
-      };
+    'input': input,
+    'output': output,
+    'cached': cached,
+    'calls': calls,
+  };
 
   factory TokenUsage.fromJson(Map<String, dynamic>? json) => TokenUsage(
-        input: (json?['input'] as num?)?.toInt() ?? 0,
-        output: (json?['output'] as num?)?.toInt() ?? 0,
-        cached: (json?['cached'] as num?)?.toInt() ?? 0,
-        calls: (json?['calls'] as num?)?.toInt() ?? 0,
-      );
+    input: (json?['input'] as num?)?.toInt() ?? 0,
+    output: (json?['output'] as num?)?.toInt() ?? 0,
+    cached: (json?['cached'] as num?)?.toInt() ?? 0,
+    calls: (json?['calls'] as num?)?.toInt() ?? 0,
+  );
 
   void reset() {
     input = 0;
@@ -67,15 +72,20 @@ class TokenUsage {
 
   double cost(String modelId) {
     final price = priceFor(modelId);
-    final cachedRate = price.cachedInput >= 0 ? price.cachedInput : price.input * 0.25;
+    final cachedRate = price.cachedInput >= 0
+        ? price.cachedInput
+        : price.input * 0.25;
     return (input / 1000000) * price.input +
         (output / 1000000) * price.output +
         (cached / 1000000) * cachedRate;
   }
 
   String get label {
-    String compact(int n) =>
-        n >= 1000000 ? '${(n / 1000000).toStringAsFixed(1)}M' : n >= 1000 ? '${(n / 1000).toStringAsFixed(1)}k' : '$n';
+    String compact(int n) => n >= 1000000
+        ? '${(n / 1000000).toStringAsFixed(1)}M'
+        : n >= 1000
+        ? '${(n / 1000).toStringAsFixed(1)}k'
+        : '$n';
     return '${compact(input)} in · ${compact(output)} out';
   }
 
@@ -101,20 +111,19 @@ class BudgetLimits {
     this.turnTokens = 0,
   });
 
-  bool get isEmpty =>
-      sessionTokens == 0 && sessionCost == 0 && turnTokens == 0;
+  bool get isEmpty => sessionTokens == 0 && sessionCost == 0 && turnTokens == 0;
 
   Map<String, dynamic> toJson() => {
-        'sessionTokens': sessionTokens,
-        'sessionCost': sessionCost,
-        'turnTokens': turnTokens,
-      };
+    'sessionTokens': sessionTokens,
+    'sessionCost': sessionCost,
+    'turnTokens': turnTokens,
+  };
 
   factory BudgetLimits.fromJson(Map<String, dynamic>? json) => BudgetLimits(
-        sessionTokens: (json?['sessionTokens'] as num?)?.toInt() ?? 0,
-        sessionCost: (json?['sessionCost'] as num?)?.toDouble() ?? 0,
-        turnTokens: (json?['turnTokens'] as num?)?.toInt() ?? 0,
-      );
+    sessionTokens: (json?['sessionTokens'] as num?)?.toInt() ?? 0,
+    sessionCost: (json?['sessionCost'] as num?)?.toDouble() ?? 0,
+    turnTokens: (json?['turnTokens'] as num?)?.toInt() ?? 0,
+  );
 }
 
 /// Why a run has to stop before spending more.
@@ -128,8 +137,11 @@ class BudgetStop {
   String toString() => reason;
 }
 
-String _compactTokens(int n) =>
-    n >= 1000000 ? '${(n / 1000000).toStringAsFixed(1)}M' : n >= 1000 ? '${(n / 1000).toStringAsFixed(1)}k' : '$n';
+String _compactTokens(int n) => n >= 1000000
+    ? '${(n / 1000000).toStringAsFixed(1)}M'
+    : n >= 1000
+    ? '${(n / 1000).toStringAsFixed(1)}k'
+    : '$n';
 
 /// Returns a stop reason when the next request would exceed a configured
 /// ceiling. Checked *before* the call: a token budget that only reacts to
@@ -143,24 +155,24 @@ BudgetStop? evaluateBudget({
   if (limits.sessionTokens > 0 && sessionTokens >= limits.sessionTokens) {
     return BudgetStop(
       'Session token budget reached: ${_compactTokens(sessionTokens)} used '
-      'of ${_compactTokens(limits.sessionTokens)}.',
+          'of ${_compactTokens(limits.sessionTokens)}.',
       'Raise the session budget in Settings > Models, or start a new session.',
     );
   }
   if (limits.sessionCost > 0 && sessionCost >= limits.sessionCost) {
     return BudgetStop(
       'Session cost budget reached: \$${sessionCost.toStringAsFixed(2)} of '
-      '\$${limits.sessionCost.toStringAsFixed(2)}.',
+          '\$${limits.sessionCost.toStringAsFixed(2)}.',
       'Raise the cost budget in Settings > Models, or start a new session.',
     );
   }
   if (limits.turnTokens > 0 && estimatedTurnTokens > limits.turnTokens) {
     return BudgetStop(
       'This request is estimated at ${_compactTokens(estimatedTurnTokens)} '
-      'tokens, above the per-turn budget of '
-      '${_compactTokens(limits.turnTokens)}.',
+          'tokens, above the per-turn budget of '
+          '${_compactTokens(limits.turnTokens)}.',
       'Compact the conversation, trim large tool output, or raise the '
-      'per-turn budget in Settings > Models.',
+          'per-turn budget in Settings > Models.',
     );
   }
   return null;
@@ -174,8 +186,9 @@ double costOf({
   required int cached,
 }) {
   final price = priceFor(modelId);
-  final cachedRate =
-      price.cachedInput >= 0 ? price.cachedInput : price.input * 0.25;
+  final cachedRate = price.cachedInput >= 0
+      ? price.cachedInput
+      : price.input * 0.25;
   return (input / 1000000) * price.input +
       (output / 1000000) * price.output +
       (cached / 1000000) * cachedRate;
@@ -192,4 +205,66 @@ int estimateTokens(String text) {
 double contextFraction(int used, int limit) {
   if (limit <= 0) return 0;
   return (used / limit).clamp(0.0, 1.0);
+}
+
+/// A pre-limit warning: the session is at or above [BudgetAlert.warnAt] of a
+/// configured ceiling but has not necessarily stopped yet.
+class BudgetAlert {
+  /// `sessionTokens` or `sessionCost`.
+  final String kind;
+  final double fraction;
+  final String message;
+
+  const BudgetAlert({
+    required this.kind,
+    required this.fraction,
+    required this.message,
+  });
+
+  bool get reached => fraction >= 1.0;
+
+  /// `warn` at the threshold, `reached` at or past the ceiling.
+  String get tier => reached ? 'reached' : 'warn';
+}
+
+/// Checks the soft thresholds (default 80%) for the session token and cost
+/// budgets. Zero means unlimited and never alerts.
+List<BudgetAlert> evaluateBudgetAlerts({
+  required BudgetLimits limits,
+  required int sessionTokens,
+  required double sessionCost,
+  double warnAt = 0.8,
+}) {
+  final alerts = <BudgetAlert>[];
+  if (limits.sessionTokens > 0) {
+    final fraction = sessionTokens / limits.sessionTokens;
+    if (fraction >= warnAt) {
+      alerts.add(
+        BudgetAlert(
+          kind: 'sessionTokens',
+          fraction: fraction,
+          message:
+              'Session token budget at ${(fraction * 100).round()}%: '
+              '${_compactTokens(sessionTokens)} of '
+              '${_compactTokens(limits.sessionTokens)} used.',
+        ),
+      );
+    }
+  }
+  if (limits.sessionCost > 0) {
+    final fraction = sessionCost / limits.sessionCost;
+    if (fraction >= warnAt) {
+      alerts.add(
+        BudgetAlert(
+          kind: 'sessionCost',
+          fraction: fraction,
+          message:
+              'Session cost budget at ${(fraction * 100).round()}%: '
+              '\$${sessionCost.toStringAsFixed(2)} of '
+              '\$${limits.sessionCost.toStringAsFixed(2)} used.',
+        ),
+      );
+    }
+  }
+  return alerts;
 }
