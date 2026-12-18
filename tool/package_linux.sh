@@ -100,7 +100,12 @@ install -m 644 packaging/antigravity.svg \
   "${stage}/${name}/share/icons/hicolor/scalable/apps/antigravity.svg"
 printf '%s\n' "${version}" > "${stage}/${name}/VERSION"
 
-tar -C "${stage}" -czf "${dist}/${name}.tar.gz" "${name}"
+# Deterministic tarball: fixed mtimes, sorted names, owned by root and gzip
+# without a name/timestamp header, so rebuilding the same tree yields the same
+# bytes. Override SOURCE_DATE_EPOCH to stamp a release date.
+epoch="${SOURCE_DATE_EPOCH:-1760000000}"
+tar --sort=name --mtime="@${epoch}" --owner=0 --group=0 --numeric-owner \
+  -C "${stage}" -cf - "${name}" | gzip -n -9 > "${dist}/${name}.tar.gz"
 size_bytes="$(stat -c %s "${dist}/${name}.tar.gz")"
 budget_bytes=$((12 * 1024 * 1024))
 echo "==> ${dist}/${name}.tar.gz ($((size_bytes / 1024 / 1024)) MiB)"

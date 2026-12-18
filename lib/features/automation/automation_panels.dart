@@ -6,6 +6,7 @@ import '../../core/services/agent_defs.dart';
 import '../../core/services/audit_export.dart';
 import '../../core/services/battle.dart';
 import '../../core/services/cost.dart';
+import '../../core/services/jobs.dart';
 import '../../core/services/llm.dart';
 import '../../core/services/memory.dart';
 import '../../core/services/mcp_oauth.dart';
@@ -158,7 +159,7 @@ class _AutomationCenter extends StatefulWidget {
 
 class _AutomationCenterState extends State<_AutomationCenter>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 8, vsync: this);
+  late final TabController _tabs = TabController(length: 9, vsync: this);
 
   AppState get state => widget.state;
 
@@ -213,6 +214,10 @@ class _AutomationCenterState extends State<_AutomationCenter>
                 Tab(text: 'Agents (${state.hub.agents.definitions.length})'),
                 const Tab(text: 'Usage'),
                 Tab(text: 'MCP tokens (${state.mcpTokens.length})'),
+                Tab(
+                  text:
+                      'Jobs (${state.jobs.where((job) => job.active).length})',
+                ),
               ],
             ),
             Divider(height: 1, color: AgColors.border),
@@ -228,6 +233,7 @@ class _AutomationCenterState extends State<_AutomationCenter>
                   _AgentsTab(state: state, refresh: _refresh),
                   _UsageTab(state: state, refresh: _refresh),
                   _TokensTab(state: state, refresh: _refresh),
+                  _JobsTab(state: state, refresh: _refresh),
                 ],
               ),
             ),
@@ -513,6 +519,130 @@ DateTime? parseWhenFromText(String text) {
     _ => Duration(days: amount * 7),
   };
   return DateTime.now().add(duration).toUtc();
+}
+
+class _JobsTab extends StatelessWidget {
+  final AppState state;
+  final VoidCallback refresh;
+  const _JobsTab({required this.state, required this.refresh});
+
+  @override
+  Widget build(BuildContext context) {
+    final jobs = state.jobs;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Agent runs keep going when you switch conversations or '
+                  'panels; interrupted runs can be resumed from the recovery '
+                  'bar. Completed runs leave one inbox note.',
+                  style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  state.jobs.removeWhere((job) => !job.active);
+                  state.automationChanged();
+                  refresh();
+                },
+                style: TextButton.styleFrom(
+                  foregroundColor: AgColors.red,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text(
+                  'Clear finished',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: jobs.isEmpty
+              ? const _Empty('No agent runs yet.')
+              : ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: jobs.length,
+                  separatorBuilder: (_, __) =>
+                      Divider(height: 1, color: AgColors.border),
+                  itemBuilder: (context, index) {
+                    final job = jobs[index];
+                    final active = job.active;
+                    final color = active
+                        ? AgColors.accent
+                        : job.status == 'completed'
+                        ? AgColors.green
+                        : job.status == 'interrupted'
+                        ? AgColors.amber
+                        : AgColors.red;
+                    return ListTile(
+                      dense: true,
+                      leading: Icon(
+                        active ? Icons.autorenew : Icons.task_alt_outlined,
+                        size: 16,
+                        color: color,
+                      ),
+                      title: Text(
+                        job.title.isEmpty ? 'Untitled run' : job.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                      subtitle: Text(
+                        '${job.status} · ${job.steps} steps'
+                        '${job.lastTool.isEmpty ? '' : ' · ${job.lastTool}'}'
+                        ' · ${job.duration.inSeconds}s',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AgColors.textFaint,
+                        ),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (active && state.streaming)
+                            TextButton(
+                              onPressed: () {
+                                state.stop();
+                                refresh();
+                              },
+                              style: TextButton.styleFrom(
+                                foregroundColor: AgColors.red,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              child: const Text(
+                                'Stop',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                          TextButton(
+                            onPressed: () {
+                              state.selectConversation(job.conversationId);
+                              Navigator.of(context).pop();
+                            },
+                            style: TextButton.styleFrom(
+                              foregroundColor: AgColors.accent,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            child: const Text(
+                              'Open',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
 }
 
 class _PermissionsTab extends StatelessWidget {

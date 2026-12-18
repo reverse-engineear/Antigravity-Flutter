@@ -1780,6 +1780,10 @@ class AppSettings {
   /// outside git repositories.
   bool subagentWorktrees;
 
+  /// Mirrors the OS reduced-motion preference into `MediaQueryData`
+  /// `disableAnimations` for the whole app.
+  bool reduceMotion;
+
   /// `''` (not decided yet), `'granted'` or `'denied'`. This build sends no
   /// telemetry or crash uploads; the choice is recorded and gates any future
   /// opt-in diagnostics.
@@ -1904,6 +1908,7 @@ class AppSettings {
     this.interfaceLayout = 'Software Engineering',
     this.onboardingComplete = false,
     this.subagentWorktrees = true,
+    this.reduceMotion = false,
     this.telemetryConsent = '',
     List<TerminalProfile>? terminalProfiles,
     this.terminalProfileId = '',
@@ -1990,6 +1995,7 @@ class AppSettings {
     'interfaceLayout': interfaceLayout,
     'onboardingComplete': onboardingComplete,
     'subagentWorktrees': subagentWorktrees,
+    'reduceMotion': reduceMotion,
     'telemetryConsent': telemetryConsent,
     'terminalProfiles': terminalProfiles.map((p) => p.toJson()).toList(),
     'terminalProfileId': terminalProfileId,
@@ -2104,6 +2110,7 @@ class AppSettings {
         json['interfaceLayout'] as String? ?? 'Software Engineering',
     onboardingComplete: json['onboardingComplete'] as bool? ?? true,
     subagentWorktrees: json['subagentWorktrees'] as bool? ?? true,
+    reduceMotion: json['reduceMotion'] as bool? ?? false,
     telemetryConsent: json['telemetryConsent'] as String? ?? '',
     terminalProfiles: [
       for (final item in (json['terminalProfiles'] as List? ?? const []))

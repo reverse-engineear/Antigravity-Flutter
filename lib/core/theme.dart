@@ -120,10 +120,7 @@ class AgPalette {
     );
   }
 
-  static AgPalette of({
-    required bool dark,
-    bool strong = false,
-  }) =>
+  static AgPalette of({required bool dark, bool strong = false}) =>
       (dark ? AgPalette.dark : AgPalette.light).contrast(strong: strong);
 }
 
@@ -156,6 +153,19 @@ class AgColors {
   static Color get red => _palette.red;
   static Color get amber => _palette.amber;
   static LinearGradient get accentGradient => _palette.accentGradient;
+}
+
+/// Applies the app's display preferences to the platform MediaQuery: text
+/// scale plus reduced motion (either our own setting or the OS preference).
+MediaQueryData applyDisplayPreferences(
+  MediaQueryData media, {
+  required double textScale,
+  required bool reduceMotion,
+}) {
+  return media.copyWith(
+    textScaler: TextScaler.linear(textScale.clamp(0.7, 2.0)),
+    disableAnimations: reduceMotion || media.disableAnimations,
+  );
 }
 
 /// Which palette a `system`/`light`/`dark` setting selects for a given
@@ -194,10 +204,7 @@ ThemeData buildTheme([AgPalette? palette]) {
       textStyle: TextStyle(color: p.text, fontSize: 12),
       waitDuration: const Duration(milliseconds: 350),
     ),
-    textTheme: base.textTheme.apply(
-      bodyColor: p.text,
-      displayColor: p.text,
-    ),
+    textTheme: base.textTheme.apply(bodyColor: p.text, displayColor: p.text),
     inputDecorationTheme: InputDecorationTheme(
       isDense: true,
       filled: true,
@@ -230,12 +237,12 @@ ThemeData buildTheme([AgPalette? palette]) {
 }
 
 TextStyle get kMono => TextStyle(
-      fontFamily: 'JetBrains Mono',
-      fontFamilyFallback: const ['Menlo', 'Consolas', 'monospace'],
-      fontSize: 12.5,
-      height: 1.55,
-      color: AgColors.textDim,
-    );
+  fontFamily: 'JetBrains Mono',
+  fontFamilyFallback: const ['Menlo', 'Consolas', 'monospace'],
+  fontSize: 12.5,
+  height: 1.55,
+  color: AgColors.textDim,
+);
 
 TextStyle dim([double size = 12, FontWeight weight = FontWeight.w400]) =>
     TextStyle(color: AgColors.textDim, fontSize: size, fontWeight: weight);

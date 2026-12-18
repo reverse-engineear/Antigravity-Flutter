@@ -1205,6 +1205,9 @@ class _HubComposerState extends State<HubComposer> {
   final _focus = FocusNode();
   bool _plusOpen = false;
   bool _modelOpen = false;
+  bool _modelFocused = false;
+  bool _projectFocused = false;
+  final FocusNode _modelChipFocus = FocusNode(debugLabel: 'model-chip');
   bool _projectOpen = false;
   String _attached = '';
 
@@ -1226,6 +1229,7 @@ class _HubComposerState extends State<HubComposer> {
   void dispose() {
     _controller.dispose();
     _focus.dispose();
+    _modelChipFocus.dispose();
     super.dispose();
   }
 
@@ -1478,50 +1482,103 @@ class _HubComposerState extends State<HubComposer> {
   }
 
   Widget _projectChip(String label, {required VoidCallback onTap}) {
-    return Semantics(
-      button: true,
-      label: 'Project: $label',
-      child: GestureDetector(
-        onTap: onTap,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label, style: hubText(13, color: HubColors.textBody)),
-              const SizedBox(width: 4),
-              Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
-            ],
+    return FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      onShowFocusHighlight: (value) => setState(() => _projectFocused = value),
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            onTap();
+            return null;
+          },
+        ),
+      },
+      child: Semantics(
+        button: true,
+        label: 'Project: $label',
+        child: GestureDetector(
+          onTap: onTap,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(
+                  color: _projectFocused
+                      ? HubColors.accent
+                      : Colors.transparent,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(label, style: hubText(13, color: HubColors.textBody)),
+                  const SizedBox(width: 4),
+                  Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
 
+  void _toggleModelMenu() {
+    final open = !_modelOpen;
+    _closeMenus();
+    setState(() => _modelOpen = open);
+  }
+
   Widget _modelChip(AppState state) {
-    return Semantics(
-      button: true,
-      label: 'Model: ${state.selectedModel.label}',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: () {
-            final open = !_modelOpen;
-            _closeMenus();
-            setState(() => _modelOpen = open);
+    return FocusableActionDetector(
+      key: const ValueKey('hub-model-chip'),
+      focusNode: _modelChipFocus,
+      mouseCursor: SystemMouseCursors.click,
+      onShowFocusHighlight: (value) => setState(() => _modelFocused = value),
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            _toggleModelMenu();
+            return null;
           },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 5),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  state.selectedModel.label,
-                  style: hubText(13, color: HubColors.textDim),
+        ),
+      },
+      child: Semantics(
+        button: true,
+        label: 'Model: ${state.selectedModel.label}',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: _toggleModelMenu,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(
+                  color: _modelFocused ? HubColors.accent : Colors.transparent,
                 ),
-                const SizedBox(width: 5),
-                Icon(Icons.expand_more, size: 14, color: HubColors.textFaint),
-              ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    state.selectedModel.label,
+                    style: hubText(13, color: HubColors.textDim),
+                  ),
+                  const SizedBox(width: 5),
+                  Icon(Icons.expand_more, size: 14, color: HubColors.textFaint),
+                ],
+              ),
             ),
           ),
         ),

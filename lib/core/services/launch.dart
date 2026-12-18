@@ -5,24 +5,28 @@ class LaunchRequest {
   final String? file;
   final int line;
   final int column;
+  final String? url;
 
   const LaunchRequest({
     this.workspace,
     this.file,
     this.line = 0,
     this.column = 0,
+    this.url,
   });
 
   bool get isEmpty =>
       (workspace == null || workspace!.trim().isEmpty) &&
-      (file == null || file!.trim().isEmpty);
+      (file == null || file!.trim().isEmpty) &&
+      (url == null || url!.trim().isEmpty);
 
   static const String usage = '''
 Antigravity
 
 Usage: antigravity [options] [path]
 
-  path                  Folder to open, or file.dart[:line[:column]] to jump to
+  path                  Folder to open, file.dart[:line[:column]] to jump to,
+                        or an http(s) URL to open in the browser
   -w, --workspace DIR   Open DIR as the workspace
   -g, --goto FILE       Open FILE and put the caret on its first line
       --goto FILE:LINE[:COL]
@@ -58,10 +62,18 @@ bool _looksLikeFile(String value) {
 LaunchRequest parseLaunchArgs(List<String> args) {
   String? workspace;
   String? file;
+  String? url;
   var line = 0;
   var column = 0;
 
   void takeTarget(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty) {
+      url = value.trim();
+      return;
+    }
     if (_looksLikeFile(value) || RegExp(r':\d+').hasMatch(value)) {
       final target = splitGotoTarget(value);
       file = target.path;
@@ -109,5 +121,6 @@ LaunchRequest parseLaunchArgs(List<String> args) {
     file: file,
     line: line,
     column: column,
+    url: url,
   );
 }

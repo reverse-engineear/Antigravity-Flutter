@@ -50,6 +50,7 @@ class HubSettingsModal extends StatefulWidget {
     (0, 'Interface layout', 'knowledge work software engineering'),
     (2, 'Theme', 'appearance dark light system'),
     (2, 'Contrast', 'appearance accessible high'),
+    (2, 'Reduce motion', 'appearance animation accessibility'),
     (2, 'Font', 'appearance family typeface'),
     (2, 'Font size', 'appearance scale text'),
     (0, 'Security preset', 'permissions allowed actions'),
@@ -2035,6 +2036,20 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             widget.state.setUiContrast(v.toLowerCase());
             setState(() {});
           },
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Reduce motion',
+          description:
+              'Disables transition animations across the app (also honours the '
+              'OS reduced-motion preference).',
+          trailing: HubSwitch(
+            value: widget.state.settings.reduceMotion,
+            onChanged: (v) {
+              widget.state.setReduceMotion(v);
+              setState(() {});
+            },
+          ),
         ),
         _divider(),
         _dropdownRow(

@@ -10,3 +10,4 @@ StartupNotify=true
 StartupWMClass=antigravity_flutter
 Categories=Development;IDE;TextEditor;
 Keywords=code;editor;agent;ai;git;
+MimeType=inode/directory;text/plain;text/markdown;text/x-dart;application/json;x-scheme-handler/http;x-scheme-handler/https;

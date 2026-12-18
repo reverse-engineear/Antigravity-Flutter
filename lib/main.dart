@@ -121,7 +121,11 @@ class _AntigravityAppState extends ConsumerState<AntigravityApp>
         final media = MediaQuery.maybeOf(context);
         if (media == null) return child;
         return MediaQuery(
-          data: media.copyWith(textScaler: TextScaler.linear(scale)),
+          data: applyDisplayPreferences(
+            media,
+            textScale: scale,
+            reduceMotion: settings.reduceMotion,
+          ),
           child: child,
         );
       },

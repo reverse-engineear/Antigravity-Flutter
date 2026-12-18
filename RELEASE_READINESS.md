@@ -12,14 +12,14 @@
 
 **Linux: releasable as a preview/beta, not as a "sandboxed agent" release.**
 The desktop app builds, packages, installs, upgrades without losing user data,
-verifies update artifacts cryptographically, and passes 708 tests. It does **not**
+verifies update artifacts cryptographically, and passes 716 tests. It does **not**
 have a proven command sandbox or keyring on this host, has no successful browser
 rendering evidence, and has no Windows/macOS artifacts. See the blocker list at
 the end.
 
 ## Test suite
 
-- 708 tests pass: `flutter test`, exit 0. Two opt-in live network tests
+- 716 tests pass: `flutter test`, exit 0. Two opt-in live network tests
   (`test/live_pack_test.dart` and `test/live_uncensored_test.dart`) are skipped
   unless their env flags are set.
 - Baseline before this pass: 189. Added: `security_test.dart` (31),
@@ -239,6 +239,16 @@ Ordered by "would this hurt a real user on day one".
     local, explicitly shared crash report exist; egress, MCP and browser
     in-page network paths remain outside the command policy.
 
+## Reproducible build (2026-12-19)
+
+`FLUTTER=... tool/reproducible_build.sh` ran two clean builds
+(`flutter clean` → `flutter pub get` → `flutter build linux --release` →
+deterministic `tool/package_linux.sh --skip-build`) with
+`SOURCE_DATE_EPOCH=1760000000`. Both runs produced the identical tarball
+SHA-256 `b3b4f4871429dfdfde6112a1c4751278fa1866abf8754302cd908bad097a57e7`
+for `antigravity-0.10.0-linux-arm64.tar.gz`. Recipe and caveats (`.deb`
+metadata, signatures, other platforms) are in `docs/reproducible-builds.md`.
+
 ## Core benchmarks (2026-12-19)
 
 `dart run tool/benchmark.dart --check` (thresholds in
@@ -279,7 +289,7 @@ section; the code under test is `25c363e`.
 
 ## Sign-off
 
-- Tests: **708 / 708 pass**, 2 opt-in live checks skipped.
+- Tests: **716 / 716 pass**, 2 opt-in live checks skipped.
 - Linux release build: **verified**.
 - Packaging + fresh install + 0.9.0→0.10.0 upgrade: **verified**.
 - Checksum + signature verification: **verified**.

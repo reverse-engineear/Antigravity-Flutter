@@ -13,6 +13,11 @@ conformance level is claimed. Gaps listed below are tracked in `task.md`
   settings and the composer; text fields expose labels/hints.
 - **Text scaling**: Settings → Appearance has a UI font-size setting that scales
   the whole app with `TextScaler.linear`.
+- **Reduced motion**: Settings → Appearance → Reduce motion sets
+  `MediaQueryData.disableAnimations` (also honours the OS reduced-motion flag).
+- **Visible focus**: custom model/project chips are keyboard-focusable with an
+  accent focus border and Enter/Space activation; Material controls keep the
+  default focus highlight.
 - **Contrast presets**: Settings → Appearance offers dimmed and high-contrast
   palettes in dark and light themes.
 - **Status without colour alone**: permission, recovery, crash and budget
@@ -48,6 +53,10 @@ conformance level is claimed. Gaps listed below are tracked in `task.md`
   (not trapped).
 - `test/shortcuts_test.dart`: remappable keyboard shortcuts cover the ten hub
   actions, including sidebar toggling and command palette.
+
+- `test/accessibility_test.dart` additionally checks the model chip activates
+  with Enter, reduce-motion maps to `disableAnimations`, and the storage
+  round-trip of `reduceMotion`.
 
 ## Known limitations
 

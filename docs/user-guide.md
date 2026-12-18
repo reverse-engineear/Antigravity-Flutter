@@ -83,6 +83,10 @@ to its model and checks the `expect` words. Details: `docs/rule-packs.md`.
   on a timer; memory stores notes scoped to a project; the inbox collects
   update notes, budget alerts and automation results. All live in the
   Automation hub tabs.
+- **Automation → Jobs** lists every agent run with status, steps, last tool and
+  duration. A run keeps going when you switch conversations or panels; it
+  leaves one inbox note when it finishes, and an interrupted run is marked so
+  the recovery bar can resume it.
 
 ## Models and routing
 

@@ -21,6 +21,7 @@ import '../services/egress.dart';
 import '../services/git.dart';
 import '../services/git_auth.dart';
 import '../services/hooks.dart';
+import '../services/jobs.dart';
 import '../services/launch.dart';
 import '../services/lsp.dart';
 import '../services/redact.dart';
@@ -226,6 +227,10 @@ class AppState extends ChangeNotifier {
 
   /// Subagent worktrees awaiting diff review / merge into the workspace.
   List<wt_service.SubagentWorktree> subagentWorktrees = [];
+
+  /// Recent agent runs (including ones that finished while another
+  /// conversation was open), newest first, persisted in `jobs.json`.
+  List<BackgroundJob> jobs = [];
 
   /// Source-control snapshot for the Agent panel.
   GitStatus? gitStatus;
@@ -780,6 +785,7 @@ class AppState extends ChangeNotifier {
     };
     unawaited(mcp.sync(settings.mcpServers));
     await _loadWorktrees();
+    await _loadJobs();
     unawaited(reloadRules());
     unawaited(refreshGit());
     await hub.load(settingsStore.storage);
@@ -804,8 +810,32 @@ class AppState extends ChangeNotifier {
   /// Applies `--workspace` / `--goto` from the process arguments. A bare file
   /// makes its folder the workspace, and an absolute path inside the workspace
   /// becomes workspace-relative before the editor opens it.
+  /// Result of the last desktop-launched URL, shown in the status area.
+  String launchUrlStatus = '';
+
+  /// Opens a URL passed on the command line / via `x-scheme-handler` after the
+  /// user chose Antigravity in "Open with". This is an explicit user action,
+  /// so it is not subject to the agent's browser domain policy.
+  Future<void> openLaunchUrl(String url) async {
+    launchUrlStatus = 'Opening $url…';
+    notifyListeners();
+    try {
+      final session = await _ensureBrowser();
+      await session.navigate(url);
+      launchUrlStatus = 'Opened $url';
+      browserError = null;
+    } catch (error) {
+      launchUrlStatus = 'Could not open $url: $error';
+    }
+    notifyListeners();
+  }
+
   void applyLaunchRequest(LaunchRequest request) {
     if (request.isEmpty) return;
+    final launchUrl = request.url?.trim() ?? '';
+    if (launchUrl.isNotEmpty) {
+      unawaited(openLaunchUrl(launchUrl));
+    }
     final folder = request.workspace?.trim();
     if (folder != null && folder.isNotEmpty) updateWorkspace(folder);
     final raw = request.file?.trim();
@@ -1974,6 +2004,12 @@ class AppState extends ChangeNotifier {
   /// Records the privacy/telemetry choice (`granted` or `denied`). No
   /// telemetry is collected by this build; the setting is the user's standing
   /// answer for any future opt-in diagnostics.
+  void setReduceMotion(bool value) {
+    settings.reduceMotion = value;
+    _persist();
+    notifyListeners();
+  }
+
   void setTelemetryConsent(bool allow) {
     settings.telemetryConsent = allow ? 'granted' : 'denied';
     _persist();
@@ -3777,6 +3813,58 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     ];
   }
 
+  Future<void> _loadJobs() async {
+    final raw = await settingsStore.storage.readJson('jobs.json');
+    final list = raw?['jobs'];
+    if (list is List) {
+      jobs = [
+        for (final entry in list)
+          if (entry is Map)
+            BackgroundJob.fromJson(entry.cast<String, dynamic>()),
+      ];
+    }
+    final interrupted = runStore.interrupted;
+    if (interrupted != null) {
+      var changed = false;
+      for (final job in jobs) {
+        if (job.id == interrupted.id ||
+            (job.status == 'running' &&
+                job.conversationId == interrupted.conversationId)) {
+          job
+            ..status = 'interrupted'
+            ..finishedAt ??= interrupted.updatedAt.toUtc();
+          changed = true;
+          break;
+        }
+      }
+      if (changed) await _saveJobs();
+    }
+  }
+
+  Future<void> _saveJobs() async {
+    if (jobs.length > 50) jobs.removeRange(50, jobs.length);
+    await settingsStore.storage.writeJson('jobs.json', {
+      'jobs': jobs.map((job) => job.toJson()).toList(),
+    });
+  }
+
+  void _finishJob(BackgroundJob job, String status, {String summary = ''}) {
+    job.finish(status, summary: summary);
+    unawaited(_saveJobs());
+    hub.inbox.add(
+      title: status == 'completed'
+          ? 'Run finished: ${job.title}'
+          : 'Run ${status == 'cancelled' ? 'stopped' : status}: ${job.title}',
+      body:
+          '${job.steps} step${job.steps == 1 ? '' : 's'}'
+          '${job.lastTool.isEmpty ? '' : ' · last tool ${job.lastTool}'}'
+          ' · ${job.duration.inSeconds}s',
+      kind: 'run',
+      source: job.id,
+    );
+    automationChanged();
+  }
+
   Future<void> _saveWorktrees() async {
     await settingsStore.storage.writeJson('worktrees.json', {
       'worktrees': subagentWorktrees.map((w) => w.toJson()).toList(),
@@ -4110,6 +4198,18 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       messageIndex: messageIndex,
     );
     unawaited(runStore.save());
+    final job = BackgroundJob(
+      id: runSnapshot.id,
+      conversationId: conversation.id,
+      title: conversation.title,
+      startedAt: DateTime.now().toUtc(),
+    );
+    jobs.insert(0, job);
+    while (jobs.length > 50) {
+      jobs.removeLast();
+    }
+    unawaited(_saveJobs());
+    notifyListeners();
     final triedModels = <String>{selectedModel.label};
     var malformedTurns = 0;
     var mutatedThisRun = false;
@@ -4123,6 +4223,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         runSnapshot
           ..step = step
           ..stage = 'model';
+        job.steps = step;
         unawaited(runStore.save());
 
         await _compactIfNeeded(conversation);
@@ -4314,6 +4415,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
               }
               if (end - callIndex > 1) {
                 final batch = ordered.unique.sublist(callIndex, end);
+                job
+                  ..lastTool = '${batch.length} reads in parallel'
+                  ..steps = job.steps < step + 1 ? step + 1 : job.steps;
                 await _runParallelReads(
                   batch,
                   runner,
@@ -4503,6 +4607,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
 
             call.status = ToolStatus.running;
             runStatus = 'Running ${call.name}';
+            job
+              ..lastTool = call.name
+              ..steps = job.steps < step + 1 ? step + 1 : job.steps;
+            _notifyThrottled();
             runStore.noteToolStart(runSnapshot, call.id, call.name, call.args);
             unawaited(runStore.save());
             notifyListeners();
@@ -4604,6 +4712,16 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           runStatus != 'Stopped' &&
           runStatus != 'Budget reached';
       if (completed) runStatus = 'Ready';
+      final jobStatus = run.cancelled
+          ? 'cancelled'
+          : (!completed ? 'failed' : 'completed');
+      _finishJob(
+        job,
+        jobStatus,
+        summary: jobStatus == 'completed'
+            ? 'Finished in ${job.steps} step(s).'
+            : 'Stopped: $runStatus',
+      );
       conversation.updatedAt = DateTime.now();
       await runStore.finish(
         runSnapshot,

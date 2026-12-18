@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
+import 'package:antigravity_flutter/core/theme.dart';
 import 'package:antigravity_flutter/core/state/app_state.dart';
 import 'package:antigravity_flutter/features/hub/hub_settings.dart';
 import 'package:antigravity_flutter/features/hub/hub_shell.dart';
@@ -63,6 +65,69 @@ void main() {
     expect(addContext.flagsCollection.isButton, isTrue);
     handle.dispose();
 
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  test('reduce motion setting drives MediaQuery disableAnimations', () {
+    const media = MediaQueryData(textScaler: TextScaler.noScaling);
+    final reduced = applyDisplayPreferences(
+      media,
+      textScale: 1.25,
+      reduceMotion: true,
+    );
+    expect(reduced.disableAnimations, isTrue);
+    expect(reduced.textScaler.scale(10), closeTo(12.5, 0.01));
+    final normal = applyDisplayPreferences(
+      media,
+      textScale: 1.0,
+      reduceMotion: false,
+    );
+    expect(normal.disableAnimations, isFalse);
+    // The OS preference is preserved even when the app toggle is off.
+    final os = applyDisplayPreferences(
+      const MediaQueryData(disableAnimations: true),
+      textScale: 1.0,
+      reduceMotion: false,
+    );
+    expect(os.disableAnimations, isTrue);
+    expect(
+      AppSettings.fromJson(
+        AppSettings(reduceMotion: true).toJson(),
+      ).reduceMotion,
+      isTrue,
+    );
+    expect(AppSettings.fromJson(const {}).reduceMotion, isFalse);
+  });
+
+  testWidgets('the model chip is keyboard focusable and activates with Enter', (
+    tester,
+  ) async {
+    await tester.runAsync(state.init);
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppScope(
+          notifier: state,
+          child: HubShell(state: state),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    final chip = find.byKey(const ValueKey('hub-model-chip'));
+    expect(chip, findsOneWidget);
+    final detector = tester.widget<FocusableActionDetector>(chip);
+    detector.focusNode!.requestFocus();
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus, detector.focusNode);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.text('GPT-4o mini'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
     await tester.pump(const Duration(seconds: 5));
   });
 
