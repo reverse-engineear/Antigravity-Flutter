@@ -1,6 +1,7 @@
 import '../models/models.dart';
 import './llm.dart';
 import './tools.dart';
+import './worktrees.dart';
 
 enum SubagentStatus { running, done, failed, cancelled }
 
@@ -35,6 +36,9 @@ class SubagentRun {
   int steps;
   final List<ChatMessage> transcript;
 
+  /// Set when the child ran in an isolated git worktree awaiting review.
+  SubagentWorktree? worktree;
+
   SubagentRun({
     required this.id,
     required this.title,
@@ -48,23 +52,21 @@ class SubagentRun {
     this.error,
     this.steps = 0,
     List<ChatMessage>? transcript,
-  })  : startedAt = startedAt ?? DateTime.now(),
-        transcript = transcript ?? [];
+  }) : startedAt = startedAt ?? DateTime.now(),
+       transcript = transcript ?? [];
 
   Duration get elapsed => (finishedAt ?? DateTime.now()).difference(startedAt);
 
   String get statusLabel => switch (status) {
-        SubagentStatus.running => 'running',
-        SubagentStatus.done => 'done',
-        SubagentStatus.failed => 'failed',
-        SubagentStatus.cancelled => 'cancelled',
-      };
+    SubagentStatus.running => 'running',
+    SubagentStatus.done => 'done',
+    SubagentStatus.failed => 'failed',
+    SubagentStatus.cancelled => 'cancelled',
+  };
 }
 
-typedef SubagentToolExecutor = Future<ToolResult> Function(
-  String name,
-  Map<String, dynamic> args,
-);
+typedef SubagentToolExecutor =
+    Future<ToolResult> Function(String name, Map<String, dynamic> args);
 
 /// Runs a bounded agent loop in a fresh context window. The parent supplies
 /// the model, the tool catalogue and an executor, so child runs use exactly the
@@ -180,11 +182,13 @@ class SubagentRunner {
             case LlmFailure(:final message):
               failed = true;
               assistant.isError = true;
-              assistant.text =
-                  textBuffer.isEmpty ? message : '$textBuffer\n\n$message';
+              assistant.text = textBuffer.isEmpty
+                  ? message
+                  : '$textBuffer\n\n$message';
               run.error = message;
-              run.output =
-                  textBuffer.isEmpty ? message : '$textBuffer\n\n$message';
+              run.output = textBuffer.isEmpty
+                  ? message
+                  : '$textBuffer\n\n$message';
               onUpdate?.call(run);
           }
         }
@@ -280,7 +284,9 @@ class SubagentRunner {
   String? _recordWrite(ToolCallRecord call, SubagentRun run) {
     final registry = writeRegistry;
     if (registry == null || !_writeTools.contains(call.name)) return null;
-    final path = (call.args['path'] ?? call.args['file'] ?? '').toString().trim();
+    final path = (call.args['path'] ?? call.args['file'] ?? '')
+        .toString()
+        .trim();
     if (path.isEmpty) return null;
     final owner = registry[path];
     if (owner == null) {
@@ -292,11 +298,12 @@ class SubagentRunner {
         'overwrite their work; report the collision to the parent agent.';
   }
 
-  String systemPrompt(SubagentRun run) {    final root = workspace.isEmpty ? '(not configured)' : workspace;
+  String systemPrompt(SubagentRun run) {
+    final root = workspace.isEmpty ? '(not configured)' : workspace;
     final rulesText = rules.trim().isEmpty
         ? ''
         : '\nProject and user rules (follow these; they override defaults):\n'
-            '${rules.trim()}\n';
+              '${rules.trim()}\n';
     if (run.kind == SubagentKind.browser) {
       return '''
 You are a browser subagent ("${run.title}") inside Antigravity. A parent agent

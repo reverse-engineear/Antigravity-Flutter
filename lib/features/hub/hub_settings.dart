@@ -82,6 +82,7 @@ class HubSettingsModal extends StatefulWidget {
     (1, 'Support bundle', 'diagnostics zip bug report'),
     (1, 'Privacy policy', 'telemetry consent diagnostics'),
     (1, 'Crash reports', 'crash log unexpected close diagnostics'),
+    (1, 'Subagent worktrees', 'git branch merge isolate'),
     (1, 'Format on save', 'editor lsp language server'),
     (1, 'Restart language servers', 'lsp editor diagnostics'),
     (1, 'Restore terminal tabs', 'shell session cwd profiles'),
@@ -1230,6 +1231,21 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             Icons.warning_amber_outlined,
             size: 15,
             color: HubColors.textDim,
+          ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Subagent worktrees',
+          description:
+              'Each general subagent edits its own git worktree/branch; review '
+              'the diff and merge or discard it from the Agent manager. Falls '
+              'back to the shared workspace outside git repositories.',
+          trailing: HubSwitch(
+            value: widget.state.settings.subagentWorktrees,
+            onChanged: (v) {
+              widget.state.setSubagentWorktrees(v);
+              setState(() {});
+            },
           ),
         ),
         _divider(),

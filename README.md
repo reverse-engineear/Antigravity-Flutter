@@ -429,6 +429,18 @@ that message index, and drops that checkpoint and everything newer.
   history with per-commit patches, `git blame`, push (`-u` when needed), pull
   (`--ff-only`) and fetch.
 
+### Subagent worktrees
+
+When the workspace is a git repository and **Settings → Application → Subagent
+worktrees** is on (default), each general subagent runs in its own
+`git worktree` on branch `antigravity/subagent/<runId>`; the parent workspace
+stays untouched. The Agent manager shows the branch, a **View diff** dialog,
+**Merge** (auto-commits the child branch then merges), and **Discard**. A merge
+conflict lists the conflicted files in the workspace; resolve them in the
+editor, then **Continue merge** (conflict markers are rejected) or **Abort
+merge**. Pending worktrees are kept in `worktrees.json`. Outside git
+repositories subagents fall back to the shared workspace.
+
 ### Browser privacy and downloads
 
 Browser tools share a Chromium session launched with a disposable temporary
@@ -526,7 +538,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **692 tests pass** and
+Result at the time of writing: **696 tests pass** and
 `flutter build linux --release` produces a working bundle that packages,
 installs and upgrades (see `RELEASE_READINESS.md`).
 

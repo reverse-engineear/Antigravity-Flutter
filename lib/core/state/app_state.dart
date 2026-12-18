@@ -35,6 +35,7 @@ import '../services/mcp_oauth.dart';
 import '../services/notify.dart';
 import '../services/permissions.dart';
 import '../services/policy.dart';
+import '../services/worktrees.dart' as wt_service;
 import '../services/pack_probe.dart';
 import '../services/pipeline.dart';
 import '../services/rules.dart';
@@ -222,6 +223,9 @@ class AppState extends ChangeNotifier {
   /// Result of the last pack probe, and whether one is running.
   PackProbeResult? lastPackProbe;
   bool packProbeRunning = false;
+
+  /// Subagent worktrees awaiting diff review / merge into the workspace.
+  List<wt_service.SubagentWorktree> subagentWorktrees = [];
 
   /// Source-control snapshot for the Agent panel.
   GitStatus? gitStatus;
@@ -775,6 +779,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     };
     unawaited(mcp.sync(settings.mcpServers));
+    await _loadWorktrees();
     unawaited(reloadRules());
     unawaited(refreshGit());
     await hub.load(settingsStore.storage);
@@ -3309,32 +3314,36 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     proxy: settings.egressProxy,
   );
 
-  ToolRunner _toolRunner({ChangeJournal? journal}) => ToolRunner(
-    settings.workspacePath,
-    journal: journal,
-    fs: fs,
-    sandboxMode: sandboxMode,
-    // Block-by-default also closes the command sandbox's network unless
-    // run_command itself is on the allowlist.
-    sandboxAllowNetwork:
-        settings.sandboxAllowNetwork && egressPolicy.toolAllowed('run_command'),
-    egress: egressPolicy,
-    mode: mode,
-    redactor: redactor,
-    redactOutput: settings.redactSensitiveOutput,
-    scanSecrets: settings.scanFileSecrets,
-    onDecision: (decision) {
-      hub.permissions.record(
-        tool: decision.tool,
-        scope: decision.scope,
-        action: decision.allowed ? 'allowed' : 'denied',
-        source: 'tool_runner',
-        reason: decision.reason,
-        conversationId: current?.id ?? '',
+  ToolRunner _toolRunner({ChangeJournal? journal, String? workspace}) =>
+      ToolRunner(
+        workspace ?? settings.workspacePath,
+        journal: journal,
+        fs: workspace == null || workspace == settings.workspacePath
+            ? fs
+            : LocalWorkspaceFs(workspace),
+        sandboxMode: sandboxMode,
+        // Block-by-default also closes the command sandbox's network unless
+        // run_command itself is on the allowlist.
+        sandboxAllowNetwork:
+            settings.sandboxAllowNetwork &&
+            egressPolicy.toolAllowed('run_command'),
+        egress: egressPolicy,
+        mode: mode,
+        redactor: redactor,
+        redactOutput: settings.redactSensitiveOutput,
+        scanSecrets: settings.scanFileSecrets,
+        onDecision: (decision) {
+          hub.permissions.record(
+            tool: decision.tool,
+            scope: decision.scope,
+            action: decision.allowed ? 'allowed' : 'denied',
+            source: 'tool_runner',
+            reason: decision.reason,
+            conversationId: current?.id ?? '',
+          );
+          automationChanged();
+        },
       );
-      automationChanged();
-    },
-  );
 
   /// Core tools that only read workspace state or the network. They have no
   /// approval prompt and no hooks in the parallel path (a batch is skipped when
@@ -3757,6 +3766,78 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     return buffer.toString();
   }
 
+  Future<void> _loadWorktrees() async {
+    final raw = await settingsStore.storage.readJson('worktrees.json');
+    final list = raw?['worktrees'];
+    if (list is! List) return;
+    subagentWorktrees = [
+      for (final entry in list)
+        if (entry is Map)
+          wt_service.SubagentWorktree.fromJson(entry.cast<String, dynamic>()),
+    ];
+  }
+
+  Future<void> _saveWorktrees() async {
+    await settingsStore.storage.writeJson('worktrees.json', {
+      'worktrees': subagentWorktrees.map((w) => w.toJson()).toList(),
+    });
+  }
+
+  void setSubagentWorktrees(bool value) {
+    settings.subagentWorktrees = value;
+    _persist();
+    notifyListeners();
+  }
+
+  Future<String> subagentWorktreeDiff(wt_service.SubagentWorktree worktree) =>
+      wt_service.worktreeDiff(worktree);
+
+  Future<wt_service.WorktreeMergeResult> mergeSubagentWorktree(
+    wt_service.SubagentWorktree worktree,
+  ) async {
+    final result = await wt_service.mergeSubagentWorktree(
+      settings.workspacePath,
+      worktree,
+    );
+    if (result.ok) {
+      subagentWorktrees.removeWhere((w) => w.id == worktree.id);
+      await _saveWorktrees();
+      unawaited(refreshGit());
+    }
+    notifyListeners();
+    return result;
+  }
+
+  Future<wt_service.WorktreeMergeResult> continueSubagentMerge(
+    wt_service.SubagentWorktree worktree,
+  ) async {
+    final result = await wt_service.continueSubagentMerge(
+      settings.workspacePath,
+      worktree,
+    );
+    if (result.ok) {
+      subagentWorktrees.removeWhere((w) => w.id == worktree.id);
+      await _saveWorktrees();
+      unawaited(refreshGit());
+    }
+    notifyListeners();
+    return result;
+  }
+
+  Future<void> abortSubagentMerge(wt_service.SubagentWorktree worktree) async {
+    await wt_service.abortSubagentMerge(settings.workspacePath, worktree);
+    notifyListeners();
+  }
+
+  Future<void> discardSubagentWorktree(
+    wt_service.SubagentWorktree worktree,
+  ) async {
+    await wt_service.discardSubagentWorktree(settings.workspacePath, worktree);
+    subagentWorktrees.removeWhere((w) => w.id == worktree.id);
+    await _saveWorktrees();
+    notifyListeners();
+  }
+
   Future<ToolResult> _spawnSubagents(
     Map<String, dynamic> args,
     int depth,
@@ -3796,35 +3877,39 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     // same file produce a visible warning instead of a silent lost update.
     final writeRegistry = <String, String>{};
 
-    SubagentRunner runnerFor(SubagentKind kind) => SubagentRunner(
-      settings: settings,
-      model: selectedModel,
-      workspace: settings.workspacePath,
-      rules: rules.compose(),
-      conversationId: current?.id,
-      depth: depth + 1,
-      maxSteps: kind == SubagentKind.browser ? 14 : 10,
-      toolSpecs: _toolSpecsFor(kind, depth + 1),
-      isCancelled: () => _run?.cancelled ?? false,
-      writeRegistry: writeRegistry,
-      onUsage: (input, output, cached) =>
-          _recordUsage(selectedModel.modelId, input, output, cached),
-      onUpdate: (run) {
-        if (!subagentRuns.contains(run)) {
-          subagentRuns.add(run);
-          while (subagentRuns.length > 32) {
-            subagentRuns.removeAt(0);
-          }
-        }
-        _notifyThrottled();
-      },
-      execute: (name, callArgs) => _executeTool(
-        name,
-        callArgs,
-        depth + 1,
-        _toolRunner(journal: _activeJournal),
-      ),
-    );
+    SubagentRunner runnerFor(SubagentKind kind, String workspacePath) =>
+        SubagentRunner(
+          settings: settings,
+          model: selectedModel,
+          workspace: workspacePath,
+          rules: rules.compose(),
+          conversationId: current?.id,
+          depth: depth + 1,
+          maxSteps: kind == SubagentKind.browser ? 14 : 10,
+          toolSpecs: _toolSpecsFor(kind, depth + 1),
+          isCancelled: () => _run?.cancelled ?? false,
+          writeRegistry: writeRegistry,
+          clientFactory: clientOverride == null
+              ? null
+              : (_) => clientOverride!(),
+          onUsage: (input, output, cached) =>
+              _recordUsage(selectedModel.modelId, input, output, cached),
+          onUpdate: (run) {
+            if (!subagentRuns.contains(run)) {
+              subagentRuns.add(run);
+              while (subagentRuns.length > 32) {
+                subagentRuns.removeAt(0);
+              }
+            }
+            _notifyThrottled();
+          },
+          execute: (name, callArgs) => _executeTool(
+            name,
+            callArgs,
+            depth + 1,
+            _toolRunner(journal: _activeJournal, workspace: workspacePath),
+          ),
+        );
 
     runStatus = tasks.length == 1
         ? 'Running subagent'
@@ -3837,12 +3922,51 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final browserTasks = tasks
         .where((t) => t.kind == SubagentKind.browser)
         .toList();
-    final generalFuture = runnerFor(
-      SubagentKind.general,
-    ).runAll(generalTasks.toList());
+    final isolateGeneral =
+        settings.subagentWorktrees &&
+        !fs.isRemote &&
+        await wt_service.isGitWorkspace(settings.workspacePath);
+    final generalFuture = () async {
+      if (generalTasks.isEmpty) return <SubagentRun>[];
+      if (!isolateGeneral) {
+        return runnerFor(
+          SubagentKind.general,
+          settings.workspacePath,
+        ).runAll(generalTasks.toList());
+      }
+      return Future.wait(
+        generalTasks.map((task) async {
+          final probeId = uniqueId();
+          final title = task.title.isEmpty ? task.prompt : task.title;
+          final worktree = await wt_service.createSubagentWorktree(
+            workspace: settings.workspacePath,
+            runId: probeId,
+            title: title,
+          );
+          final run = await runnerFor(
+            SubagentKind.general,
+            worktree?.path ?? settings.workspacePath,
+          ).run(task);
+          if (worktree != null) {
+            worktree.runId = run.id;
+            if (await wt_service.worktreeHasChanges(worktree)) {
+              subagentWorktrees.add(worktree);
+              await _saveWorktrees();
+              run.worktree = worktree;
+            } else {
+              await wt_service.discardSubagentWorktree(
+                settings.workspacePath,
+                worktree,
+              );
+            }
+          }
+          return run;
+        }),
+      );
+    }();
     final browserFuture = () async {
       final results = <SubagentRun>[];
-      final runner = runnerFor(SubagentKind.browser);
+      final runner = runnerFor(SubagentKind.browser, settings.workspacePath);
       for (final task in browserTasks) {
         results.add(await runner.run(task));
         if (_run?.cancelled ?? false) break;
@@ -3870,6 +3994,12 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       if (run.error != null) buffer.writeln('Error: ${run.error}');
       final output = run.output.trim();
       buffer.writeln(output.isEmpty ? '(no output)' : output);
+      if (run.worktree != null) {
+        buffer.writeln(
+          'Worktree: ${run.worktree!.branch} — review the diff and merge or '
+          'discard it from the Agent manager.',
+        );
+      }
       buffer.writeln();
     }
     runStatus = 'Working';

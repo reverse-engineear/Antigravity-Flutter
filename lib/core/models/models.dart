@@ -1775,6 +1775,11 @@ class AppSettings {
   /// without the key is treated as complete, so upgrades do not replay setup.
   bool onboardingComplete;
 
+  /// Give each general subagent its own git worktree on a branch, reviewed
+  /// and merged from the Agent manager. Falls back to the shared workspace
+  /// outside git repositories.
+  bool subagentWorktrees;
+
   /// `''` (not decided yet), `'granted'` or `'denied'`. This build sends no
   /// telemetry or crash uploads; the choice is recorded and gates any future
   /// opt-in diagnostics.
@@ -1898,6 +1903,7 @@ class AppSettings {
     this.activeProjectId = '',
     this.interfaceLayout = 'Software Engineering',
     this.onboardingComplete = false,
+    this.subagentWorktrees = true,
     this.telemetryConsent = '',
     List<TerminalProfile>? terminalProfiles,
     this.terminalProfileId = '',
@@ -1983,6 +1989,7 @@ class AppSettings {
     'activeProjectId': activeProjectId,
     'interfaceLayout': interfaceLayout,
     'onboardingComplete': onboardingComplete,
+    'subagentWorktrees': subagentWorktrees,
     'telemetryConsent': telemetryConsent,
     'terminalProfiles': terminalProfiles.map((p) => p.toJson()).toList(),
     'terminalProfileId': terminalProfileId,
@@ -2096,6 +2103,7 @@ class AppSettings {
     interfaceLayout:
         json['interfaceLayout'] as String? ?? 'Software Engineering',
     onboardingComplete: json['onboardingComplete'] as bool? ?? true,
+    subagentWorktrees: json['subagentWorktrees'] as bool? ?? true,
     telemetryConsent: json['telemetryConsent'] as String? ?? '',
     terminalProfiles: [
       for (final item in (json['terminalProfiles'] as List? ?? const []))
