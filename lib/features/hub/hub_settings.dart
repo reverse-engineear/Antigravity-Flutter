@@ -2725,6 +2725,29 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           mainAxisSize: MainAxisSize.min,
           children: [
             HubIconButton(
+              icon: Icons.health_and_safety_outlined,
+              size: 14,
+              tooltip: 'Check MCP health',
+              onTap: () async {
+                final messenger = ScaffoldMessenger.maybeOf(context);
+                final results = await widget.state.checkMcpHealth();
+                if (!mounted) return;
+                setState(() {});
+                messenger?.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      results.isEmpty
+                          ? 'No enabled MCP servers to check.'
+                          : results.entries
+                                .map((entry) => '${entry.key}: ${entry.value}')
+                                .join(' · '),
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(width: 4),
+            HubIconButton(
               icon: Icons.refresh,
               size: 14,
               tooltip: 'Reconnect MCP servers',

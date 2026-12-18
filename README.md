@@ -218,6 +218,16 @@ Discovered tools are namespaced `mcp__<server>__<tool>`, go through the same
 Allow/Deny gate, and can be listed/read from the palette or the agent through
 `list_resources`, `read_resource` and `get_prompt`.
 
+Hardening: a server config may include `"allowedTools": ["name", ...]` to hide
+the rest of its tools from the model; tool schemas are cached in
+`mcp_schema_cache.json` so a restarted app exposes them while reconnecting (a
+call before the server is ready still fails safely); the Settings health button
+sends `ping` to each ready server and reconnects failures once; a transport
+failure reconnects without replaying the call; and stored permission grants
+(`mcp:<server>`) are honoured by the approval gate (allow skips the prompt,
+deny refuses before execution, dangerous commands still require explicit
+approval).
+
 Servers are configured in **Settings → Plugins → Installed MCP Servers**. The
 **Add MCP** form takes a name, a transport (stdio or HTTP), a command and
 argument list, optional `KEY=VALUE` environment entries, optional `Key: Value`
@@ -502,7 +512,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **679 tests pass** and
+Result at the time of writing: **684 tests pass** and
 `flutter build linux --release` produces a working bundle that packages,
 installs and upgrades (see `RELEASE_READINESS.md`).
 

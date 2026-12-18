@@ -1482,6 +1482,10 @@ class McpServerConfig {
   bool enabled;
   int timeoutMs;
 
+  /// Tool names this server may expose (tool's own name or namespaced form).
+  /// Empty means every tool the server lists.
+  List<String> allowedTools;
+
   McpServerConfig({
     required this.name,
     this.transport = 'stdio',
@@ -1492,9 +1496,11 @@ class McpServerConfig {
     Map<String, String>? headers,
     this.enabled = true,
     this.timeoutMs = 30000,
+    List<String>? allowedTools,
   }) : args = args ?? [],
        env = env ?? {},
-       headers = headers ?? {};
+       headers = headers ?? {},
+       allowedTools = allowedTools ?? [];
 
   bool get isHttp => transport == 'http';
 
@@ -1512,6 +1518,7 @@ class McpServerConfig {
     headers.entries.map((e) => '${e.key}=${e.value}').join('\u0001'),
     enabled.toString(),
     timeoutMs.toString(),
+    allowedTools.join('\u0001'),
   ].join('\u0002');
 
   Map<String, dynamic> toJson() => {
@@ -1524,6 +1531,7 @@ class McpServerConfig {
     'headers': headers,
     'enabled': enabled,
     'timeoutMs': timeoutMs,
+    'allowedTools': allowedTools,
   };
 
   factory McpServerConfig.fromJson(Map<String, dynamic> json) =>
@@ -1545,6 +1553,10 @@ class McpServerConfig {
             {},
         enabled: json['enabled'] as bool? ?? true,
         timeoutMs: (json['timeoutMs'] as num?)?.toInt() ?? 30000,
+        allowedTools: [
+          for (final item in (json['allowedTools'] as List? ?? const []))
+            if (item.toString().trim().isNotEmpty) item.toString().trim(),
+        ],
       );
 
   McpServerConfig copy() => McpServerConfig.fromJson(toJson());

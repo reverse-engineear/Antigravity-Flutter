@@ -746,6 +746,15 @@ class AppState extends ChangeNotifier {
     _configureFs();
     await _configureLsp();
     final storage = settingsStore.storage;
+    mcp.loadSchemaCache(await storage.readJson('mcp_schema_cache.json'));
+    mcp.onCacheChanged = () {
+      unawaited(
+        settingsStore.storage.writeJson(
+          'mcp_schema_cache.json',
+          mcp.exportSchemaCache(),
+        ),
+      );
+    };
     final savedTokens = await storage.readJson('mcp_oauth.json');
     mcpOauth.store.load(savedTokens);
     mcpOauth.onChanged = () =>
@@ -2462,6 +2471,14 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     notifyListeners();
   }
 
+  /// Pings every MCP server, reconnecting the ones that fail, and returns the
+  /// per-server outcome for the Settings status line.
+  Future<Map<String, String>> checkMcpHealth() async {
+    final results = await mcp.checkHealth();
+    notifyListeners();
+    return results;
+  }
+
   /// Whether a stored OAuth token exists for [name]'s URL.
   bool mcpSignedIn(String name) {
     final config = _mcpConfig(name);
@@ -4172,25 +4189,17 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             var dangerousApproved = !settings.requireApprovalForDangerous;
             if (_needsApproval(call) ||
                 (dangerous && settings.requireApprovalForDangerous)) {
-              runStatus = dangerous
-                  ? 'Approval: ${assessment!.reasons.first}'
-                  : 'Waiting for approval';
-              final completer = Completer<bool>();
-              pendingApproval = PendingApproval(call.id, completer);
-              notifyListeners();
-              final approved = await completer.future;
-              pendingApproval = null;
-              if (!approved) {
+              final scope = scopeForTool(call.name, call.args);
+              final storedDecision = hub.permissions.preauthorized(scope);
+              if (storedDecision != null && !storedDecision.allowed) {
                 call.status = ToolStatus.denied;
-                call.output = 'Denied by user.';
+                call.output = 'Denied by stored permission.';
                 hub.permissions.record(
                   tool: call.name,
-                  scope: scopeForTool(call.name, call.args),
+                  scope: scope,
                   action: 'denied',
-                  source: 'approval',
-                  reason: dangerous
-                      ? assessment!.describe()
-                      : 'user denied the tool call',
+                  source: 'grant',
+                  reason: storedDecision.reason,
                   conversationId: conversation.id,
                 );
                 automationChanged();
@@ -4201,11 +4210,54 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
                     toolCallId: call.id,
                     toolName: call.name,
                     text:
-                        'The user denied this tool call. Do not retry it; ask how to proceed.',
+                        'A stored permission denies this tool call. Do not retry it; ask how to proceed.',
                   ),
                 );
                 notifyListeners();
                 continue;
+              }
+              // A stored allow grant (for example `mcp:github` granted from an
+              // earlier prompt) skips the prompt for ordinary calls, but never
+              // for a command that needs explicit dangerous approval.
+              final bypass =
+                  storedDecision?.allowed == true &&
+                  !(dangerous && settings.requireApprovalForDangerous);
+              if (!bypass) {
+                runStatus = dangerous
+                    ? 'Approval: ${assessment!.reasons.first}'
+                    : 'Waiting for approval';
+                final completer = Completer<bool>();
+                pendingApproval = PendingApproval(call.id, completer);
+                notifyListeners();
+                final approved = await completer.future;
+                pendingApproval = null;
+                if (!approved) {
+                  call.status = ToolStatus.denied;
+                  call.output = 'Denied by user.';
+                  hub.permissions.record(
+                    tool: call.name,
+                    scope: scope,
+                    action: 'denied',
+                    source: 'approval',
+                    reason: dangerous
+                        ? assessment!.describe()
+                        : 'user denied the tool call',
+                    conversationId: conversation.id,
+                  );
+                  automationChanged();
+                  conversation.messages.add(
+                    ChatMessage(
+                      id: uniqueId(),
+                      role: ChatRole.tool,
+                      toolCallId: call.id,
+                      toolName: call.name,
+                      text:
+                          'The user denied this tool call. Do not retry it; ask how to proceed.',
+                    ),
+                  );
+                  notifyListeners();
+                  continue;
+                }
               }
               dangerousApproved = true;
             }
