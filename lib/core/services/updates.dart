@@ -4,6 +4,59 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:http/http.dart' as http;
 
+/// Where an update is in its lifecycle. The UI renders the same enum the state
+/// machine moves through, so a phase can never be shown without a matching
+/// step having run.
+enum UpdatePhase {
+  idle,
+  checking,
+  available,
+  downloading,
+  verifying,
+  ready,
+  installing,
+  restart,
+  failed,
+}
+
+/// Bytes received so far. [total] is null when the server sends no
+/// Content-Length; the UI shows an indeterminate bar then.
+class UpdateProgress {
+  final int received;
+  final int? total;
+  const UpdateProgress(this.received, this.total);
+
+  double? get fraction =>
+      total != null && total! > 0 ? (received / total!).clamp(0.0, 1.0) : null;
+
+  String get label {
+    final done = _bytes(received);
+    if (total == null || total! <= 0) return done;
+    return '$done of ${_bytes(total!)}';
+  }
+
+  static String _bytes(int value) {
+    if (value >= 1024 * 1024) {
+      return '${(value / (1024 * 1024)).toStringAsFixed(1)} MiB';
+    }
+    if (value >= 1024) return '${(value / 1024).toStringAsFixed(0)} KiB';
+    return '$value B';
+  }
+}
+
+class UpdateCancelled implements Exception {
+  const UpdateCancelled();
+  @override
+  String toString() => 'Update cancelled.';
+}
+
+/// Cooperative cancellation for a streamed download and its verification.
+class UpdateCancellation {
+  bool _cancelled = false;
+  bool get cancelled => _cancelled;
+  void cancel() => _cancelled = true;
+}
+
 class UpdateInfo {
   final String version;
   final String url;
@@ -55,8 +108,7 @@ bool isTrustedUpdateUrl(String value) {
   return false;
 }
 
-String sha256Hex(List<int> bytes) =>
-    crypto.sha256.convert(bytes).toString();
+String sha256Hex(List<int> bytes) => crypto.sha256.convert(bytes).toString();
 
 class UpdateVerification {
   final bool checksumOk;
@@ -89,7 +141,15 @@ class UpdateService {
   final http.Client client;
   UpdateService({http.Client? client}) : client = client ?? http.Client();
 
-  Future<UpdateInfo?> check(String manifestUrl, String currentVersion) async {
+  /// Reads a manifest for [channel]. A flat manifest (version/url at the top)
+  /// applies to every channel; `{"channels": {"stable": {...}, "beta": {...}}}`
+  /// selects one and fails loudly when the channel is absent, so a mislabelled
+  /// manifest cannot silently look like "up to date".
+  Future<UpdateInfo?> check(
+    String manifestUrl,
+    String currentVersion, {
+    String channel = 'stable',
+  }) async {
     if (!isTrustedUpdateUrl(manifestUrl)) {
       throw StateError('Update manifests must be served over HTTPS.');
     }
@@ -99,8 +159,24 @@ class UpdateService {
     if (response.statusCode >= 400) {
       throw StateError('Update check failed with HTTP ${response.statusCode}.');
     }
-    final data = jsonDecode(response.body);
-    if (data is! Map) throw StateError('Update manifest is not an object.');
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) throw StateError('Update manifest is not an object.');
+    var data = decoded;
+    final channels = decoded['channels'];
+    if (channels is Map) {
+      final entry = channels[channel];
+      if (entry is! Map) {
+        throw StateError(
+          'The update manifest has no "$channel" channel. '
+          'Available: ${channels.keys.map((k) => '$k').join(', ')}.',
+        );
+      }
+      data = entry;
+    }
+    // A flat manifest may still be channel-scoped: a beta entry must not be
+    // offered to a stable client, and vice versa.
+    final declared = data['channel']?.toString() ?? '';
+    if (declared.isNotEmpty && declared != channel) return null;
     final version = data['version']?.toString() ?? '';
     final url = data['url']?.toString() ?? '';
     if (version.isEmpty || url.isEmpty) {
@@ -119,24 +195,65 @@ class UpdateService {
     );
   }
 
-  Future<String> download(UpdateInfo info, String destination) async {
-    final response = await client
-        .get(Uri.parse(info.url))
-        .timeout(const Duration(minutes: 10));
+  /// Streams the artifact to [destination], reporting byte progress.
+  ///
+  /// The bytes are written as they arrive, so a large release does not sit in
+  /// memory, and [cancel] is checked between chunks instead of after the whole
+  /// download. Verification then runs on the completed file; a mismatch deletes
+  /// it before throwing.
+  Future<String> download(
+    UpdateInfo info,
+    String destination, {
+    void Function(UpdateProgress progress)? onProgress,
+    UpdateCancellation? cancel,
+    String publicKeyPem = '',
+    Duration timeout = const Duration(minutes: 10),
+  }) async {
+    if (info.sha256.trim().isEmpty) {
+      throw StateError(
+        'The update manifest has no sha256, so the download cannot be '
+        'verified. Refusing to download it.',
+      );
+    }
+    final request = http.Request('GET', Uri.parse(info.url));
+    final response = await client.send(request).timeout(timeout);
     if (response.statusCode >= 400) {
       throw StateError('Download failed with HTTP ${response.statusCode}.');
     }
+    if (cancel?.cancelled ?? false) throw const UpdateCancelled();
     final file = File(destination);
     await file.parent.create(recursive: true);
-    await file.writeAsBytes(response.bodyBytes, flush: true);
-    if (info.sha256.trim().isEmpty && info.signature.trim().isEmpty) {
-      // Nothing to verify against; the caller decides whether to allow that.
-      return file.path;
+    final sink = file.openWrite();
+    var received = 0;
+    final total = response.contentLength;
+    try {
+      await for (final chunk in response.stream) {
+        if (cancel?.cancelled ?? false) throw const UpdateCancelled();
+        sink.add(chunk);
+        received += chunk.length;
+        onProgress?.call(UpdateProgress(received, total));
+      }
+      await sink.flush();
+    } catch (_) {
+      await sink.close();
+      try {
+        await file.delete();
+      } catch (_) {}
+      rethrow;
+    }
+    await sink.close();
+    onProgress?.call(UpdateProgress(received, total ?? received));
+    if (cancel?.cancelled ?? false) {
+      try {
+        await file.delete();
+      } catch (_) {}
+      throw const UpdateCancelled();
     }
     final result = await verifyArtifact(
       path: file.path,
       expectedSha256: info.sha256,
       signatureBase64: info.signature,
+      publicKeyPem: publicKeyPem,
     );
     if (!result.ok) {
       try {
@@ -218,8 +335,8 @@ class UpdateService {
         detail: ok
             ? 'signature verified'
             : result.stderr.toString().trim().isEmpty
-                ? 'openssl exited ${result.exitCode}'
-                : result.stderr.toString().trim(),
+            ? 'openssl exited ${result.exitCode}'
+            : result.stderr.toString().trim(),
       );
     } catch (error) {
       return UpdateVerification(

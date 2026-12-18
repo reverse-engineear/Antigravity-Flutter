@@ -105,11 +105,38 @@ if [ ! -x "${prefix}/antigravity_flutter" ]; then
   exit 1
 fi
 if [ ! -x "${prefix}/bin/antigravity" ]; then
-  echo "FAIL: launcher symlink missing after install" >&2
+  echo "FAIL: launcher missing after install" >&2
   exit 1
 fi
 if [ "$(cat "${prefix}/VERSION")" != "$(cat "${new_dir}/VERSION")" ]; then
   echo "FAIL: VERSION was not replaced during the install" >&2
+  exit 1
+fi
+
+new_version="$(cat "${new_dir}/VERSION")"
+if [ ! -L "${prefix}/current" ]; then
+  echo "FAIL: current is not a symlink" >&2
+  exit 1
+fi
+if [ "$(readlink "${prefix}/current")" != "versions/${new_version}" ]; then
+  echo "FAIL: current does not point at versions/${new_version}" >&2
+  readlink "${prefix}/current" >&2
+  exit 1
+fi
+if [ ! -d "${prefix}/versions/${new_version}" ]; then
+  echo "FAIL: version directory missing" >&2
+  exit 1
+fi
+if [ -L "${prefix}/bin/antigravity" ]; then
+  echo "FAIL: launcher is still a bare symlink (no rollback logic)" >&2
+  exit 1
+fi
+if [ "$("${prefix}/bin/antigravity" --prefix)" != "${prefix}" ]; then
+  echo "FAIL: launcher --prefix did not report the install prefix" >&2
+  exit 1
+fi
+if [ "$("${prefix}/bin/antigravity" --installed-version)" != "${new_version}" ]; then
+  echo "FAIL: launcher --installed-version does not match VERSION" >&2
   exit 1
 fi
 
@@ -202,6 +229,92 @@ if [ -n "${deb}" ] && command -v dpkg-deb >/dev/null 2>&1; then
   fi
 fi
 
+# Rollback: a version that exits non-zero before the grace period must hand
+# over to the recorded previous version once. Synthetic scripts keep this
+# fast and independent of the real binary's startup.
+rollback_prefix="${sandbox}/rollback-prefix"
+(cd "${new_dir}" && ./install.sh --prefix "${rollback_prefix}" --no-desktop >/dev/null)
+mkdir -p "${rollback_prefix}/versions/9.9.9" "${rollback_prefix}/versions/0.0.1"
+cat > "${rollback_prefix}/versions/9.9.9/antigravity_flutter" <<'BROKEN'
+#!/usr/bin/env bash
+echo "broken build" >&2
+exit 3
+BROKEN
+cat > "${rollback_prefix}/versions/0.0.1/antigravity_flutter" <<'GOOD'
+#!/usr/bin/env bash
+echo "GOOD-VERSION"
+exit 0
+GOOD
+chmod +x "${rollback_prefix}/versions/9.9.9/antigravity_flutter" \
+  "${rollback_prefix}/versions/0.0.1/antigravity_flutter"
+printf '0.0.1\n' > "${rollback_prefix}/rollback"
+ln -sfn "versions/9.9.9" "${rollback_prefix}/current"
+set +e
+auto_out="$("${rollback_prefix}/bin/antigravity" 2>&1)"
+auto_status=$?
+set -e
+if [ "${auto_status}" != "0" ]; then
+  echo "FAIL: automatic rollback exited ${auto_status}" >&2
+  echo "${auto_out}" >&2
+  exit 1
+fi
+case "${auto_out}" in
+  *GOOD-VERSION*) ;;
+  *)
+    echo "FAIL: automatic rollback did not run the previous version" >&2
+    echo "${auto_out}" >&2
+    exit 1
+    ;;
+esac
+if [ "$(readlink "${rollback_prefix}/current")" != "versions/0.0.1" ]; then
+  echo "FAIL: automatic rollback did not switch current" >&2
+  exit 1
+fi
+
+# Manual rollback: --rollback switches current to the recorded version without
+# launching anything, and refuses when no version is recorded.
+ln -sfn "versions/9.9.9" "${rollback_prefix}/current"
+printf '0.0.1\n' > "${rollback_prefix}/rollback"
+if ! "${rollback_prefix}/bin/antigravity" --rollback >/dev/null; then
+  echo "FAIL: manual --rollback failed" >&2
+  exit 1
+fi
+if [ "$(readlink "${rollback_prefix}/current")" != "versions/0.0.1" ]; then
+  echo "FAIL: manual --rollback did not switch current" >&2
+  exit 1
+fi
+if "${rollback_prefix}/bin/antigravity" --rollback >/dev/null 2>&1; then
+  echo "FAIL: --rollback succeeded with no recorded version" >&2
+  exit 1
+fi
+
+# Legacy layout migration: a pre-versioned prefix (program files at the root)
+# is moved into versions/<old> so it stays available for rollback.
+legacy_prefix="${sandbox}/legacy-prefix"
+mkdir -p "${legacy_prefix}/bin" "${legacy_prefix}/share/applications"
+printf '0.9.0\n' > "${legacy_prefix}/VERSION"
+cat > "${legacy_prefix}/antigravity_flutter" <<'LEGACY'
+#!/usr/bin/env bash
+echo "LEGACY-BUILD"
+exit 0
+LEGACY
+chmod +x "${legacy_prefix}/antigravity_flutter"
+ln -s ../antigravity_flutter "${legacy_prefix}/bin/antigravity"
+echo old > "${legacy_prefix}/share/applications/old.txt"
+(cd "${new_dir}" && ./install.sh --prefix "${legacy_prefix}" --no-desktop >/dev/null)
+if [ ! -d "${legacy_prefix}/versions/0.9.0" ]; then
+  echo "FAIL: legacy install was not migrated into versions/0.9.0" >&2
+  exit 1
+fi
+if [ "$(cat "${legacy_prefix}/rollback" 2>/dev/null || true)" != "0.9.0" ]; then
+  echo "FAIL: migrated build is not recorded for rollback" >&2
+  exit 1
+fi
+if [ "$(cat "${legacy_prefix}/VERSION")" != "${new_version}" ]; then
+  echo "FAIL: VERSION after migration is not the new version" >&2
+  exit 1
+fi
+
 echo
 if [ "${launch_checked}" = "1" ]; then
   echo "PASS: fresh install launches (--help), desktop entry points at the prefix"
@@ -212,6 +325,7 @@ fi
 if [ -n "${old_tarball}" ]; then
   echo "PASS: upgrade replaced program files and kept user data"
 fi
+echo "PASS: versioned layout, launcher and automatic/manual rollback verified"
 if [ -n "${deb}" ]; then
   echo "PASS: .deb layout and extracted binary verified"
 fi

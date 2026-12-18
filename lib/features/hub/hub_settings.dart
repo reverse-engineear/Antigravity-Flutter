@@ -45,7 +45,7 @@ class HubSettingsModal extends StatefulWidget {
   /// extra keywords, so "token budget" also finds "Session token budget" and
   /// "sandbox" finds the command sandbox row under Application.
   static const List<(int tab, String label, String keywords)>
-      settingsSearchIndex = [
+  settingsSearchIndex = [
     (0, 'Interface layout', 'knowledge work software engineering'),
     (2, 'Theme', 'appearance dark light system'),
     (2, 'Contrast', 'appearance accessible high'),
@@ -71,7 +71,11 @@ class HubSettingsModal extends StatefulWidget {
     (1, 'Update manifest URL', 'channel download host'),
     (1, 'Command sandbox', 'bwrap rlimit enforced network isolation'),
     (1, 'Allow network in sandbox', 'egress network'),
-    (1, 'Always ask for destructive commands', 'dangerous approval format delete push'),
+    (
+      1,
+      'Always ask for destructive commands',
+      'dangerous approval format delete push',
+    ),
     (1, 'Redact secrets in output', 'redaction logs journal keys'),
     (1, 'Scan files for secrets', 'redaction read_file tokens keys'),
     (1, 'Support bundle', 'diagnostics zip bug report'),
@@ -115,7 +119,9 @@ class HubSettingsModal extends StatefulWidget {
     (7, 'Browser tools', 'enabled disable'),
     (7, 'Run headless', 'chromium visibility'),
     (7, 'Chromium executable', 'browser path'),
-  ];  /// Index of a named settings page, so callers do not hard-code positions.
+  ];
+
+  /// Index of a named settings page, so callers do not hard-code positions.
   static int tabIndex(String name) {
     final index = tabs.indexOf(name);
     return index < 0 ? 0 : index;
@@ -193,8 +199,10 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-            child: Text('Settings',
-                style: hubText(12.5, color: HubColors.textDim)),
+            child: Text(
+              'Settings',
+              style: hubText(12.5, color: HubColors.textDim),
+            ),
           ),
           for (var i = 0; i < HubSettingsModal.tabs.length; i++)
             if (i != HubSettingsModal.tabs.length - 1)
@@ -214,11 +222,12 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               label: 'Give Feedback',
               height: 32,
               selected: _tab == HubSettingsModal.tabs.length - 1,
-              onTap: () => setState(() => _tab = HubSettingsModal.tabs.length - 1),
+              onTap: () =>
+                  setState(() => _tab = HubSettingsModal.tabs.length - 1),
             ),
           ),
           const SizedBox(height: 8),
-           Divider(height: 1, thickness: 1, color: HubColors.border),
+          Divider(height: 1, thickness: 1, color: HubColors.border),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: Row(
@@ -227,7 +236,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                   width: 34,
                   height: 34,
                   alignment: Alignment.center,
-                  decoration:  BoxDecoration(
+                  decoration: BoxDecoration(
                     color: HubColors.cardHi,
                     shape: BoxShape.circle,
                   ),
@@ -241,14 +250,18 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(user.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: hubText(13.5)),
-                      Text(user.email,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: hubText(12, color: HubColors.textDim)),
+                      Text(
+                        user.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: hubText(13.5),
+                      ),
+                      Text(
+                        user.email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: hubText(12, color: HubColors.textDim),
+                      ),
                     ],
                   ),
                 ),
@@ -289,8 +302,6 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     );
   }
 
-
-
   /// Tabs whose values can be restored to shipped defaults from this pane.
   static const Set<String> _resettableTabs = {
     'General',
@@ -317,34 +328,42 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               isDense: true,
               hintText: 'Search settings',
               hintStyle: hubText(12.5, color: HubColors.textDim),
-              prefixIcon:  Icon(Icons.search,
-                  size: 16, color: HubColors.textDim),
+              prefixIcon: Icon(
+                Icons.search,
+                size: 16,
+                color: HubColors.textDim,
+              ),
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(
-                      icon:  Icon(Icons.close,
-                          size: 14, color: HubColors.textDim),
+                      icon: Icon(
+                        Icons.close,
+                        size: 14,
+                        color: HubColors.textDim,
+                      ),
                       tooltip: 'Clear search',
                       onPressed: () {
                         _search.clear();
                         setState(() => _query = '');
                       },
                     ),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 8,
+              ),
               filled: true,
               fillColor: HubColors.input,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide:  BorderSide(color: HubColors.cardHi),
+                borderSide: BorderSide(color: HubColors.cardHi),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide:  BorderSide(color: HubColors.cardHi),
+                borderSide: BorderSide(color: HubColors.cardHi),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide:  BorderSide(color: HubColors.accent),
+                borderSide: BorderSide(color: HubColors.accent),
               ),
             ),
           ),
@@ -386,21 +405,26 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     for (final entry in matches) {
       final tab = HubSettingsModal.tabs[entry.$1];
       rows.add(
-        HubCard(children: [
-          HubSettingRow(
-            label: entry.$2,
-            eyebrow: tab,
-            description: entry.$3.replaceAll(',', ' · '),
-            descriptionMaxLines: 1,
-            trailing:  Icon(Icons.arrow_forward,
-                size: 15, color: HubColors.textDim),
-            onTap: () => setState(() {
-              _tab = entry.$1;
-              _search.clear();
-              _query = '';
-            }),
-          ),
-        ]),
+        HubCard(
+          children: [
+            HubSettingRow(
+              label: entry.$2,
+              eyebrow: tab,
+              description: entry.$3.replaceAll(',', ' · '),
+              descriptionMaxLines: 1,
+              trailing: Icon(
+                Icons.arrow_forward,
+                size: 15,
+                color: HubColors.textDim,
+              ),
+              onTap: () => setState(() {
+                _tab = entry.$1;
+                _search.clear();
+                _query = '';
+              }),
+            ),
+          ],
+        ),
       );
       rows.add(const SizedBox(height: 8));
       seen.add(tab);
@@ -506,37 +530,33 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   }
 
   Widget _title(String title, [String? subtitle, Widget? action]) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
         children: [
-          Row(
-            children: [
-              Text(title, style: hubText(20, weight: FontWeight.w600)),
-              if (action != null) ...[
-                const SizedBox(width: 8),
-                action,
-              ],
-            ],
-          ),
-          if (subtitle != null && subtitle.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(subtitle, style: hubText(13, color: HubColors.textDim)),
-          ],
-          const SizedBox(height: 24),
+          Text(title, style: hubText(20, weight: FontWeight.w600)),
+          if (action != null) ...[const SizedBox(width: 8), action],
         ],
-      );
+      ),
+      if (subtitle != null && subtitle.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Text(subtitle, style: hubText(13, color: HubColors.textDim)),
+      ],
+      const SizedBox(height: 24),
+    ],
+  );
 
   Widget _section(String label, {Widget? trailing}) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Row(
-          children: [
-            Expanded(
-              child:
-                  Text(label, style: hubText(13.5, weight: FontWeight.w500)),
-            ),
-            if (trailing != null) trailing,
-          ],
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(label, style: hubText(13.5, weight: FontWeight.w500)),
         ),
-      );
+        if (trailing != null) trailing,
+      ],
+    ),
+  );
 
   Widget _segmentedRow({
     required String label,
@@ -545,189 +565,205 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     required List<(String, String)> options,
     required String value,
     required ValueChanged<String> onChanged,
-  }) =>
-      HubSettingRow(
-        label: label,
-        description: description,
-        eyebrow: eyebrow,
-        trailing: HubSegmented<String>(
-          options: options,
-          value: value,
-          onChanged: onChanged,
-        ),
-      );
+  }) => HubSettingRow(
+    label: label,
+    description: description,
+    eyebrow: eyebrow,
+    trailing: HubSegmented<String>(
+      options: options,
+      value: value,
+      onChanged: onChanged,
+    ),
+  );
 
   List<Widget> _general() => [
-        _title('General',
-            'Configure agent execution, queued message delivery, and permissions.'),
-        HubCard(children: [
-          HubSettingRow(
-            label: 'Help and shortcuts',
-            description: 'Slash commands, every agent tool, and how Agent, '
-                'Plan and Accept-edits modes, approvals, the sandbox and '
-                'redaction actually behave.',
-            trailing: HubGhostButton(
-              label: 'Open',
-              onTap: () => showHelpDialog(context),
-            ),
+    _title(
+      'General',
+      'Configure agent execution, queued message delivery, and permissions.',
+    ),
+    HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Help and shortcuts',
+          description:
+              'Slash commands, every agent tool, and how Agent, '
+              'Plan and Accept-edits modes, approvals, the sandbox and '
+              'redaction actually behave.',
+          trailing: HubGhostButton(
+            label: 'Open',
+            onTap: () => showHelpDialog(context),
           ),
-        ]),
-        const SizedBox(height: 14),
-        _section('Interface Layout'),
-        _layoutCards(),
-        const SizedBox(height: 22),
-        _section('Global Permissions'),
-        HubCard(children: [
-          _dropdownRow(
-            'Security preset',
-            'Controls the actions the agent can take.',
-            _presetSecurity,
-            const ['Custom', 'Standard', 'Restricted'],
-            (v) => setState(() => _presetSecurity = v),
-          ),
-          _divider(),
-          _dropdownRow(
-            'Outside of folders file access policy',
-            'Configures how the agent tries to access files outside of its working folders.',
-            _outsidePolicy,
-            const ['Always Ask', 'Allow', 'Deny'],
-            (v) => setState(() => _outsidePolicy = v),
-          ),
-          _divider(),
-          _dropdownRow(
-            'Terminal command auto execution',
-            'Controls whether terminal commands require your approval before running.',
-            _terminalAuto,
-            const ['Inherit Global', 'Always', 'Never'],
-            (v) => setState(() => _terminalAuto = v),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Tool permissions',
-            description:
-                'Modify permissions for file, terminal, and MCP tools.',
-            trailing: _openChip(() {
-              widget.state.setAutoApprove(!widget.state.settings.autoApproveTools);
+        ),
+      ],
+    ),
+    const SizedBox(height: 14),
+    _section('Interface Layout'),
+    _layoutCards(),
+    const SizedBox(height: 22),
+    _section('Global Permissions'),
+    HubCard(
+      children: [
+        _dropdownRow(
+          'Security preset',
+          'Controls the actions the agent can take.',
+          _presetSecurity,
+          const ['Custom', 'Standard', 'Restricted'],
+          (v) => setState(() => _presetSecurity = v),
+        ),
+        _divider(),
+        _dropdownRow(
+          'Outside of folders file access policy',
+          'Configures how the agent tries to access files outside of its working folders.',
+          _outsidePolicy,
+          const ['Always Ask', 'Allow', 'Deny'],
+          (v) => setState(() => _outsidePolicy = v),
+        ),
+        _divider(),
+        _dropdownRow(
+          'Terminal command auto execution',
+          'Controls whether terminal commands require your approval before running.',
+          _terminalAuto,
+          const ['Inherit Global', 'Always', 'Never'],
+          (v) => setState(() => _terminalAuto = v),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Tool permissions',
+          description: 'Modify permissions for file, terminal, and MCP tools.',
+          trailing: _openChip(() {
+            widget.state.setAutoApprove(
+              !widget.state.settings.autoApproveTools,
+            );
+            setState(() {});
+          }),
+        ),
+      ],
+    ),
+    _section('Network Permissions'),
+    HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Block network by default',
+          description:
+              'Refuse web_fetch and browser navigation unless the tool and '
+              'the host are allowlisted. Commands lose sandbox network access '
+              'unless run_command is allowlisted.',
+          trailing: HubSwitch(
+            value: widget.state.settings.egressBlockByDefault,
+            onChanged: (v) {
+              widget.state.setEgressBlockByDefault(v);
               setState(() {});
-            }),
+            },
           ),
-        ]),
-        _section('Network Permissions'),
-        HubCard(children: [
-          HubSettingRow(
-            label: 'Block network by default',
-            description:
-                'Refuse web_fetch and browser navigation unless the tool and '
-                'the host are allowlisted. Commands lose sandbox network access '
-                'unless run_command is allowlisted.',
-            trailing: HubSwitch(
-              value: widget.state.settings.egressBlockByDefault,
-              onChanged: (v) {
-                widget.state.setEgressBlockByDefault(v);
-                setState(() {});
-              },
-            ),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Allowed hosts',
-            description: widget.state.settings.egressAllowedHosts.trim().isEmpty
-                ? 'No host rules. With *Block network by default* on, nothing '
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Allowed hosts',
+          description: widget.state.settings.egressAllowedHosts.trim().isEmpty
+              ? 'No host rules. With *Block network by default* on, nothing '
                     'is reachable until you add a host.'
-                : widget.state.settings.egressAllowedHosts.replaceAll('\n', ', '),
-            descriptionMaxLines: 2,
-            trailing: _openChip(() => _editEgressList(
-                  title: 'Allowed hosts',
-                  subtitle:
-                      'One host or pattern per line: example.com, '
-                      '*.example.com, api.example.com:8443. A URL is reduced to '
-                      'its host. Empty means no host is allowed while blocking '
-                      'by default; with blocking off it means all hosts.',
-                  current: widget.state.settings.egressAllowedHosts,
-                  onSave: widget.state.setEgressAllowedHosts,
-                )),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Network-capable tools',
-            description:
-                'Comma-separated tool names or prefixes allowed to make '
-                'requests while blocking by default. Today: web_fetch, browser, '
-                'mcp, run_command.',
-            descriptionMaxLines: 2,
-            trailing: _openChip(() => _editEgressList(
-                  title: 'Network-capable tools',
-                  subtitle:
-                      'Comma- or newline-separated. `browser` covers browser_* '
-                      'and `mcp` covers mcp__* tools.',
-                  current: widget.state.settings.egressAllowedTools,
-                  onSave: widget.state.setEgressAllowedTools,
-                )),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Proxy',
-            description: widget.state.egressPolicy.invalidProxy.isNotEmpty
-                ? widget.state.egressPolicy.invalidProxy
-                : widget.state.settings.egressProxy.trim().isEmpty
-                    ? 'Direct connection. Set host:port to route web_fetch '
-                        'through an HTTP proxy; loopback always goes direct.'
-                    : 'web_fetch uses ${widget.state.egressPolicy.summary}.',
-            descriptionMaxLines: 2,
-            trailing: _openChip(() => _editEgressProxy()),
-          ),
-        ]),
-        _section('Terminal & Tooling Permissions'),
-        HubCard(children: [
-          HubSettingRow(
-            label: 'Commands outside sandbox',
-            description: 'Configure allowed commands outside the sandbox.',
-            trailing: _openChip(() => _info('Commands outside sandbox',
-                'Commands run in the workspace sandbox unless allowlisted.')),
-          ),
-        ]),
-        _section('Input Box'),
-        HubCard(children: [
-          _segmentedRow(
-            label: 'Queued messages',
-            description: 'Configure when follow-up messages are sent.',
-            options: const [('Queue', 'Queue'), ('Send Immediately', 'Send Immediately')],
-            value: _queued,
-            onChanged: (v) => setState(() => _queued = v),
-          ),
-          _divider(),
-          _segmentedRow(
-            label: 'Keyboard shortcuts',
-            eyebrow: 'Send message',
-            description:
-                'Choose which key sends a message in the chat composer.',
-            options: const [('Enter', 'Enter'), ('Ctrl+Enter', 'Ctrl+Enter')],
-            value: _sendKey,
-            onChanged: (v) => setState(() => _sendKey = v),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Voice mode',
-            eyebrow: 'Microphone',
-            description: 'Input device for voice mode and dictation.',
-            trailing: const HubValueChip(
-              label: 'System default',
-              chevron: false,
+              : widget.state.settings.egressAllowedHosts.replaceAll('\n', ', '),
+          descriptionMaxLines: 2,
+          trailing: _openChip(
+            () => _editEgressList(
+              title: 'Allowed hosts',
+              subtitle:
+                  'One host or pattern per line: example.com, '
+                  '*.example.com, api.example.com:8443. A URL is reduced to '
+                  'its host. Empty means no host is allowed while blocking '
+                  'by default; with blocking off it means all hosts.',
+              current: widget.state.settings.egressAllowedHosts,
+              onSave: widget.state.setEgressAllowedHosts,
             ),
           ),
-        ]),
-      ];
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Network-capable tools',
+          description:
+              'Comma-separated tool names or prefixes allowed to make '
+              'requests while blocking by default. Today: web_fetch, browser, '
+              'mcp, run_command.',
+          descriptionMaxLines: 2,
+          trailing: _openChip(
+            () => _editEgressList(
+              title: 'Network-capable tools',
+              subtitle:
+                  'Comma- or newline-separated. `browser` covers browser_* '
+                  'and `mcp` covers mcp__* tools.',
+              current: widget.state.settings.egressAllowedTools,
+              onSave: widget.state.setEgressAllowedTools,
+            ),
+          ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Proxy',
+          description: widget.state.egressPolicy.invalidProxy.isNotEmpty
+              ? widget.state.egressPolicy.invalidProxy
+              : widget.state.settings.egressProxy.trim().isEmpty
+              ? 'Direct connection. Set host:port to route web_fetch '
+                    'through an HTTP proxy; loopback always goes direct.'
+              : 'web_fetch uses ${widget.state.egressPolicy.summary}.',
+          descriptionMaxLines: 2,
+          trailing: _openChip(() => _editEgressProxy()),
+        ),
+      ],
+    ),
+    _section('Terminal & Tooling Permissions'),
+    HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Commands outside sandbox',
+          description: 'Configure allowed commands outside the sandbox.',
+          trailing: _openChip(
+            () => _info(
+              'Commands outside sandbox',
+              'Commands run in the workspace sandbox unless allowlisted.',
+            ),
+          ),
+        ),
+      ],
+    ),
+    _section('Input Box'),
+    HubCard(
+      children: [
+        _segmentedRow(
+          label: 'Queued messages',
+          description: 'Configure when follow-up messages are sent.',
+          options: const [
+            ('Queue', 'Queue'),
+            ('Send Immediately', 'Send Immediately'),
+          ],
+          value: _queued,
+          onChanged: (v) => setState(() => _queued = v),
+        ),
+        _divider(),
+        _segmentedRow(
+          label: 'Keyboard shortcuts',
+          eyebrow: 'Send message',
+          description: 'Choose which key sends a message in the chat composer.',
+          options: const [('Enter', 'Enter'), ('Ctrl+Enter', 'Ctrl+Enter')],
+          value: _sendKey,
+          onChanged: (v) => setState(() => _sendKey = v),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Voice mode',
+          eyebrow: 'Microphone',
+          description: 'Input device for voice mode and dictation.',
+          trailing: const HubValueChip(label: 'System default', chevron: false),
+        ),
+      ],
+    ),
+  ];
 
   /// The two interface layouts from the shipped General page. The clone draws
   /// the same cards and persists the choice; Software Engineering remains the
   /// layout that exposes developer controls (documented delta).
   Widget _layoutCards() {
     final current = widget.state.settings.interfaceLayout;
-    Widget card(
-      String label,
-      String description,
-      IconData icon,
-    ) {
+    Widget card(String label, String description, IconData icon) {
       final selected = current == label;
       return Expanded(
         child: GestureDetector(
@@ -738,7 +774,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: selected ? HubColors.accent.withValues(alpha: 0.15) : HubColors.canvas,
+              color: selected
+                  ? HubColors.accent.withValues(alpha: 0.15)
+                  : HubColors.canvas,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: selected ? HubColors.accent : HubColors.cardHi,
@@ -751,8 +789,10 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                 const SizedBox(height: 12),
                 Text(label, style: hubText(14, weight: FontWeight.w600)),
                 const SizedBox(height: 4),
-                Text(description,
-                    style: hubText(12.5, color: HubColors.textDim, height: 1.45)),
+                Text(
+                  description,
+                  style: hubText(12.5, color: HubColors.textDim, height: 1.45),
+                ),
               ],
             ),
           ),
@@ -779,510 +819,746 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   }
 
   List<Widget> _application() => [
-        _title('Application',
-            'Control startup, updates, language, and background behavior.'),
-        _section('Startup'),
-        HubCard(children: [
-          HubSettingRow(
-            label: 'Keep In Menu Bar',
-            description:
-                'Keep the app accessible from the menu bar and running in the background when all windows are closed.',
-            trailing: HubSwitch(
-              value: widget.state.settings.keepInMenuBar,
-              onChanged: (v) {
-                widget.state.setKeepInMenuBar(v);
-                setState(() {});
-              },
-            ),
+    _title(
+      'Application',
+      'Control startup, updates, language, and background behavior.',
+    ),
+    _section('Startup'),
+    HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Keep In Menu Bar',
+          description:
+              'Keep the app accessible from the menu bar and running in the background when all windows are closed.',
+          trailing: HubSwitch(
+            value: widget.state.settings.keepInMenuBar,
+            onChanged: (v) {
+              widget.state.setKeepInMenuBar(v);
+              setState(() {});
+            },
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Prevent Sleep',
-            description:
-                'Prevent the computer from sleeping while the app is running.',
-            trailing: HubSwitch(
-              value: widget.state.settings.preventSleep,
-              onChanged: (v) {
-                widget.state.setPreventSleep(v);
-                setState(() {});
-              },
-            ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Prevent Sleep',
+          description:
+              'Prevent the computer from sleeping while the app is running.',
+          trailing: HubSwitch(
+            value: widget.state.settings.preventSleep,
+            onChanged: (v) {
+              widget.state.setPreventSleep(v);
+              setState(() {});
+            },
           ),
-        ]),
-        _section('Editor'),
-        HubCard(children: [
-          HubSettingRow(
-            label: 'Format on save',
-            description: 'Ask the language server to format the document when '
-                'you save. Without a server for the file type, the file is '
-                'written unchanged.',
-            trailing: HubSwitch(
-              value: widget.state.settings.formatOnSave,
-              onChanged: (v) {
-                widget.state.setFormatOnSave(v);
-                setState(() {});
-              },
-            ),
+        ),
+      ],
+    ),
+    _section('Editor'),
+    HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Format on save',
+          description:
+              'Ask the language server to format the document when '
+              'you save. Without a server for the file type, the file is '
+              'written unchanged.',
+          trailing: HubSwitch(
+            value: widget.state.settings.formatOnSave,
+            onChanged: (v) {
+              widget.state.setFormatOnSave(v);
+              setState(() {});
+            },
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Restart language servers',
-            description: 'Stop every running server and start them again on '
-                'the next request. A server that crashed twice stays down '
-                'until you do this.',
-            trailing: HubGhostButton(
-              label: 'Restart',
-              onTap: () {
-                widget.state.restartLsp();
-                setState(() {});
-              },
-            ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Restart language servers',
+          description:
+              'Stop every running server and start them again on '
+              'the next request. A server that crashed twice stays down '
+              'until you do this.',
+          trailing: HubGhostButton(
+            label: 'Restart',
+            onTap: () {
+              widget.state.restartLsp();
+              setState(() {});
+            },
           ),
-        ]),
-        _section('Updates'),
-        HubCard(children: [
-          HubSettingRow(
-            label: 'Automatic Check for Updates',
-            description:
-                'Automatically check for a new version and prompt you to restart. When disabled, use Check for Updates.',
-            trailing: HubSwitch(
-              value: widget.state.settings.automaticUpdates,
-              onChanged: (v) {
-                widget.state.setAutomaticUpdates(v);
-                setState(() {});
-              },
-            ),
+        ),
+      ],
+    ),
+    _updatesPanel(),
+    _section('Security'),
+    HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Command sandbox',
+          description: widget.state.sandboxDescription,
+          descriptionMaxLines: 3,
+          trailing: HubValueChip(
+            label: switch (widget.state.settings.commandSandbox) {
+              'bwrap' => 'Enforced',
+              'rlimit' => 'Limits only',
+              'off' => 'Off',
+              _ => 'Automatic',
+            },
+            onTap: () async {
+              final picked = await _pickOption(const [
+                'auto',
+                'bwrap',
+                'rlimit',
+                'off',
+              ]);
+              if (picked == null) return;
+              await widget.state.setCommandSandbox(picked);
+              if (mounted) setState(() {});
+            },
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Check for Updates',
-            description: 'Antigravity Flutter $kAppVersion',
-            trailing: HubGhostButton(
-              label: 'Check',
-              onTap: () => _checkUpdates(),
-            ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Allow network in sandbox',
+          description:
+              'When off, the sandbox drops network access so commands cannot '
+              'reach the internet or local services.',
+          trailing: HubSwitch(
+            value: widget.state.settings.sandboxAllowNetwork,
+            onChanged: (v) {
+              widget.state.setSandboxAllowNetwork(v);
+              setState(() {});
+            },
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Update manifest URL',
-            description: widget.state.updateManifestUrl.isEmpty
-                ? 'No manifest configured; update checks are local.'
-                : widget.state.updateManifestUrl,
-            descriptionMaxLines: 1,
-            trailing: HubGhostButton(
-              label: 'Edit',
-              onTap: _editUpdateUrl,
-            ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Always ask for destructive commands',
+          description:
+              'Disk formats, recursive deletes outside the workspace, force '
+              'pushes and piped shell installers require an explicit approval '
+              'even when tools are auto-approved. When off, those commands '
+              'run without asking.',
+          trailing: HubSwitch(
+            value: widget.state.settings.requireApprovalForDangerous,
+            onChanged: (v) {
+              widget.state.setRequireApprovalForDangerous(v);
+              setState(() {});
+            },
           ),
-        ]),
-        _section('Security'),
-        HubCard(children: [
-          HubSettingRow(
-            label: 'Command sandbox',
-            description: widget.state.sandboxDescription,
-            descriptionMaxLines: 3,
-            trailing: HubValueChip(
-              label: switch (widget.state.settings.commandSandbox) {
-                'bwrap' => 'Enforced',
-                'rlimit' => 'Limits only',
-                'off' => 'Off',
-                _ => 'Automatic',
-              },
-              onTap: () async {
-                final picked = await _pickOption(
-                  const ['auto', 'bwrap', 'rlimit', 'off'],
-                );
-                if (picked == null) return;
-                await widget.state.setCommandSandbox(picked);
-                if (mounted) setState(() {});
-              },
-            ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Redact secrets in output',
+          description:
+              'Scrub known API keys and credential patterns from command '
+              'output, tool results and the run journal.',
+          trailing: HubSwitch(
+            value: widget.state.settings.redactSensitiveOutput,
+            onChanged: (v) {
+              widget.state.setRedactSensitiveOutput(v);
+              setState(() {});
+            },
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Allow network in sandbox',
-            description:
-                'When off, the sandbox drops network access so commands cannot '
-                'reach the internet or local services.',
-            trailing: HubSwitch(
-              value: widget.state.settings.sandboxAllowNetwork,
-              onChanged: (v) {
-                widget.state.setSandboxAllowNetwork(v);
-                setState(() {});
-              },
-            ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Scan files for secrets',
+          description:
+              'Mask API keys, tokens and private-key blocks found in files '
+              'the agent reads, even when the name looks harmless. The file '
+              'on disk is not changed; edit_file still works around masked '
+              'lines.',
+          trailing: HubSwitch(
+            value: widget.state.settings.scanFileSecrets,
+            onChanged: (v) {
+              widget.state.setScanFileSecrets(v);
+              setState(() {});
+            },
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Always ask for destructive commands',
-            description:
-                'Disk formats, recursive deletes outside the workspace, force '
-                'pushes and piped shell installers require an explicit approval '
-                'even when tools are auto-approved. When off, those commands '
-                'run without asking.',
-            trailing: HubSwitch(
-              value: widget.state.settings.requireApprovalForDangerous,
-              onChanged: (v) {
-                widget.state.setRequireApprovalForDangerous(v);
-                setState(() {});
-              },
-            ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Support bundle',
+          description:
+              'A zip with the app version, platform, settings, run '
+              'journal and recent tool logs for a bug report. Conversations, '
+              'credentials, OAuth tokens and editor buffers are excluded; '
+              'paths are rewritten to ~.',
+          trailing: HubGhostButton(
+            label: 'Create',
+            onTap: _createSupportBundle,
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Redact secrets in output',
-            description:
-                'Scrub known API keys and credential patterns from command '
-                'output, tool results and the run journal.',
-            trailing: HubSwitch(
-              value: widget.state.settings.redactSensitiveOutput,
-              onChanged: (v) {
-                widget.state.setRedactSensitiveOutput(v);
-                setState(() {});
-              },
-            ),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Scan files for secrets',
-            description:
-                'Mask API keys, tokens and private-key blocks found in files '
-                'the agent reads, even when the name looks harmless. The file '
-                'on disk is not changed; edit_file still works around masked '
-                'lines.',
-            trailing: HubSwitch(
-              value: widget.state.settings.scanFileSecrets,
-              onChanged: (v) {
-                widget.state.setScanFileSecrets(v);
-                setState(() {});
-              },
-            ),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Support bundle',
-            description: 'A zip with the app version, platform, settings, run '
-                'journal and recent tool logs for a bug report. Conversations, '
-                'credentials, OAuth tokens and editor buffers are excluded; '
-                'paths are rewritten to ~.',
-            trailing: HubGhostButton(
-              label: 'Create',
-              onTap: _createSupportBundle,
-            ),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Crash reports',
-            description: widget.state.crashReportCount == 0
-                ? 'No crash reports. An unexpected close is recorded locally '
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Crash reports',
+          description: widget.state.crashReportCount == 0
+              ? 'No crash reports. An unexpected close is recorded locally '
                     'with a scrubbed stack trace; nothing is ever uploaded.'
-                : '${widget.state.crashReportCount} local report'
+              : '${widget.state.crashReportCount} local report'
                     '${widget.state.crashReportCount == 1 ? '' : 's'}. Each is '
                     'scrubbed on disk and only leaves when you copy or bundle it.',
-            trailing: HubGhostButton(
-              label: 'Clear',
-              onTap: widget.state.crashReportCount == 0
-                  ? null
-                  : () {
-                      widget.state.discardCrash(all: true);
-                      setState(() {});
-                    },
-            ),
+          trailing: HubGhostButton(
+            label: 'Clear',
+            onTap: widget.state.crashReportCount == 0
+                ? null
+                : () {
+                    widget.state.discardCrash(all: true);
+                    setState(() {});
+                  },
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Workspace health',
-            description: 'Folder, write access, git, shell and the active '
-                'sandbox mode. Run this before pointing the agent at a new '
-                'project.',
-            trailing: HubGhostButton(
-              label: 'Check',
-              onTap: _checkWorkspaceHealth,
-            ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Workspace health',
+          description:
+              'Folder, write access, git, shell and the active '
+              'sandbox mode. Run this before pointing the agent at a new '
+              'project.',
+          trailing: HubGhostButton(
+            label: 'Check',
+            onTap: _checkWorkspaceHealth,
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Credential storage',
-            description: widget.state.secretsDescription,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                HubGhostButton(
-                  label: 'Migrate',
-                  onTap: _migrateSecrets,
-                ),
-                if (widget.state.canRotateCredentialKey) ...[
-                  const SizedBox(width: 6),
-                  HubGhostButton(
-                    label: 'Rotate key',
-                    onTap: _rotateSecrets,
-                  ),
-                ],
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Credential storage',
+          description: widget.state.secretsDescription,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              HubGhostButton(label: 'Migrate', onTap: _migrateSecrets),
+              if (widget.state.canRotateCredentialKey) ...[
+                const SizedBox(width: 6),
+                HubGhostButton(label: 'Rotate key', onTap: _rotateSecrets),
               ],
-            ),
+            ],
           ),
-        ]),
-        _section('Reliability'),
-        HubCard(children: [
-          HubSettingRow(
-            label: 'Gateway retry attempts',
-            description:
-                'Maximum tries for a rate-limited or unavailable model request. '
-                'Backoff is exponential with jitter and never runs forever.',
-            trailing: HubValueChip(
-              label: '${widget.state.settings.gatewayMaxAttempts}',
-              onTap: () async {
-                final picked = await _pickOption(
-                  const ['1', '2', '3', '4', '5', '6'],
-                );
-                if (picked == null) return;
-                widget.state.setGatewayMaxAttempts(int.parse(picked));
-                if (mounted) setState(() {});
-              },
-            ),
+        ),
+      ],
+    ),
+    _section('Reliability'),
+    HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Gateway retry attempts',
+          description:
+              'Maximum tries for a rate-limited or unavailable model request. '
+              'Backoff is exponential with jitter and never runs forever.',
+          trailing: HubValueChip(
+            label: '${widget.state.settings.gatewayMaxAttempts}',
+            onTap: () async {
+              final picked = await _pickOption(const [
+                '1',
+                '2',
+                '3',
+                '4',
+                '5',
+                '6',
+              ]);
+              if (picked == null) return;
+              widget.state.setGatewayMaxAttempts(int.parse(picked));
+              if (mounted) setState(() {});
+            },
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Request timeout',
-            description:
-                '${widget.state.settings.gatewayTimeoutSeconds}s per model '
-                'attempt before the request is abandoned and retried.',
-            trailing: HubGhostButton(label: 'Edit', onTap: _editGatewayTimeout),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Fallback model',
-            description: widget.state.settings.allowModelFallback
-                ? (widget.state.settings.modelFallbackLabel.isEmpty
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Request timeout',
+          description:
+              '${widget.state.settings.gatewayTimeoutSeconds}s per model '
+              'attempt before the request is abandoned and retried.',
+          trailing: HubGhostButton(label: 'Edit', onTap: _editGatewayTimeout),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Fallback model',
+          description: widget.state.settings.allowModelFallback
+              ? (widget.state.settings.modelFallbackLabel.isEmpty
                     ? 'Enabled, but no fallback model is selected.'
                     : 'Use ${widget.state.settings.modelFallbackLabel} when '
-                        'the selected model stays unavailable.')
-                : 'Keep the selected model; report the failure instead of '
+                          'the selected model stays unavailable.')
+              : 'Keep the selected model; report the failure instead of '
                     'switching.',
-            trailing: HubSwitch(
-              value: widget.state.settings.allowModelFallback,
-              onChanged: (v) {
-                widget.state.setModelFallback(enabled: v);
-                setState(() {});
-              },
-            ),
-          ),
-          _divider(),
-          _dropdownRow(
-            'Fallback model choice',
-            'Only used when fallback is enabled and the primary model fails '
-                'with a retryable error.',
-            widget.state.settings.modelFallbackLabel.isEmpty
-                ? 'None'
-                : widget.state.settings.modelFallbackLabel,
-            [
-              'None',
-              ...kBuiltinModels.map((m) => m.label),
-              ...widget.state.settings.customModels.map((m) => m.label),
-            ],
-            (v) {
-              widget.state.setModelFallback(label: v == 'None' ? '' : v);
+          trailing: HubSwitch(
+            value: widget.state.settings.allowModelFallback,
+            onChanged: (v) {
+              widget.state.setModelFallback(enabled: v);
               setState(() {});
             },
           ),
-        ]),
-        _section('Recovery'),
-        HubCard(children: [
-          HubSettingRow(
-            label: 'Resume interrupted runs',
-            description:
-                'Keep an execution journal so a run cut off by a crash can be '
-                'resumed, retried or discarded on the next launch. Commands that '
-                'were in flight are never replayed automatically.',
-            trailing: HubSwitch(
-              value: widget.state.settings.resumeInterruptedRuns,
-              onChanged: (v) {
-                widget.state.setResumeInterruptedRuns(v);
-                setState(() {});
-              },
-            ),
-          ),
-        ]),
-        _section('Language'),
-        HubCard(children: [
-          _dropdownRow(
-            'Interface Language',
-            'Switch display language for the entire Antigravity UI and plugin panels.',
-            widget.state.settings.interfaceLanguage,
-            const [
-              'System default',
-              'English (United States)',
-              'Deutsch (Deutschland)',
-              'Español (España)',
-              'Français (France)',
-              '日本語 (日本)',
-              '한국어 (대한민국)',
-              '中文 (中国)',
-            ],
-            (v) {
-              widget.state.setInterfaceLanguage(v);
+        ),
+        _divider(),
+        _dropdownRow(
+          'Fallback model choice',
+          'Only used when fallback is enabled and the primary model fails '
+              'with a retryable error.',
+          widget.state.settings.modelFallbackLabel.isEmpty
+              ? 'None'
+              : widget.state.settings.modelFallbackLabel,
+          [
+            'None',
+            ...kBuiltinModels.map((m) => m.label),
+            ...widget.state.settings.customModels.map((m) => m.label),
+          ],
+          (v) {
+            widget.state.setModelFallback(label: v == 'None' ? '' : v);
+            setState(() {});
+          },
+        ),
+      ],
+    ),
+    _section('Recovery'),
+    HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Resume interrupted runs',
+          description:
+              'Keep an execution journal so a run cut off by a crash can be '
+              'resumed, retried or discarded on the next launch. Commands that '
+              'were in flight are never replayed automatically.',
+          trailing: HubSwitch(
+            value: widget.state.settings.resumeInterruptedRuns,
+            onChanged: (v) {
+              widget.state.setResumeInterruptedRuns(v);
               setState(() {});
             },
           ),
-        ]),
-      ];
+        ),
+      ],
+    ),
+    _section('Language'),
+    HubCard(
+      children: [
+        _dropdownRow(
+          'Interface Language',
+          'Switch display language for the entire Antigravity UI and plugin panels.',
+          widget.state.settings.interfaceLanguage,
+          const [
+            'System default',
+            'English (United States)',
+            'Deutsch (Deutschland)',
+            'Español (España)',
+            'Français (France)',
+            '日本語 (日本)',
+            '한국어 (대한민국)',
+            '中文 (中国)',
+          ],
+          (v) {
+            widget.state.setInterfaceLanguage(v);
+            setState(() {});
+          },
+        ),
+      ],
+    ),
+  ];
 
   List<Widget> _notifications() => [
-        _title('Notifications',
-            'Manage your notification preferences.'),
-        _section('Notification Preferences'),
-        HubCard(children: [
-          HubSettingRow(
-            label: 'Enable Notifications for Agent',
-            description:
-                'Show system notifications when your action is needed or the agent finishes.',
-            trailing: HubSwitch(
-              value: widget.state.settings.notificationsEnabled,
-              onChanged: (v) {
-                widget.state.setNotificationsEnabled(v);
-                setState(() {});
-              },
-            ),
+    _title('Notifications', 'Manage your notification preferences.'),
+    _section('Notification Preferences'),
+    HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Enable Notifications for Agent',
+          description:
+              'Show system notifications when your action is needed or the agent finishes.',
+          trailing: HubSwitch(
+            value: widget.state.settings.notificationsEnabled,
+            onChanged: (v) {
+              widget.state.setNotificationsEnabled(v);
+              setState(() {});
+            },
           ),
-          
+        ),
 
-          _divider(),
-          HubSettingRow(
-            label: 'Restore terminal tabs',
-            description: 'Recreate terminal tabs (profile and starting '
-                'directory, not the running process) on the next launch.',
-            trailing: HubSwitch(
-              value: widget.state.settings.restoreTerminalTabs,
-              onChanged: (v) {
-                widget.state.setRestoreTerminalTabs(v);
-                setState(() {});
-              },
-            ),
+        _divider(),
+        HubSettingRow(
+          label: 'Restore terminal tabs',
+          description:
+              'Recreate terminal tabs (profile and starting '
+              'directory, not the running process) on the next launch.',
+          trailing: HubSwitch(
+            value: widget.state.settings.restoreTerminalTabs,
+            onChanged: (v) {
+              widget.state.setRestoreTerminalTabs(v);
+              setState(() {});
+            },
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Terminal bypasses sandbox',
-            description:
-                'Terminal tabs run commands directly in your shell. Agent '
-                'sandboxing, dangerous-command approval and output redaction do '
-                'not apply there; use the agent run_command tool when those '
-                'matter.',
-            trailing:  Icon(
-              Icons.warning_amber_outlined,
-              size: 15,
-              color: HubColors.textDim,
-            ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Terminal bypasses sandbox',
+          description:
+              'Terminal tabs run commands directly in your shell. Agent '
+              'sandboxing, dangerous-command approval and output redaction do '
+              'not apply there; use the agent run_command tool when those '
+              'matter.',
+          trailing: Icon(
+            Icons.warning_amber_outlined,
+            size: 15,
+            color: HubColors.textDim,
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Self-check before done',
-            description:
-                'After a turn that changed files, run the project’s own test '
-                'command (flutter test, npm test, cargo test, go test, pytest '
-                'or make test) once and show the result before the agent calls '
-                'the task complete.',
-            trailing: HubSwitch(
-              value: widget.state.settings.selfCheckOnFinish,
-              onChanged: (v) {
-                widget.state.setSelfCheckOnFinish(v);
-                setState(() {});
-              },
-            ),
-          ),_divider(),
-          HubSettingRow(
-            label: 'Enable Sounds for Agent',
-            description:
-                'Play a sound when your action is needed or the agent finishes.',
-            trailing: HubSwitch(
-              value: widget.state.settings.notificationSounds,
-              onChanged: (v) {
-                widget.state.setNotificationSounds(v);
-                setState(() {});
-              },
-            ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Self-check before done',
+          description:
+              'After a turn that changed files, run the project’s own test '
+              'command (flutter test, npm test, cargo test, go test, pytest '
+              'or make test) once and show the result before the agent calls '
+              'the task complete.',
+          trailing: HubSwitch(
+            value: widget.state.settings.selfCheckOnFinish,
+            onChanged: (v) {
+              widget.state.setSelfCheckOnFinish(v);
+              setState(() {});
+            },
           ),
-          _divider(),
-          HubSettingRow(
-            label: 'Volume',
-            eyebrow: 'Chime volume',
-            description: 'Set the volume of agent sounds.',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 150,
-                  child: SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 2,
-                      thumbShape:
-                          const RoundSliderThumbShape(enabledThumbRadius: 6),
-                      overlayShape:
-                          const RoundSliderOverlayShape(overlayRadius: 12),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Enable Sounds for Agent',
+          description:
+              'Play a sound when your action is needed or the agent finishes.',
+          trailing: HubSwitch(
+            value: widget.state.settings.notificationSounds,
+            onChanged: (v) {
+              widget.state.setNotificationSounds(v);
+              setState(() {});
+            },
+          ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Volume',
+          eyebrow: 'Chime volume',
+          description: 'Set the volume of agent sounds.',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 150,
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 2,
+                    thumbShape: const RoundSliderThumbShape(
+                      enabledThumbRadius: 6,
                     ),
-                    child: Slider(
-                      value: widget.state.settings.notificationVolume,
-                      activeColor: HubColors.accent,
-                      inactiveColor: HubColors.borderHi,
-                      onChanged: widget.state.settings.notificationSounds
-                          ? (v) {
-                              widget.state.setNotificationVolume(v);
-                              setState(() {});
-                            }
-                          : null,
+                    overlayShape: const RoundSliderOverlayShape(
+                      overlayRadius: 12,
                     ),
                   ),
+                  child: Slider(
+                    value: widget.state.settings.notificationVolume,
+                    activeColor: HubColors.accent,
+                    inactiveColor: HubColors.borderHi,
+                    onChanged: widget.state.settings.notificationSounds
+                        ? (v) {
+                            widget.state.setNotificationVolume(v);
+                            setState(() {});
+                          }
+                        : null,
+                  ),
                 ),
-                SizedBox(
-                  width: 38,
-                  child: Text(
-                    '${(widget.state.settings.notificationVolume * 100).round()}%',
-                    textAlign: TextAlign.right,
-                    style: hubText(12, color: HubColors.textDim),
+              ),
+              SizedBox(
+                width: 38,
+                child: Text(
+                  '${(widget.state.settings.notificationVolume * 100).round()}%',
+                  textAlign: TextAlign.right,
+                  style: hubText(12, color: HubColors.textDim),
+                ),
+              ),
+            ],
+          ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Test notification',
+          description:
+              'Send a notification and chime with the current settings.',
+          trailing: HubGhostButton(
+            label: 'Test',
+            onTap: () async {
+              final result = await widget.state.testNotification();
+              if (mounted) _info('Notifications', result);
+            },
+          ),
+        ),
+      ],
+    ),
+  ];
+
+  /// The Updates card rebuilds from `AppState` directly so a progress update
+  /// does not depend on a `setState` call inside the download loop.
+  Widget _updatesPanel() {
+    return AnimatedBuilder(
+      animation: widget.state,
+      builder: (context, _) {
+        final state = widget.state;
+        final info = state.availableUpdate;
+        final busy = state.updateBusy;
+        final downloading = state.updatePhase == UpdatePhase.downloading;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _section('Updates'),
+            HubCard(
+              children: [
+                HubSettingRow(
+                  label: 'Automatic Check for Updates',
+                  description:
+                      'Automatically check for a new version and prompt you to '
+                      'restart. When disabled, use Check for Updates.',
+                  trailing: HubSwitch(
+                    value: state.settings.automaticUpdates,
+                    onChanged: (v) {
+                      state.setAutomaticUpdates(v);
+                      setState(() {});
+                    },
+                  ),
+                ),
+                _divider(),
+                HubSettingRow(
+                  label: 'Update channel',
+                  description: state.updateChannel == 'beta'
+                      ? 'Beta receives prereleases and may be less stable.'
+                      : 'Stable receives tested releases only.',
+                  trailing: HubValueChip(
+                    label: state.updateChannel == 'beta' ? 'Beta' : 'Stable',
+                    onTap: busy
+                        ? null
+                        : () async {
+                            final picked = await _pickOption(const [
+                              'stable',
+                              'beta',
+                            ]);
+                            if (picked == null) return;
+                            state.setUpdateChannel(picked);
+                            if (mounted) setState(() {});
+                          },
+                  ),
+                ),
+                _divider(),
+                HubSettingRow(
+                  label: 'Check for Updates',
+                  description: state.updateStatus.isEmpty
+                      ? 'Antigravity Flutter $kAppVersion · '
+                            '${state.updateChannel} channel'
+                      : state.updateStatus,
+                  descriptionMaxLines: 3,
+                  trailing: switch (state.updatePhase) {
+                    UpdatePhase.checking => Text(
+                      'Checking…',
+                      style: hubText(12, color: HubColors.textDim),
+                    ),
+                    UpdatePhase.downloading => HubGhostButton(
+                      label: 'Cancel',
+                      onTap: state.cancelUpdate,
+                    ),
+                    UpdatePhase.verifying => Text(
+                      'Verifying…',
+                      style: hubText(12, color: HubColors.textDim),
+                    ),
+                    UpdatePhase.installing => Text(
+                      'Installing…',
+                      style: hubText(12, color: HubColors.textDim),
+                    ),
+                    UpdatePhase.ready => HubPrimaryButton(
+                      label: 'Install',
+                      onTap: () => _confirmInstall(state),
+                    ),
+                    UpdatePhase.restart => HubGhostButton(
+                      label: 'Restart later',
+                      onTap: state.dismissUpdate,
+                    ),
+                    _ => HubGhostButton(
+                      label: 'Check',
+                      onTap: state.checkForUpdates,
+                    ),
+                  },
+                ),
+                if (downloading ||
+                    state.updatePhase == UpdatePhase.verifying ||
+                    state.updatePhase == UpdatePhase.installing) ...[
+                  _divider(),
+                  _updateProgress(state),
+                ],
+                if (info != null &&
+                    state.updatePhase != UpdatePhase.restart) ...[
+                  _divider(),
+                  _updateDetails(info),
+                ],
+                if (state.updateError.isNotEmpty) ...[
+                  _divider(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ActionableError.fromMessage(
+                            state.updateError,
+                            context: 'update',
+                          ).cause,
+                          style: hubText(
+                            12,
+                            color: HubColors.red,
+                            height: 1.45,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Next: ${ActionableError.fromMessage(state.updateError, context: 'update').nextStep}',
+                          style: hubText(
+                            11.5,
+                            color: HubColors.textDim,
+                            height: 1.45,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        HubGhostButton(
+                          label: 'Dismiss',
+                          onTap: state.dismissUpdate,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                _divider(),
+                HubSettingRow(
+                  label: 'Update manifest URL',
+                  description: state.updateManifestUrl.isEmpty
+                      ? 'No manifest configured; update checks are local.'
+                      : state.updateManifestUrl,
+                  descriptionMaxLines: 1,
+                  trailing: HubGhostButton(
+                    label: 'Edit',
+                    onTap: _editUpdateUrl,
                   ),
                 ),
               ],
             ),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Test notification',
-            description: 'Send a notification and chime with the current settings.',
-            trailing: HubGhostButton(
-              label: 'Test',
-              onTap: () async {
-                final result = await widget.state.testNotification();
-                if (mounted) _info('Notifications', result);
-              },
-            ),
-          ),
-        ]),
-      ];
+          ],
+        );
+      },
+    );
+  }
 
-  Future<void> _checkUpdates() async {
-    final url = widget.state.updateManifestUrl.trim();
-    if (url.isEmpty) {
-      _info('Check for Updates',
-          'Set an update manifest URL first. The manifest is a JSON object with version, url, and optional notes.');
-      return;
-    }
-    try {
-      final info = await UpdateService().check(url, kAppVersion);
-      if (!mounted) return;
-      _info(
-        'Check for Updates',
-        info == null
-            ? 'Antigravity Flutter $kAppVersion is up to date.'
-            : 'Update available: ${info.version}${info.notes.isEmpty ? '' : ' · ${info.notes}'}',
-      );
-    } catch (error) {
-      if (!mounted) return;
-      await _report('Check for Updates', error, contextLabel: 'update check');
-    }
+  Widget _updateProgress(AppState state) {
+    final progress = state.updateProgress;
+    final downloading = state.updatePhase == UpdatePhase.downloading;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LinearProgressIndicator(
+            minHeight: 3,
+            value: downloading ? progress.fraction : null,
+            backgroundColor: HubColors.cardHi,
+            color: HubColors.accent,
+          ),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  state.updateStatus.isEmpty
+                      ? (downloading ? 'Downloading…' : 'Working…')
+                      : state.updateStatus,
+                  style: hubText(11.5, color: HubColors.textDim),
+                ),
+              ),
+              if (downloading)
+                Text(
+                  progress.label,
+                  style: hubText(11.5, color: HubColors.textFaint),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _updateDetails(UpdateInfo info) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.system_update_alt, size: 14, color: HubColors.accent),
+              const SizedBox(width: 6),
+              Text(
+                'Version ${info.version}',
+                style: hubText(12.5, weight: FontWeight.w600),
+              ),
+              const Spacer(),
+              if (widget.state.updatePhase == UpdatePhase.available)
+                HubGhostButton(
+                  label: 'Download',
+                  onTap: widget.state.downloadUpdate,
+                ),
+            ],
+          ),
+          if (info.notes.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              info.notes,
+              style: hubText(11.5, color: HubColors.textDim, height: 1.5),
+            ),
+          ],
+          if (info.sha256.isEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              'This manifest has no sha256, so the download is refused.',
+              style: hubText(11.5, color: HubColors.amber),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmInstall(AppState state) async {
+    final info = state.availableUpdate;
+    if (info == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Install ${info.version}?',
+        subtitle:
+            'The verified bundle is installed next to the running app. '
+            'Finish or stop the current run first, then quit and reopen.',
+        children: [
+          Text(
+            'The previous version stays on disk. If the new build fails to '
+            'start, the launcher switches back to it automatically, and '
+            '`antigravity --rollback` does the same by hand.',
+            style: hubText(12.5, color: HubColors.textDim, height: 1.5),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(false),
+          ),
+          HubPrimaryButton(
+            label: 'Install',
+            onTap: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await state.installUpdate();
   }
 
   Future<void> _editUpdateUrl() async {
-    final controller =
-        TextEditingController(text: widget.state.updateManifestUrl);
+    final controller = TextEditingController(
+      text: widget.state.updateManifestUrl,
+    );
     final value = await showDialog<String>(
       context: context,
       builder: (context) => HubDialog(
@@ -1293,7 +1569,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             controller: controller,
             autofocus: true,
             style: hubText(13),
-            decoration: _fieldDecoration('https://example.com/antigravity.json'),
+            decoration: _fieldDecoration(
+              'https://example.com/antigravity.json',
+            ),
           ),
         ],
         actions: [
@@ -1325,8 +1603,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   String _budgetLabel(int value) => value <= 0
       ? 'Unlimited'
       : value >= 1000000
-          ? '${(value / 1000000).toStringAsFixed(value % 1000000 == 0 ? 0 : 1)}M'
-          : '${(value / 1000).round()}k';
+      ? '${(value / 1000000).toStringAsFixed(value % 1000000 == 0 ? 0 : 1)}M'
+      : '${(value / 1000).round()}k';
 
   int _parseCompact(String choice) {
     if (choice == 'Unlimited') return 0;
@@ -1419,10 +1697,10 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     final message = moved
         ? 'Credentials moved to ${widget.state.secretsDescription}.'
         : 'Nothing to migrate, or no encrypted backend is available '
-            '(${widget.state.secretsDescription}).';
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+              '(${widget.state.secretsDescription}).';
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _createSupportBundle() async {
@@ -1530,7 +1808,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
-                        check.ok ? Icons.check_circle_outline : Icons.error_outline,
+                        check.ok
+                            ? Icons.check_circle_outline
+                            : Icons.error_outline,
                         size: 15,
                         color: check.ok ? HubColors.green : HubColors.red,
                       ),
@@ -1584,187 +1864,206 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   }
 
   List<Widget> _appearance() => [
-        _title('Appearance',
-            "Configure the agent's visual theme and display preferences."),
-        _section('Chat'),
-        HubCard(children: [
-          _segmentedRow(
-            label: 'Conversation steps',
-            description: 'Choose how much detail is shown during a conversation.',
-            options: const [('Default', 'Default'), ('Verbose', 'Verbose')],
-            value: _steps,
-            onChanged: (v) => setState(() => _steps = v),
-          ),
-        ]),
-        _section('Appearance'),
-        HubCard(children: [
-          HubSettingRow(
-            label: 'Theme',
-            description: 'System follows the desktop setting; light and dark '
-                'use the same layout and tokens.',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final (value, icon) in const [
-                  ('system', Icons.brightness_auto_outlined),
-                  ('light', Icons.light_mode_outlined),
-                  ('dark', Icons.dark_mode_outlined),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: GestureDetector(
-                      onTap: () {
-                        widget.state.setThemeMode(value);
-                        setState(() {});
-                      },
-                      child: Container(
-                        width: 30,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: widget.state.settings.themeMode == value
-                              ? HubColors.hover
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Icon(icon, size: 15, color: HubColors.textDim),
+    _title(
+      'Appearance',
+      "Configure the agent's visual theme and display preferences.",
+    ),
+    _section('Chat'),
+    HubCard(
+      children: [
+        _segmentedRow(
+          label: 'Conversation steps',
+          description: 'Choose how much detail is shown during a conversation.',
+          options: const [('Default', 'Default'), ('Verbose', 'Verbose')],
+          value: _steps,
+          onChanged: (v) => setState(() => _steps = v),
+        ),
+      ],
+    ),
+    _section('Appearance'),
+    HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Theme',
+          description:
+              'System follows the desktop setting; light and dark '
+              'use the same layout and tokens.',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (value, icon) in const [
+                ('system', Icons.brightness_auto_outlined),
+                ('light', Icons.light_mode_outlined),
+                ('dark', Icons.dark_mode_outlined),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: GestureDetector(
+                    onTap: () {
+                      widget.state.setThemeMode(value);
+                      setState(() {});
+                    },
+                    child: Container(
+                      width: 30,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: widget.state.settings.themeMode == value
+                            ? HubColors.hover
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(6),
                       ),
+                      child: Icon(icon, size: 15, color: HubColors.textDim),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
-          _divider(),
-          _segmentedRow(
-            label: 'Contrast',
-            description: 'Strong raises dim text and outlines for better '
-                'readability; every panel reads the same tokens.',
-            options: const [('default', 'Default'), ('strong', 'Strong')],
-            value: widget.state.settings.uiContrast == 'strong'
-                ? 'Strong'
-                : 'Default',
-            onChanged: (v) {
-              widget.state.setUiContrast(v.toLowerCase());
-              setState(() {});
-            },
+        ),
+        _divider(),
+        _segmentedRow(
+          label: 'Contrast',
+          description:
+              'Strong raises dim text and outlines for better '
+              'readability; every panel reads the same tokens.',
+          options: const [('default', 'Default'), ('strong', 'Strong')],
+          value: widget.state.settings.uiContrast == 'strong'
+              ? 'Strong'
+              : 'Default',
+          onChanged: (v) {
+            widget.state.setUiContrast(v.toLowerCase());
+            setState(() {});
+          },
+        ),
+        _divider(),
+        _dropdownRow(
+          'Font',
+          'Applied to the hub, panels and dialogs. System is the bundled '
+              'default (Liberation Sans).',
+          widget.state.settings.uiFont,
+          const ['System', 'Google Sans', 'Roboto', 'Inter', 'Liberation Sans'],
+          (v) {
+            widget.state.setUiFont(v);
+            setState(() {});
+          },
+        ),
+        _divider(),
+        _dropdownRow(
+          'Font size',
+          'Scales every panel; 13px is the default.',
+          '${widget.state.settings.uiFontSize}px',
+          const ['12px', '13px', '14px', '15px', '16px'],
+          (v) {
+            widget.state.setUiFontSize(
+              int.tryParse(v.replaceAll('px', '')) ?? 13,
+            );
+            setState(() {});
+          },
+        ),
+      ],
+    ),
+    _section('Theme tokens'),
+    HubCard(
+      children: [
+        _swatchRow('Background', _hex(HubColors.canvas), HubColors.canvas),
+        _divider(),
+        _swatchRow('Foreground', _hex(HubColors.text), HubColors.text),
+        _divider(),
+        _swatchRow('Accent', _hex(HubColors.accent), HubColors.accent),
+        _divider(),
+        HubSettingRow(
+          label: 'Audit',
+          description:
+              'Panels, dialogs, editor, terminal, git, agents and inbox all '
+              'read these tokens; a contrast change applies immediately.',
+          trailing: Icon(
+            Icons.chevron_right,
+            size: 16,
+            color: HubColors.textDim,
           ),
-          _divider(),
-          _dropdownRow(
-            'Font',
-            'Applied to the hub, panels and dialogs. System is the bundled '
-                'default (Liberation Sans).',
-            widget.state.settings.uiFont,
-            const ['System', 'Google Sans', 'Roboto', 'Inter', 'Liberation Sans'],
-            (v) {
-              widget.state.setUiFont(v);
-              setState(() {});
-            },
+          onTap: () => _info(
+            'Theme audit',
+            'The app renders one palette at a time (single-window). '
+                'Settings geometry, semantic status colors and syntax '
+                'highlighting have light variants; literal colors outside the '
+                'palette are listed in docs/theme.md.',
           ),
-          _divider(),
-          _dropdownRow(
-            'Font size',
-            'Scales every panel; 13px is the default.',
-            '${widget.state.settings.uiFontSize}px',
-            const ['12px', '13px', '14px', '15px', '16px'],
-            (v) {
-              widget.state.setUiFontSize(int.tryParse(v.replaceAll('px', '')) ?? 13);
-              setState(() {});
-            },
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Advanced Settings',
+          trailing: Icon(
+            Icons.chevron_right,
+            size: 16,
+            color: HubColors.textDim,
           ),
-        ]),
-        _section('Theme tokens'),
-        HubCard(children: [
-          _swatchRow(
-            'Background',
-            _hex(HubColors.canvas),
-            HubColors.canvas,
+          onTap: () => _info(
+            'Advanced Settings',
+            'Appearance is stored in settings.json as themeMode '
+                '(system|light|dark), uiContrast (default|strong), uiFont and '
+                'uiFontSize. An unknown or missing value falls back to dark.',
           ),
-          _divider(),
-          _swatchRow(
-            'Foreground',
-            _hex(HubColors.text),
-            HubColors.text,
-          ),
-          _divider(),
-          _swatchRow('Accent', _hex(HubColors.accent), HubColors.accent),
-          _divider(),
-          HubSettingRow(
-            label: 'Audit',
-            description:
-                'Panels, dialogs, editor, terminal, git, agents and inbox all '
-                'read these tokens; a contrast change applies immediately.',
-            trailing:  Icon(Icons.chevron_right,
-                size: 16, color: HubColors.textDim),
-            onTap: () => _info(
-              'Theme audit',
-              'The app renders one palette at a time (single-window). '
-              'Settings geometry, semantic status colors and syntax '
-              'highlighting have light variants; literal colors outside the '
-              'palette are listed in docs/theme.md.',
-            ),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Advanced Settings',
-            trailing:  Icon(Icons.chevron_right,
-                size: 16, color: HubColors.textDim),
-            onTap: () => _info(
-              'Advanced Settings',
-              'Appearance is stored in settings.json as themeMode '
-              '(system|light|dark), uiContrast (default|strong), uiFont and '
-              'uiFontSize. An unknown or missing value falls back to dark.',
-            ),
-          ),
-        ]),
-      ];
+        ),
+      ],
+    ),
+  ];
 
   final _shortcutSearch = TextEditingController();
   String _shortcutQuery = '';
 
   /// The shipped shortcut table, section for section.
   static const _shortcutGroups = <(String, List<(String, List<String>)>)>[
-    ('Navigation', [
-      ('Open Conversation Picker', ['Ctrl+K']),
-      ('Open File Search', ['Ctrl+P']),
-      ('Open Command Palette', ['Ctrl+Shift+P']),
-      ('New Conversation', ['Ctrl+Shift+O', 'Ctrl+Shift+L']),
-      ('Select Previous Conversation', ['Alt+Up']),
-      ('Select Next Conversation', ['Alt+Down']),
-      ('Move Conversation Up', ['Alt+Shift+Up']),
-      ('Move Conversation Down', ['Alt+Shift+Down']),
-      ('Previous Side Panel Tab', ['Ctrl+Shift+,']),
-      ('Next Side Panel Tab', ['Ctrl+Shift+.']),
-      ('Open Keyboard Shortcuts', ['Ctrl+Shift+/']),
-      ('Open Settings', ['Ctrl+,']),
-      ('Open Conversation in New Tab', ['Ctrl+Click', 'Middle Click']),
-    ]),
-    ('Conversation', [
-      ('Focus Input', ['Ctrl+I']),
-      ('Jump to Previous Prompt', ['Ctrl+Alt+[']),
-      ('Jump to Next Prompt', ['Ctrl+Alt+]']),
-      ('Cancel Generation', ['Ctrl+D']),
-      ('Toggle Model Selector', ['Ctrl+/']),
-      ('Toggle Project Selector', ['Ctrl+;']),
-      ('Toggle Environment Selector', ['Ctrl+.']),
-      ('Start Voice Recording', ['Ctrl+M']),
-      ('Find in Conversation', ['Ctrl+F']),
-      ('Find in Pane', ['Ctrl+F']),
-      ('Add to Chat/Quote', ['Ctrl+I']),
-      ('Comment on Selection', ['C', 'Ctrl+Alt+M']),
-      ('Split Conversation Horizontally', ['Ctrl+D']),
-      ('Split Conversation Vertically', ['Ctrl+Shift+D']),
-      ('Pin / Unpin Conversation', ['Alt+Shift+P']),
-      ('Archive This Conversation', ['Ctrl+Alt+A']),
-    ]),
-    ('Layout Controls', [
-      ('Toggle Sidebar', ['Ctrl+B']),
-      ('Toggle Side Panel', ['Ctrl+Alt+B']),
-      ('Toggle Overview Panel', ['Ctrl+Alt+O']),
-      ('Toggle Terminal', ['Ctrl+J', 'Ctrl+`']),
-      ('Split Terminal', ['Ctrl+Shift+5']),
-      ('New Terminal Tab', ['Ctrl+Shift+`']),
-      ('Terminal: Add to Chat', ['Ctrl+L']),
-      ('Terminal: Select All', ['Ctrl+Shift+A']),
-    ]),
+    (
+      'Navigation',
+      [
+        ('Open Conversation Picker', ['Ctrl+K']),
+        ('Open File Search', ['Ctrl+P']),
+        ('Open Command Palette', ['Ctrl+Shift+P']),
+        ('New Conversation', ['Ctrl+Shift+O', 'Ctrl+Shift+L']),
+        ('Select Previous Conversation', ['Alt+Up']),
+        ('Select Next Conversation', ['Alt+Down']),
+        ('Move Conversation Up', ['Alt+Shift+Up']),
+        ('Move Conversation Down', ['Alt+Shift+Down']),
+        ('Previous Side Panel Tab', ['Ctrl+Shift+,']),
+        ('Next Side Panel Tab', ['Ctrl+Shift+.']),
+        ('Open Keyboard Shortcuts', ['Ctrl+Shift+/']),
+        ('Open Settings', ['Ctrl+,']),
+        ('Open Conversation in New Tab', ['Ctrl+Click', 'Middle Click']),
+      ],
+    ),
+    (
+      'Conversation',
+      [
+        ('Focus Input', ['Ctrl+I']),
+        ('Jump to Previous Prompt', ['Ctrl+Alt+[']),
+        ('Jump to Next Prompt', ['Ctrl+Alt+]']),
+        ('Cancel Generation', ['Ctrl+D']),
+        ('Toggle Model Selector', ['Ctrl+/']),
+        ('Toggle Project Selector', ['Ctrl+;']),
+        ('Toggle Environment Selector', ['Ctrl+.']),
+        ('Start Voice Recording', ['Ctrl+M']),
+        ('Find in Conversation', ['Ctrl+F']),
+        ('Find in Pane', ['Ctrl+F']),
+        ('Add to Chat/Quote', ['Ctrl+I']),
+        ('Comment on Selection', ['C', 'Ctrl+Alt+M']),
+        ('Split Conversation Horizontally', ['Ctrl+D']),
+        ('Split Conversation Vertically', ['Ctrl+Shift+D']),
+        ('Pin / Unpin Conversation', ['Alt+Shift+P']),
+        ('Archive This Conversation', ['Ctrl+Alt+A']),
+      ],
+    ),
+    (
+      'Layout Controls',
+      [
+        ('Toggle Sidebar', ['Ctrl+B']),
+        ('Toggle Side Panel', ['Ctrl+Alt+B']),
+        ('Toggle Overview Panel', ['Ctrl+Alt+O']),
+        ('Toggle Terminal', ['Ctrl+J', 'Ctrl+`']),
+        ('Split Terminal', ['Ctrl+Shift+5']),
+        ('New Terminal Tab', ['Ctrl+Shift+`']),
+        ('Terminal: Add to Chat', ['Ctrl+L']),
+        ('Terminal: Select All', ['Ctrl+Shift+A']),
+      ],
+    ),
   ];
 
   Future<void> _recordShortcut(ShortcutAction action) async {
@@ -1783,8 +2082,12 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       widget.state.resetShortcut(action.id);
       setState(() {});
       messenger.showSnackBar(
-        SnackBar(content: Text('${action.label} reset to '
-            '${action.defaultBinding}.')),
+        SnackBar(
+          content: Text(
+            '${action.label} reset to '
+            '${action.defaultBinding}.',
+          ),
+        ),
       );
       return;
     }
@@ -1792,9 +2095,11 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     setState(() {});
     messenger.showSnackBar(
       SnackBar(
-        content: Text(problem ??
-            '${action.label} is now $result. '
-                'Shortcuts are checked for conflicts before saving.'),
+        content: Text(
+          problem ??
+              '${action.label} is now $result. '
+                  'Shortcuts are checked for conflicts before saving.',
+        ),
       ),
     );
   }
@@ -1860,12 +2165,16 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       if (visible.isEmpty) continue;
       remappable
         ..add(_section(section))
-        ..add(HubCard(children: [
-          for (var i = 0; i < visible.length; i++) ...[
-            if (i > 0) _divider(),
-            _shortcutRow(visible[i], map),
-          ],
-        ]));
+        ..add(
+          HubCard(
+            children: [
+              for (var i = 0; i < visible.length; i++) ...[
+                if (i > 0) _divider(),
+                _shortcutRow(visible[i], map),
+              ],
+            ],
+          ),
+        );
     }
 
     // Everything else is widget-local and stays fixed.
@@ -1878,15 +2187,19 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           .toList();
       if (visible.isEmpty) continue;
       fixed.add(_section(section));
-      fixed.add(HubCard(children: [
-        for (var i = 0; i < visible.length; i++) ...[
-          if (i > 0) _divider(),
-          HubSettingRow(
-            label: visible[i].$1,
-            trailing: _keycapStack(visible[i].$2),
-          ),
-        ],
-      ]));
+      fixed.add(
+        HubCard(
+          children: [
+            for (var i = 0; i < visible.length; i++) ...[
+              if (i > 0) _divider(),
+              HubSettingRow(
+                label: visible[i].$1,
+                trailing: _keycapStack(visible[i].$2),
+              ),
+            ],
+          ],
+        ),
+      );
     }
 
     final customized = map.customizedCount;
@@ -1914,8 +2227,10 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       if (remappable.isEmpty && fixed.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 24),
-          child: Text('No shortcuts match "$_shortcutQuery".',
-              style: hubText(13, color: HubColors.textDim)),
+          child: Text(
+            'No shortcuts match "$_shortcutQuery".',
+            style: hubText(13, color: HubColors.textDim),
+          ),
         )
       else ...[
         ...remappable,
@@ -1936,37 +2251,36 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   }
 
   Widget _shortcutSearchField() => SizedBox(
-        height: 34,
-        child: TextField(
-          controller: _shortcutSearch,
-          style: hubText(13),
-          cursorColor: HubColors.text,
-          onChanged: (value) => setState(() => _shortcutQuery = value),
-          decoration: InputDecoration(
-            hintText: 'Search shortcuts...',
-            hintStyle: hubText(13, color: HubColors.textFaint),
-            prefixIcon:
-                 Icon(Icons.search, size: 15, color: HubColors.textDim),
-            prefixIconConstraints: const BoxConstraints(minWidth: 36),
-            filled: true,
-            fillColor: HubColors.input,
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(vertical: 8),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide:  BorderSide(color: HubColors.border),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide:  BorderSide(color: HubColors.border),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide:  BorderSide(color: HubColors.accent),
-            ),
-          ),
+    height: 34,
+    child: TextField(
+      controller: _shortcutSearch,
+      style: hubText(13),
+      cursorColor: HubColors.text,
+      onChanged: (value) => setState(() => _shortcutQuery = value),
+      decoration: InputDecoration(
+        hintText: 'Search shortcuts...',
+        hintStyle: hubText(13, color: HubColors.textFaint),
+        prefixIcon: Icon(Icons.search, size: 15, color: HubColors.textDim),
+        prefixIconConstraints: const BoxConstraints(minWidth: 36),
+        filled: true,
+        fillColor: HubColors.input,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: HubColors.border),
         ),
-      );
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: HubColors.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: HubColors.accent),
+        ),
+      ),
+    ),
+  );
 
   /// Rows bind more than one combination in the shipped app; stack them so the
   /// card keeps a single row height rhythm.
@@ -1987,231 +2301,254 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     final usage = widget.state.hub.usage;
     final models = widget.state.models;
     return [
-      _title('Models & Usage', 'Manage your model quota and credits.',
-          HubIconButton(
-            icon: Icons.refresh,
-            size: 14,
-            tooltip: 'Refresh usage',
-            onTap: () async {
-              await widget.state.reloadUsage();
-              if (mounted) setState(() {});
-            },
-          )),
+      _title(
+        'Models & Usage',
+        'Manage your model quota and credits.',
+        HubIconButton(
+          icon: Icons.refresh,
+          size: 14,
+          tooltip: 'Refresh usage',
+          onTap: () async {
+            await widget.state.reloadUsage();
+            if (mounted) setState(() {});
+          },
+        ),
+      ),
       _section('Model Quota'),
-      HubCard(children: [
-        HubSettingRow(
-          label: widget.state.selectedModel.label,
-          eyebrow: 'Selected model',
-          description: 'Capabilities: '
-              '${profileFor(widget.state.selectedModel).description}. A model without '
-              'tool calls answers in text only; switch models to edit files.',
-          trailing:  Icon(Icons.memory, size: 15,
-              color: HubColors.textDim),
-        ),
-        _divider(),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                usage.total == 0
-                    ? 'No quota information available.'
-                    : '${_thousands(usage.total)} tokens used this session',
-                style: hubText(13, color: HubColors.textDim),
-              ),
-              if (usage.total > 0) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'input ${_thousands(usage.input)} · '
-                  'output ${_thousands(usage.output)} · '
-                  'cached ${_thousands(usage.cached)} · '
-                  '${usage.calls} calls',
-                  style: hubText(12, color: HubColors.textFaint),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'estimated \$${_estimatedCost().toStringAsFixed(2)} at catalog '
-                  'prices; provider billing is authoritative',
-                  style: hubText(12, color: HubColors.textFaint),
-                ),
-                if (widget.state.sessionTokens > 0)
-                  Text(
-                    'this app run: ${_thousands(widget.state.sessionTokens)} '
-                    'tokens, \$${widget.state.sessionCost.toStringAsFixed(2)}',
-                    style: hubText(12, color: HubColors.textFaint),
-                  ),
-              ],
-            ],
-          ),
-        ),
-      ]),
-      _section('Budgets'),
-      HubCard(children: [
-        HubSettingRow(
-          label: 'Session token budget',
-          description: 'Hard stop before a request once this many tokens have '
-              'been reported since the app started. Additive across models '
-              'and subagents.',
-          trailing: HubValueChip(
-            label: _budgetLabel(widget.state.settings.sessionTokenBudget),
-            onTap: () => _setBudget(
-              const ['Unlimited', '250k', '500k', '1M', '2M', '5M'],
-              (choice) => widget.state.setSessionTokenBudget(
-                _parseCompact(choice),
-              ),
-            ),
-          ),
-        ),
-        _divider(),
-        HubSettingRow(
-          label: 'Session cost budget',
-          description: 'Stops the run before the estimated spend passes this '
-              'figure. Uses the catalog prices, so treat it as a guard rail, '
-              'not a bill.',
-          trailing: HubValueChip(
-            label: widget.state.settings.sessionCostBudget <= 0
-                ? 'Unlimited'
-                : '\$${widget.state.settings.sessionCostBudget.toStringAsFixed(2)}',
-            onTap: () => _setBudget(
-              const ['Unlimited', '\$1', '\$5', '\$10', '\$25', '\$50'],
-              (choice) => widget.state.setSessionCostBudget(
-                choice == 'Unlimited'
-                    ? 0
-                    : double.tryParse(choice.replaceAll('\$', '')) ?? 0,
-              ),
-            ),
-          ),
-        ),
-        _divider(),
-        HubSettingRow(
-          label: 'Per-turn token budget',
-          description: 'Pre-flight estimate for one request: history, system '
-              'prompt and attached context. An oversized turn stops before it '
-              'is sent and suggests compacting.',
-          trailing: HubValueChip(
-            label: _budgetLabel(widget.state.settings.turnTokenBudget),
-            onTap: () => _setBudget(
-              const ['Unlimited', '32k', '64k', '128k', '256k', '512k'],
-              (choice) => widget.state.setTurnTokenBudget(
-                _parseCompact(choice),
-              ),
-            ),
-          ),
-        ),
-      ]),
-      _section('Available Models'),
-      HubCard(children: [
-        for (var i = 0; i < models.length; i++) ...[
-          if (i > 0) _divider(),
+      HubCard(
+        children: [
           HubSettingRow(
-            label: models[i].label,
-            description: models[i].provider,
-            trailing: widget.state.selectedModel.label == models[i].label
-                ?  Icon(Icons.check, size: 16, color: HubColors.accent)
-                : null,
-            onTap: () {
-              widget.state.selectModel(models[i]);
-              setState(() {});
-            },
+            label: widget.state.selectedModel.label,
+            eyebrow: 'Selected model',
+            description:
+                'Capabilities: '
+                '${profileFor(widget.state.selectedModel).description}. A model without '
+                'tool calls answers in text only; switch models to edit files.',
+            trailing: Icon(Icons.memory, size: 15, color: HubColors.textDim),
           ),
-        ],
-      ]),
-      _section('Custom Models'),
-      HubCard(children: [
-        if (widget.state.settings.customModels.isEmpty)
+          _divider(),
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    'No custom models yet. Add any OpenAI-compatible endpoint '
-                    'or a Gemini model by id.',
-                    style: hubText(13, color: HubColors.textDim),
-                  ),
+                Text(
+                  usage.total == 0
+                      ? 'No quota information available.'
+                      : '${_thousands(usage.total)} tokens used this session',
+                  style: hubText(13, color: HubColors.textDim),
                 ),
-                HubGhostButton(label: 'Add model', onTap: _addModel),
+                if (usage.total > 0) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'input ${_thousands(usage.input)} · '
+                    'output ${_thousands(usage.output)} · '
+                    'cached ${_thousands(usage.cached)} · '
+                    '${usage.calls} calls',
+                    style: hubText(12, color: HubColors.textFaint),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'estimated \$${_estimatedCost().toStringAsFixed(2)} at catalog '
+                    'prices; provider billing is authoritative',
+                    style: hubText(12, color: HubColors.textFaint),
+                  ),
+                  if (widget.state.sessionTokens > 0)
+                    Text(
+                      'this app run: ${_thousands(widget.state.sessionTokens)} '
+                      'tokens, \$${widget.state.sessionCost.toStringAsFixed(2)}',
+                      style: hubText(12, color: HubColors.textFaint),
+                    ),
+                ],
               ],
             ),
-          )
-        else ...[
-          for (var i = 0;
-              i < widget.state.settings.customModels.length;
-              i++) ...[
-            if (i > 0) _divider(),
-            HubSettingRow(
-              label: widget.state.settings.customModels[i].label,
-              description: _modelDescription(
-                  widget.state.settings.customModels[i]),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  HubIconButton(
-                    icon: widget.state.settings.modelApiKeys[
-                                widget.state.settings.customModels[i].label] !=
-                            null
-                        ? Icons.key
-                        : Icons.key_outlined,
-                    tooltip: 'API key for this model',
-                    onTap: () =>
-                        _setModelKey(widget.state.settings.customModels[i]),
-                  ),
-                  const SizedBox(width: 2),
-                  HubIconButton(
-                    icon: Icons.edit_outlined,
-                    tooltip: 'Edit model',
-                    onTap: () =>
-                        _addModel(existing: widget.state.settings.customModels[i]),
-                  ),
-                  const SizedBox(width: 2),
-                  HubIconButton(
-                    icon: Icons.delete_outline,
-                    tooltip: 'Remove model',
-                    onTap: () {
-                      widget.state.removeCustomModel(
-                          widget.state.settings.customModels[i].label);
-                      setState(() {});
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
-          _divider(),
-          HubSettingRow(
-            label: 'Add model',
-            description: 'Register another endpoint or model id.',
-            trailing: HubGhostButton(label: 'Add', onTap: _addModel),
           ),
         ],
-      ]),
+      ),
+      _section('Budgets'),
+      HubCard(
+        children: [
+          HubSettingRow(
+            label: 'Session token budget',
+            description:
+                'Hard stop before a request once this many tokens have '
+                'been reported since the app started. Additive across models '
+                'and subagents.',
+            trailing: HubValueChip(
+              label: _budgetLabel(widget.state.settings.sessionTokenBudget),
+              onTap: () => _setBudget(
+                const ['Unlimited', '250k', '500k', '1M', '2M', '5M'],
+                (choice) =>
+                    widget.state.setSessionTokenBudget(_parseCompact(choice)),
+              ),
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Session cost budget',
+            description:
+                'Stops the run before the estimated spend passes this '
+                'figure. Uses the catalog prices, so treat it as a guard rail, '
+                'not a bill.',
+            trailing: HubValueChip(
+              label: widget.state.settings.sessionCostBudget <= 0
+                  ? 'Unlimited'
+                  : '\$${widget.state.settings.sessionCostBudget.toStringAsFixed(2)}',
+              onTap: () => _setBudget(
+                const ['Unlimited', '\$1', '\$5', '\$10', '\$25', '\$50'],
+                (choice) => widget.state.setSessionCostBudget(
+                  choice == 'Unlimited'
+                      ? 0
+                      : double.tryParse(choice.replaceAll('\$', '')) ?? 0,
+                ),
+              ),
+            ),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Per-turn token budget',
+            description:
+                'Pre-flight estimate for one request: history, system '
+                'prompt and attached context. An oversized turn stops before it '
+                'is sent and suggests compacting.',
+            trailing: HubValueChip(
+              label: _budgetLabel(widget.state.settings.turnTokenBudget),
+              onTap: () => _setBudget(
+                const ['Unlimited', '32k', '64k', '128k', '256k', '512k'],
+                (choice) =>
+                    widget.state.setTurnTokenBudget(_parseCompact(choice)),
+              ),
+            ),
+          ),
+        ],
+      ),
+      _section('Available Models'),
+      HubCard(
+        children: [
+          for (var i = 0; i < models.length; i++) ...[
+            if (i > 0) _divider(),
+            HubSettingRow(
+              label: models[i].label,
+              description: models[i].provider,
+              trailing: widget.state.selectedModel.label == models[i].label
+                  ? Icon(Icons.check, size: 16, color: HubColors.accent)
+                  : null,
+              onTap: () {
+                widget.state.selectModel(models[i]);
+                setState(() {});
+              },
+            ),
+          ],
+        ],
+      ),
+      _section('Custom Models'),
+      HubCard(
+        children: [
+          if (widget.state.settings.customModels.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'No custom models yet. Add any OpenAI-compatible endpoint '
+                      'or a Gemini model by id.',
+                      style: hubText(13, color: HubColors.textDim),
+                    ),
+                  ),
+                  HubGhostButton(label: 'Add model', onTap: _addModel),
+                ],
+              ),
+            )
+          else ...[
+            for (
+              var i = 0;
+              i < widget.state.settings.customModels.length;
+              i++
+            ) ...[
+              if (i > 0) _divider(),
+              HubSettingRow(
+                label: widget.state.settings.customModels[i].label,
+                description: _modelDescription(
+                  widget.state.settings.customModels[i],
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    HubIconButton(
+                      icon:
+                          widget.state.settings.modelApiKeys[widget
+                                  .state
+                                  .settings
+                                  .customModels[i]
+                                  .label] !=
+                              null
+                          ? Icons.key
+                          : Icons.key_outlined,
+                      tooltip: 'API key for this model',
+                      onTap: () =>
+                          _setModelKey(widget.state.settings.customModels[i]),
+                    ),
+                    const SizedBox(width: 2),
+                    HubIconButton(
+                      icon: Icons.edit_outlined,
+                      tooltip: 'Edit model',
+                      onTap: () => _addModel(
+                        existing: widget.state.settings.customModels[i],
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    HubIconButton(
+                      icon: Icons.delete_outline,
+                      tooltip: 'Remove model',
+                      onTap: () {
+                        widget.state.removeCustomModel(
+                          widget.state.settings.customModels[i].label,
+                        );
+                        setState(() {});
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            _divider(),
+            HubSettingRow(
+              label: 'Add model',
+              description: 'Register another endpoint or model id.',
+              trailing: HubGhostButton(label: 'Add', onTap: _addModel),
+            ),
+          ],
+        ],
+      ),
       _section('API Access (defaults for models without their own key)'),
-      HubCard(children: [
-        _ApiField(
-          label: 'Gemini API key',
-          value: widget.state.settings.geminiApiKey,
-          hint: 'AIza…',
-          secret: true,
-          onSave: (value) =>
-              widget.state.updateApiKeys(gemini: value.trim()),
-        ),
-        _divider(),
-        _ApiField(
-          label: 'OpenAI-compatible base URL',
-          value: widget.state.settings.openaiBaseUrl,
-          hint: 'https://api.openai.com/v1',
-          onSave: (value) => widget.state.updateApiKeys(baseUrl: value.trim()),
-        ),
-        _divider(),
-        _ApiField(
-          label: 'OpenAI-compatible API key',
-          value: widget.state.settings.openaiApiKey,
-          hint: 'sk-…',
-          secret: true,
-          onSave: (value) => widget.state.updateApiKeys(openai: value.trim()),
-        ),
-      ]),
+      HubCard(
+        children: [
+          _ApiField(
+            label: 'Gemini API key',
+            value: widget.state.settings.geminiApiKey,
+            hint: 'AIza…',
+            secret: true,
+            onSave: (value) => widget.state.updateApiKeys(gemini: value.trim()),
+          ),
+          _divider(),
+          _ApiField(
+            label: 'OpenAI-compatible base URL',
+            value: widget.state.settings.openaiBaseUrl,
+            hint: 'https://api.openai.com/v1',
+            onSave: (value) =>
+                widget.state.updateApiKeys(baseUrl: value.trim()),
+          ),
+          _divider(),
+          _ApiField(
+            label: 'OpenAI-compatible API key',
+            value: widget.state.settings.openaiApiKey,
+            hint: 'sk-…',
+            secret: true,
+            onSave: (value) => widget.state.updateApiKeys(openai: value.trim()),
+          ),
+        ],
+      ),
     ];
   }
 
@@ -2241,10 +2578,12 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   }
 
   String _modelDescription(ModelInfo model) {
-    final provider =
-        model.provider == 'gemini' ? 'Gemini' : 'OpenAI-compatible';
-    final endpoint =
-        model.provider == 'gemini' ? 'gemini-api:/models/${model.modelId}' : model.modelId;
+    final provider = model.provider == 'gemini'
+        ? 'Gemini'
+        : 'OpenAI-compatible';
+    final endpoint = model.provider == 'gemini'
+        ? 'gemini-api:/models/${model.modelId}'
+        : model.modelId;
     final base = model.baseUrl == null || model.baseUrl!.isEmpty
         ? ''
         : ' · ${model.baseUrl}';
@@ -2276,34 +2615,38 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     final servers = widget.state.settings.mcpServers;
     final usage = widget.state.hub.usage;
     return [
-      _title('Plugins',
-          'Configure default behaviors, skills, and MCP servers. Learn more.'),
+      _title(
+        'Plugins',
+        'Configure default behaviors, skills, and MCP servers. Learn more.',
+      ),
       _section('Token Usage'),
-      HubCard(children: [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'The breakdown below shows token usage from customizations '
-                'like rules, skills, and MCP. If a budget is exceeded, large '
-                'rules are demoted to path pointers and large customizations '
-                'are excluded automatically.',
-                style: hubText(12.5, color: HubColors.textDim, height: 1.5),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                usage.total == 0
-                    ? 'There are no customizations enabled.'
-                    : '${_thousands(usage.total)} tokens from rules, skills, '
-                        'and MCP.',
-                style: hubText(13, color: HubColors.textBody),
-              ),
-            ],
+      HubCard(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'The breakdown below shows token usage from customizations '
+                  'like rules, skills, and MCP. If a budget is exceeded, large '
+                  'rules are demoted to path pointers and large customizations '
+                  'are excluded automatically.',
+                  style: hubText(12.5, color: HubColors.textDim, height: 1.5),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  usage.total == 0
+                      ? 'There are no customizations enabled.'
+                      : '${_thousands(usage.total)} tokens from rules, skills, '
+                            'and MCP.',
+                  style: hubText(13, color: HubColors.textBody),
+                ),
+              ],
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
       _section(
         'Installed MCP Servers',
         trailing: Row(
@@ -2325,66 +2668,76 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ],
         ),
       ),
-      HubCard(children: [
-        if (servers.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 26),
-            child: Column(
-              children: [
-                Text('No MCP servers installed',
-                    style: hubText(13.5, color: HubColors.textBody)),
-                const SizedBox(height: 6),
-                Text('Use Add MCP to browse the store.',
-                    style: hubText(12.5, color: HubColors.textDim)),
-              ],
-            ),
-          )
-        else
-          for (var i = 0; i < servers.length; i++) ...[
-            if (i > 0) _divider(),
-            HubSettingRow(
-              label: servers[i].name,
-              description: _mcpCommand(servers[i]),
-              descriptionMaxLines: 1,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
+      HubCard(
+        children: [
+          if (servers.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 26),
+              child: Column(
                 children: [
-                  _mcpStatus(servers[i]),
-                  const SizedBox(width: 14),
-                  HubSwitch(
-                    value: servers[i].enabled,
-                    onChanged: (enabled) {
-                      widget.state.setMcpEnabled(servers[i].name, enabled);
-                      setState(() {});
-                    },
+                  Text(
+                    'No MCP servers installed',
+                    style: hubText(13.5, color: HubColors.textBody),
                   ),
-                  const SizedBox(width: 6),
-                  HubIconButton(
-                    icon: Icons.delete_outline,
-                    tooltip: 'Remove server',
-                    onTap: () {
-                      widget.state.removeMcpServer(servers[i].name);
-                      setState(() {});
-                    },
+                  const SizedBox(height: 6),
+                  Text(
+                    'Use Add MCP to browse the store.',
+                    style: hubText(12.5, color: HubColors.textDim),
                   ),
                 ],
               ),
-            ),
-          ],
-      ]),
+            )
+          else
+            for (var i = 0; i < servers.length; i++) ...[
+              if (i > 0) _divider(),
+              HubSettingRow(
+                label: servers[i].name,
+                description: _mcpCommand(servers[i]),
+                descriptionMaxLines: 1,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _mcpStatus(servers[i]),
+                    const SizedBox(width: 14),
+                    HubSwitch(
+                      value: servers[i].enabled,
+                      onChanged: (enabled) {
+                        widget.state.setMcpEnabled(servers[i].name, enabled);
+                        setState(() {});
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                    HubIconButton(
+                      icon: Icons.delete_outline,
+                      tooltip: 'Remove server',
+                      onTap: () {
+                        widget.state.removeMcpServer(servers[i].name);
+                        setState(() {});
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+        ],
+      ),
       _section('Plugins'),
-      HubCard(children: [
-        HubSettingRow(
-          label: 'Build With Google plugins',
-          description:
-              'Browse and enable plugins from the Build With Google catalog.',
-          trailing: HubGhostButton(
-            label: 'Customize',
-            onTap: () => _info('Build With Google plugins',
-                'The catalog needs a Google account; local plugins are listed above.'),
+      HubCard(
+        children: [
+          HubSettingRow(
+            label: 'Build With Google plugins',
+            description:
+                'Browse and enable plugins from the Build With Google catalog.',
+            trailing: HubGhostButton(
+              label: 'Customize',
+              onTap: () => _info(
+                'Build With Google plugins',
+                'The catalog needs a Google account; local plugins are listed above.',
+              ),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     ];
   }
 
@@ -2412,10 +2765,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           label: tools == 0 ? 'Connected' : 'Connected · $tools tools',
         );
       case 'connecting':
-        return  HubStatusDot(
-          color: HubColors.amber,
-          label: 'Connecting',
-        );
+        return HubStatusDot(color: HubColors.amber, label: 'Connecting');
       case 'error':
         return HubStatusDot(
           color: HubColors.red,
@@ -2429,79 +2779,81 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           tooltip: live?.error ?? 'The server configuration is incomplete.',
         );
       default:
-        return  HubStatusDot(
-          color: HubColors.textFaint,
-          label: 'Disabled',
-        );
+        return HubStatusDot(color: HubColors.textFaint, label: 'Disabled');
     }
   }
 
   List<Widget> _browser() => [
-        _title('Browser',
-            'Configure built-in browser, link opening, and browser subagent preferences.'),
-        _section('Browser Subagent'),
-        HubCard(children: [
-          _dropdownRow(
-            'Browser JavaScript execution policy',
-            'Controls whether the agent can run custom JavaScript to automate complex browser actions.',
-            _jsPolicy,
-            const ['Disabled', 'Ask', 'Allowed'],
-            (v) => setState(() => _jsPolicy = v),
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Browser actuation rules',
-            description:
-                'Configure allowed and denied URLs for the browser subagent (invoked with /browser). Requires Google Chrome.',
-            trailing: HubGhostButton(
-              label: 'Edit',
-              onTap: () => _info('Browser actuation rules',
-                  'Allowed and denied URL patterns for the browser subagent.'),
+    _title(
+      'Browser',
+      'Configure built-in browser, link opening, and browser subagent preferences.',
+    ),
+    _section('Browser Subagent'),
+    HubCard(
+      children: [
+        _dropdownRow(
+          'Browser JavaScript execution policy',
+          'Controls whether the agent can run custom JavaScript to automate complex browser actions.',
+          _jsPolicy,
+          const ['Disabled', 'Ask', 'Allowed'],
+          (v) => setState(() => _jsPolicy = v),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Browser actuation rules',
+          description:
+              'Configure allowed and denied URLs for the browser subagent (invoked with /browser). Requires Google Chrome.',
+          trailing: HubGhostButton(
+            label: 'Edit',
+            onTap: () => _info(
+              'Browser actuation rules',
+              'Allowed and denied URL patterns for the browser subagent.',
             ),
           ),
-        ]),
-        _section('Local Browser Session'),
-        HubCard(children: [
-          _segmentedRow(
-            label: 'Browser tools',
-            description: 'Expose browser tools to the agent.',
-            options: [
-              (widget.state.settings.browserEnabled ? 'On' : 'Off', 'On'),
-              ('Off', 'Off'),
-            ],
-            value: widget.state.settings.browserEnabled ? 'On' : 'Off',
-            onChanged: (v) {
-              widget.state.setBrowserEnabled(v == 'On');
-              setState(() {});
-            },
-          ),
-          _divider(),
-          _segmentedRow(
-            label: 'Run headless',
-            description: 'Launch Chromium without a visible window.',
-            options: [
-              (widget.state.settings.browserHeadless ? 'On' : 'Off', 'On'),
-              ('Off', 'Off'),
-            ],
-            value: widget.state.settings.browserHeadless ? 'On' : 'Off',
-            onChanged: (v) {
-              widget.state.setBrowserHeadless(v == 'On');
-              setState(() {});
-            },
-          ),
-          _divider(),
-          HubSettingRow(
-            label: 'Chromium executable',
-            description: widget.state.settings.browserExecutable.isEmpty
-                ? 'Auto-detected'
-                : widget.state.settings.browserExecutable,
-            trailing: HubGhostButton(
-              label: 'Change',
-              onTap: _editBrowserPath,
-            ),
-          ),
-        ]),
-      ];
+        ),
+      ],
+    ),
+    _section('Local Browser Session'),
+    HubCard(
+      children: [
+        _segmentedRow(
+          label: 'Browser tools',
+          description: 'Expose browser tools to the agent.',
+          options: [
+            (widget.state.settings.browserEnabled ? 'On' : 'Off', 'On'),
+            ('Off', 'Off'),
+          ],
+          value: widget.state.settings.browserEnabled ? 'On' : 'Off',
+          onChanged: (v) {
+            widget.state.setBrowserEnabled(v == 'On');
+            setState(() {});
+          },
+        ),
+        _divider(),
+        _segmentedRow(
+          label: 'Run headless',
+          description: 'Launch Chromium without a visible window.',
+          options: [
+            (widget.state.settings.browserHeadless ? 'On' : 'Off', 'On'),
+            ('Off', 'Off'),
+          ],
+          value: widget.state.settings.browserHeadless ? 'On' : 'Off',
+          onChanged: (v) {
+            widget.state.setBrowserHeadless(v == 'On');
+            setState(() {});
+          },
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Chromium executable',
+          description: widget.state.settings.browserExecutable.isEmpty
+              ? 'Auto-detected'
+              : widget.state.settings.browserExecutable,
+          trailing: HubGhostButton(label: 'Change', onTap: _editBrowserPath),
+        ),
+      ],
+    ),
+  ];
 
   List<Widget> _feedbackTab() {
     final user = hubUser();
@@ -2555,8 +2907,10 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       ])
         Padding(
           padding: const EdgeInsets.only(left: 6, bottom: 3),
-          child: Text('•  $item',
-              style: hubText(12.5, color: HubColors.textDim, height: 1.5)),
+          child: Text(
+            '•  $item',
+            style: hubText(12.5, color: HubColors.textDim, height: 1.5),
+          ),
         ),
       const SizedBox(height: 12),
       SizedBox(
@@ -2580,25 +2934,29 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           expands: true,
           textAlignVertical: TextAlignVertical.top,
           style: hubText(13),
-          decoration:
-              _fieldDecoration('Step-by-step instructions to reproduce the bug...'),
+          decoration: _fieldDecoration(
+            'Step-by-step instructions to reproduce the bug...',
+          ),
         ),
       ),
       const SizedBox(height: 18),
       Row(
         children: [
           Expanded(
-            child: Text('Send feedback as ${user.email}',
-                style: hubText(12, color: HubColors.textDim)),
+            child: Text(
+              'Send feedback as ${user.email}',
+              style: hubText(12, color: HubColors.textDim),
+            ),
           ),
           HubPrimaryButton(
             label: 'Submit',
             onTap: () {
               widget.state.hub.inbox.add(
                 title: 'Feedback: $_feedbackType',
-                body: [_feedback.text, _stepsToReproduce.text]
-                    .where((text) => text.trim().isNotEmpty)
-                    .join('\n\n'),
+                body: [
+                  _feedback.text,
+                  _stepsToReproduce.text,
+                ].where((text) => text.trim().isNotEmpty).join('\n\n'),
                 kind: 'feedback',
                 source: hubUser().email,
               );
@@ -2661,37 +3019,30 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     );
   }
 
-  Widget _openChip(VoidCallback onTap) => HubGhostButton(
-        label: 'Open',
-        onTap: onTap,
-      );
+  Widget _openChip(VoidCallback onTap) =>
+      HubGhostButton(label: 'Open', onTap: onTap);
 
   static String _hex(Color color) =>
       '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
 
   Widget _swatchRow(String label, String hex, Color color) => HubSettingRow(
-        label: label,
-        trailing: HubValueChip(
-          label: hex,
-          chevron: false,
-          leading: Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(3),
-              border: Border.all(color: HubColors.borderHi),
-            ),
-          ),
+    label: label,
+    trailing: HubValueChip(
+      label: hex,
+      chevron: false,
+      leading: Container(
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(3),
+          border: Border.all(color: HubColors.borderHi),
         ),
-      );
+      ),
+    ),
+  );
 
-  static const _keyGlyphs = {
-    'Up': '↑',
-    'Down': '↓',
-    'Left': '←',
-    'Right': '→',
-  };
+  static const _keyGlyphs = {'Up': '↑', 'Down': '↓', 'Left': '←', 'Right': '→'};
 
   Widget _keycaps(String keys) {
     final parts = [for (final key in keys.split('+')) _keyGlyphs[key] ?? key];
@@ -2711,42 +3062,44 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               borderRadius: BorderRadius.circular(4),
               border: Border.all(color: HubColors.borderHi),
             ),
-            child: Text(parts[i],
-                style: hubText(11, color: HubColors.textBody)),
+            child: Text(
+              parts[i],
+              style: hubText(11, color: HubColors.textBody),
+            ),
           ),
         ],
       ],
     );
   }
 
-  Widget _divider() =>  Divider(
-        height: 1,
-        thickness: 1,
-        indent: 16,
-        endIndent: 16,
-        color: HubColors.cardHi,
-      );
+  Widget _divider() => Divider(
+    height: 1,
+    thickness: 1,
+    indent: 16,
+    endIndent: 16,
+    color: HubColors.cardHi,
+  );
 
   InputDecoration _fieldDecoration(String hint) => InputDecoration(
-        hintText: hint,
-        hintStyle: hubText(12.5, color: HubColors.textFaint),
-        filled: true,
-        fillColor: HubColors.input,
-        isDense: true,
-        contentPadding: const EdgeInsets.all(12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide:  BorderSide(color: HubColors.borderHi),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide:  BorderSide(color: HubColors.borderHi),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide:  BorderSide(color: HubColors.accent),
-        ),
-      );
+    hintText: hint,
+    hintStyle: hubText(12.5, color: HubColors.textFaint),
+    filled: true,
+    fillColor: HubColors.input,
+    isDense: true,
+    contentPadding: const EdgeInsets.all(12),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: HubColors.borderHi),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: HubColors.borderHi),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: HubColors.accent),
+    ),
+  );
 
   Future<void> _editEgressList({
     required String title,
@@ -2791,8 +3144,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   }
 
   Future<void> _editEgressProxy() async {
-    final controller =
-        TextEditingController(text: widget.state.settings.egressProxy);
+    final controller = TextEditingController(
+      text: widget.state.settings.egressProxy,
+    );
     final value = await showDialog<String>(
       context: context,
       builder: (context) => HubDialog(
@@ -2891,13 +3245,13 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Text('Transport', style: hubText(12.5, color: HubColors.textDim)),
+                        Text(
+                          'Transport',
+                          style: hubText(12.5, color: HubColors.textDim),
+                        ),
                         const Spacer(),
                         HubSegmented<String>(
-                          options: const [
-                            ('stdio', 'stdio'),
-                            ('http', 'HTTP'),
-                          ],
+                          options: const [('stdio', 'stdio'), ('http', 'HTTP')],
                           value: transport,
                           onChanged: (v) => setLocal(() => transport = v),
                         ),
@@ -2909,7 +3263,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                         controller: command,
                         style: hubText(13),
                         decoration: _fieldDecoration(
-                            'Command, e.g. npx (or a full command line)'),
+                          'Command, e.g. npx (or a full command line)',
+                        ),
                       ),
                       const SizedBox(height: 10),
                       TextField(
@@ -2918,7 +3273,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                         maxLines: 4,
                         style: hubText(12.5),
                         decoration: _fieldDecoration(
-                            'Arguments, one per line, e.g.\n-y\n@modelcontextprotocol/server-filesystem\n/tmp'),
+                          'Arguments, one per line, e.g.\n-y\n@modelcontextprotocol/server-filesystem\n/tmp',
+                        ),
                       ),
                       const SizedBox(height: 10),
                       TextField(
@@ -2927,14 +3283,16 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                         maxLines: 3,
                         style: hubText(12.5),
                         decoration: _fieldDecoration(
-                            'Environment, KEY=VALUE per line (optional)'),
+                          'Environment, KEY=VALUE per line (optional)',
+                        ),
                       ),
                     ] else ...[
                       TextField(
                         controller: url,
                         style: hubText(13),
                         decoration: _fieldDecoration(
-                            'Server URL, e.g. https://example.com/mcp'),
+                          'Server URL, e.g. https://example.com/mcp',
+                        ),
                       ),
                       const SizedBox(height: 10),
                       TextField(
@@ -2943,7 +3301,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                         maxLines: 3,
                         style: hubText(12.5),
                         decoration: _fieldDecoration(
-                            'Headers, Key: Value per line (optional)'),
+                          'Headers, Key: Value per line (optional)',
+                        ),
                       ),
                     ],
                     const SizedBox(height: 10),
@@ -3008,8 +3367,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       if (trimmed.isEmpty) continue;
       final index = trimmed.indexOf('=');
       if (index <= 0) continue;
-      result[trimmed.substring(0, index).trim()] =
-          trimmed.substring(index + 1).trim();
+      result[trimmed.substring(0, index).trim()] = trimmed
+          .substring(index + 1)
+          .trim();
     }
     return result;
   }
@@ -3021,8 +3381,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       if (trimmed.isEmpty) continue;
       final index = trimmed.indexOf(':');
       if (index <= 0) continue;
-      result[trimmed.substring(0, index).trim()] =
-          trimmed.substring(index + 1).trim();
+      result[trimmed.substring(0, index).trim()] = trimmed
+          .substring(index + 1)
+          .trim();
     }
     return result;
   }
@@ -3046,7 +3407,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               maxLines: 12,
               style: hubText(12),
               decoration: _fieldDecoration(
-                  '{\n  "mcpServers": {\n    "filesystem": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]}\n  }\n}'),
+                '{\n  "mcpServers": {\n    "filesystem": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]}\n  }\n}',
+              ),
             ),
             if (error != null) ...[
               const SizedBox(height: 8),
@@ -3085,13 +3447,15 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       }
       setState(() {});
     } catch (e) {
-      if (mounted) await _report('Import MCP servers', e, contextLabel: 'MCP import');
+      if (mounted)
+        await _report('Import MCP servers', e, contextLabel: 'MCP import');
     }
   }
 
   Future<void> _editBrowserPath() async {
-    final controller =
-        TextEditingController(text: widget.state.settings.browserExecutable);
+    final controller = TextEditingController(
+      text: widget.state.settings.browserExecutable,
+    );
     final value = await showDialog<String>(
       context: context,
       builder: (context) => HubDialog(
@@ -3139,19 +3503,25 @@ class _CustomModelDialog extends StatefulWidget {
 }
 
 class _CustomModelDialogState extends State<_CustomModelDialog> {
-  late final TextEditingController _label =
-      TextEditingController(text: widget.existing?.label ?? '');
+  late final TextEditingController _label = TextEditingController(
+    text: widget.existing?.label ?? '',
+  );
   late final TextEditingController _modelId = TextEditingController(
-      text: widget.existing?.modelId ?? '');
+    text: widget.existing?.modelId ?? '',
+  );
   late final TextEditingController _baseUrl = TextEditingController(
-      text: widget.existing?.baseUrl ?? '');
+    text: widget.existing?.baseUrl ?? '',
+  );
   late final TextEditingController _context = TextEditingController(
-      text: (widget.existing?.contextTokens ?? 128000).toString());
-  late final TextEditingController _apiKey =
-      TextEditingController(text: widget.existingKey);
+    text: (widget.existing?.contextTokens ?? 128000).toString(),
+  );
+  late final TextEditingController _apiKey = TextEditingController(
+    text: widget.existingKey,
+  );
   bool _obscureKey = true;
-  late String _provider =
-      widget.existing?.provider == 'gemini' ? 'gemini' : 'openai';
+  late String _provider = widget.existing?.provider == 'gemini'
+      ? 'gemini'
+      : 'openai';
   String? _error;
 
   @override
@@ -3209,28 +3579,29 @@ class _CustomModelDialogState extends State<_CustomModelDialog> {
   }
 
   InputDecoration _decoration(String hint) => InputDecoration(
-        hintText: hint,
-        hintStyle: hubText(12.5, color: HubColors.textFaint),
-        filled: true,
-        fillColor: HubColors.input,
-        isDense: true,
-        contentPadding: const EdgeInsets.all(11),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide:  BorderSide(color: HubColors.borderHi),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide:  BorderSide(color: HubColors.accent),
-        ),
-      );
+    hintText: hint,
+    hintStyle: hubText(12.5, color: HubColors.textFaint),
+    filled: true,
+    fillColor: HubColors.input,
+    isDense: true,
+    contentPadding: const EdgeInsets.all(11),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: HubColors.borderHi),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: HubColors.accent),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final editing = widget.existing != null;
     return HubDialog(
       title: editing ? 'Edit custom model' : 'Add custom model',
-      subtitle: 'Point the agent at any OpenAI-compatible endpoint or Gemini '
+      subtitle:
+          'Point the agent at any OpenAI-compatible endpoint or Gemini '
           'model id. Leave the key empty to use the API Access default.',
       width: 560,
       children: [
@@ -3244,7 +3615,9 @@ class _CustomModelDialogState extends State<_CustomModelDialog> {
         TextField(
           controller: _modelId,
           style: hubText(13),
-          decoration: _decoration('Model id, e.g. deepseek/deepseek-v4.1-flash'),
+          decoration: _decoration(
+            'Model id, e.g. deepseek/deepseek-v4.1-flash',
+          ),
         ),
         const SizedBox(height: 10),
         HubSegmented<String>(
@@ -3276,28 +3649,29 @@ class _CustomModelDialogState extends State<_CustomModelDialog> {
           style: hubText(13),
           obscureText: _obscureKey,
           cursorColor: HubColors.text,
-          decoration: _decoration(
-            'API key for this model (optional; defaults to API Access)',
-          ).copyWith(
-            suffixIcon: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                HubIconButton(
-                  icon: _obscureKey
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  tooltip: _obscureKey ? 'Show key' : 'Hide key',
-                  onTap: () => setState(() => _obscureKey = !_obscureKey),
+          decoration:
+              _decoration(
+                'API key for this model (optional; defaults to API Access)',
+              ).copyWith(
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    HubIconButton(
+                      icon: _obscureKey
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      tooltip: _obscureKey ? 'Show key' : 'Hide key',
+                      onTap: () => setState(() => _obscureKey = !_obscureKey),
+                    ),
+                    HubIconButton(
+                      icon: Icons.content_paste,
+                      tooltip: 'Paste from clipboard',
+                      onTap: _pasteKey,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
                 ),
-                HubIconButton(
-                  icon: Icons.content_paste,
-                  tooltip: 'Paste from clipboard',
-                  onTap: _pasteKey,
-                ),
-                const SizedBox(width: 4),
-              ],
-            ),
-          ),
+              ),
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),
@@ -3337,8 +3711,9 @@ class _ApiField extends StatefulWidget {
 }
 
 class _ApiFieldState extends State<_ApiField> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.value);
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
 
   @override
   void dispose() {
@@ -3392,15 +3767,17 @@ class _ApiFieldState extends State<_ApiField> {
               filled: true,
               fillColor: HubColors.input,
               isDense: true,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 9,
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide:  BorderSide(color: HubColors.borderHi),
+                borderSide: BorderSide(color: HubColors.borderHi),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide:  BorderSide(color: HubColors.accent),
+                borderSide: BorderSide(color: HubColors.accent),
               ),
             ),
           ),
@@ -3409,7 +3786,6 @@ class _ApiFieldState extends State<_ApiField> {
     );
   }
 }
-
 
 /// Records a new key combination for one action.
 ///
@@ -3493,8 +3869,11 @@ class _ShortcutRecorderState extends State<_ShortcutRecorder> {
               children: [
                 Text(
                   _captured.isEmpty ? 'Waiting for a key...' : _captured,
-                  style: hubText(15, color: HubColors.textBody,
-                      weight: FontWeight.w500),
+                  style: hubText(
+                    15,
+                    color: HubColors.textBody,
+                    weight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(

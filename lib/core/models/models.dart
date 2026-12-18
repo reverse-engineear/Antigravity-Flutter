@@ -1713,6 +1713,11 @@ class AppSettings {
   bool completionEnabled;
   bool formatOnSave;
   String updateManifestUrl;
+
+  /// Update channel: `stable` sees only stable releases, `beta` opts into
+  /// prereleases. Stored as a string so an unknown value from a future build
+  /// loads without losing settings; `normalizedUpdateChannel` guards it.
+  String updateChannel;
   String workspaceKind;
   String workspaceHost;
   String workspaceDistro;
@@ -1830,6 +1835,7 @@ class AppSettings {
     this.completionEnabled = true,
     this.formatOnSave = true,
     this.updateManifestUrl = '',
+    this.updateChannel = 'stable',
     this.workspaceKind = 'local',
     this.workspaceHost = '',
     this.workspaceDistro = '',
@@ -1903,6 +1909,7 @@ class AppSettings {
     'completionEnabled': completionEnabled,
     'formatOnSave': formatOnSave,
     'updateManifestUrl': updateManifestUrl,
+    'updateChannel': updateChannel,
     'workspaceKind': workspaceKind,
     'workspaceHost': workspaceHost,
     'workspaceDistro': workspaceDistro,
@@ -1988,6 +1995,10 @@ class AppSettings {
     completionEnabled: json['completionEnabled'] as bool? ?? true,
     formatOnSave: json['formatOnSave'] as bool? ?? true,
     updateManifestUrl: json['updateManifestUrl'] as String? ?? '',
+    updateChannel: switch (json['updateChannel']) {
+      'beta' => 'beta',
+      _ => 'stable',
+    },
     workspaceKind: json['workspaceKind'] as String? ?? 'local',
     workspaceHost: json['workspaceHost'] as String? ?? '',
     workspaceDistro: json['workspaceDistro'] as String? ?? '',

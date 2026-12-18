@@ -39,6 +39,8 @@ import '../services/support_bundle.dart';
 import '../services/subagent.dart';
 import '../services/terminal.dart';
 import '../services/tools.dart';
+import '../services/update_installer.dart';
+import '../services/updates.dart';
 import '../services/tool_order.dart';
 import '../services/self_check.dart';
 import '../services/model_profile.dart';
@@ -301,11 +303,220 @@ class AppState extends ChangeNotifier {
     SecretVault? vault,
     RunStore? runStore,
     this.clientOverride,
+    UpdateService? updateService,
+    UpdateInstaller? updateInstaller,
+    String? Function()? installPrefix,
   }) : hub = hub ?? AutomationHub(),
        vault = vault ?? SecretVault(settingsStore.storage),
        runStore = runStore ?? RunStore(settingsStore.storage),
-       editorRecovery = EditorRecovery(settingsStore.storage) {
+       editorRecovery = EditorRecovery(settingsStore.storage),
+       updateService = updateService ?? UpdateService(),
+       updateInstaller = updateInstaller ?? UpdateInstaller(),
+       _installPrefix = installPrefix {
     this.hub.onPermissionRequest = _requestPermission;
+  }
+
+  // -------------------------------------------------------------------------
+  // Updates (UX-09)
+  // -------------------------------------------------------------------------
+  /// Injected so tests can serve a manifest and a tarball without a network.
+  final UpdateService updateService;
+  final UpdateInstaller updateInstaller;
+
+  /// Resolves the install prefix of the running build. Null means "ask
+  /// `UpdateInstaller` from the real executable"; tests use this to pretend a
+  /// bundle is installed.
+  final String? Function()? _installPrefix;
+
+  UpdatePhase updatePhase = UpdatePhase.idle;
+  UpdateInfo? availableUpdate;
+  UpdateProgress updateProgress = const UpdateProgress(0, null);
+  String updateStatus = '';
+  String updateError = '';
+
+  /// The verified artifact on disk, kept so Install does not download twice.
+  String? _updateFilePath;
+  UpdateCancellation? _updateCancel;
+
+  bool get updateBusy => switch (updatePhase) {
+    UpdatePhase.checking ||
+    UpdatePhase.downloading ||
+    UpdatePhase.verifying ||
+    UpdatePhase.installing => true,
+    _ => false,
+  };
+
+  String get updateChannel => settings.updateChannel;
+
+  void setUpdateChannel(String value) {
+    if (value != 'stable' && value != 'beta') return;
+    if (value == settings.updateChannel) return;
+    settings.updateChannel = value;
+    if (!updateBusy) {
+      _resetUpdateState();
+      updateStatus = 'Channel set to $value. Check again for releases.';
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void _resetUpdateState() {
+    availableUpdate = null;
+    updatePhase = UpdatePhase.idle;
+    updateProgress = const UpdateProgress(0, null);
+    updateError = '';
+    _updateFilePath = null;
+  }
+
+  /// Clears a finished/failed result without touching a running download.
+  void dismissUpdate() {
+    if (updateBusy) return;
+    _resetUpdateState();
+    updateStatus = '';
+    notifyListeners();
+  }
+
+  /// Checks the configured manifest for the selected channel. A flat manifest
+  /// applies to every channel; a `channels` object selects one.
+  Future<void> checkForUpdates() async {
+    if (updateBusy) return;
+    final url = settings.updateManifestUrl.trim();
+    if (url.isEmpty) {
+      updatePhase = UpdatePhase.failed;
+      updateError =
+          'Set an update manifest URL first. The manifest is a JSON object '
+          'with version, url, and an optional sha256.';
+      updateStatus = '';
+      notifyListeners();
+      return;
+    }
+    updatePhase = UpdatePhase.checking;
+    updateError = '';
+    updateStatus = 'Checking the ${settings.updateChannel} channel…';
+    notifyListeners();
+    try {
+      final info = await updateService.check(
+        url,
+        kAppVersion,
+        channel: settings.updateChannel,
+      );
+      availableUpdate = info;
+      if (info == null) {
+        updatePhase = UpdatePhase.idle;
+        updateStatus =
+            'Up to date on ${settings.updateChannel} ($kAppVersion).';
+      } else {
+        updatePhase = UpdatePhase.available;
+        updateStatus = '${info.version} is available.';
+      }
+    } catch (error) {
+      availableUpdate = null;
+      updatePhase = UpdatePhase.failed;
+      updateError = '$error';
+      updateStatus = '';
+    }
+    notifyListeners();
+  }
+
+  /// Streams the available artifact into the app data directory, reporting
+  /// progress, then verifies the checksum (and signature when configured).
+  /// Nothing is installed here and a failed/cancelled download leaves no file.
+  Future<void> downloadUpdate() async {
+    final info = availableUpdate;
+    if (info == null || updateBusy) return;
+    final storage = settingsStore.storage;
+    await storage.ensureDirectory();
+    final base = storage.directoryPath;
+    if (base == null) {
+      updatePhase = UpdatePhase.failed;
+      updateError = 'No writable app data directory for the download.';
+      notifyListeners();
+      return;
+    }
+    final destination =
+        '$base/updates/antigravity-${info.version}-${settings.updateChannel}.tar.gz';
+    final cancel = UpdateCancellation();
+    _updateCancel = cancel;
+    _updateFilePath = null;
+    updatePhase = UpdatePhase.downloading;
+    updateProgress = const UpdateProgress(0, null);
+    updateError = '';
+    updateStatus = 'Downloading ${info.version}…';
+    notifyListeners();
+    try {
+      await updateService.download(
+        info,
+        destination,
+        cancel: cancel,
+        publicKeyPem: settings.updatePublicKey,
+        onProgress: (progress) {
+          updateProgress = progress;
+          if (updatePhase == UpdatePhase.downloading) notifyListeners();
+        },
+      );
+      updatePhase = UpdatePhase.verifying;
+      updateStatus = 'Checksum and signature verified.';
+      notifyListeners();
+      _updateFilePath = destination;
+      updatePhase = UpdatePhase.ready;
+      updateStatus = 'Verified ${info.version}. Ready to install.';
+    } on UpdateCancelled {
+      updatePhase = UpdatePhase.available;
+      updateProgress = const UpdateProgress(0, null);
+      updateStatus = 'Download cancelled.';
+    } catch (error) {
+      updatePhase = UpdatePhase.failed;
+      updateError = '$error';
+      updateStatus = '';
+      _updateFilePath = null;
+    } finally {
+      _updateCancel = null;
+      notifyListeners();
+    }
+  }
+
+  void cancelUpdate() {
+    _updateCancel?.cancel();
+    updateStatus = 'Cancelling…';
+    notifyListeners();
+  }
+
+  /// Runs the verified bundle's own installer. The launcher created by
+  /// `install.sh` keeps the previous version and swaps back automatically if
+  /// the new build exits non-zero before it has stayed up, so a broken release
+  /// does not strand the install. This never relaunches or kills the running
+  /// app; the user restarts from their menu when the run is finished.
+  Future<void> installUpdate() async {
+    final info = availableUpdate;
+    final path = _updateFilePath;
+    if (info == null || path == null || updateBusy) return;
+    final prefix =
+        _installPrefix?.call() ??
+        UpdateInstaller.inferPrefix(Platform.resolvedExecutable);
+    if (prefix == null) {
+      updatePhase = UpdatePhase.failed;
+      updateError =
+          'This build is not an installed bundle, so the updater cannot find '
+          'the install prefix. Run install.sh from the downloaded tarball, or '
+          'install the package and update from that copy.';
+      notifyListeners();
+      return;
+    }
+    updatePhase = UpdatePhase.installing;
+    updateStatus = 'Installing ${info.version} into $prefix…';
+    updateError = '';
+    notifyListeners();
+    final result = await updateInstaller.install(tarball: path, prefix: prefix);
+    if (result.ok) {
+      updatePhase = UpdatePhase.restart;
+      updateStatus =
+          'Installed ${info.version}. Quit and reopen Antigravity to use it. '
+          'If it fails to start, the launcher restores the previous version.';
+    } else {
+      updatePhase = UpdatePhase.failed;
+      updateError = result.detail;
+    }
+    notifyListeners();
   }
 
   /// Called by the automation hub when the agent asks for a scope grant.
@@ -525,6 +736,10 @@ class AppState extends ChangeNotifier {
       ..geminiKey = settings.geminiApiKey
       ..openAiBaseUrl = settings.openaiBaseUrl;
     unawaited(hub.discover(settings.workspacePath));
+    if (settings.automaticUpdates &&
+        settings.updateManifestUrl.trim().isNotEmpty) {
+      unawaited(checkForUpdates());
+    }
     _scheduleTimer ??= Timer.periodic(
       const Duration(seconds: 30),
       (_) => fireDueSchedules(),
@@ -4140,6 +4355,7 @@ Guidelines:
     _persistDebounce.dispose();
     _hubPersistDebounce.dispose();
     _scheduleTimer?.cancel();
+    _updateCancel?.cancel();
     unawaited(mcp.dispose());
     unawaited(lsp.dispose());
     unawaited(closeBrowser());

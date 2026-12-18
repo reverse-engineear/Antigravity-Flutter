@@ -7,7 +7,7 @@
 #   antigravity-<version>-linux-<arch>.tar.gz   relocatable bundle + install.sh
 #   antigravity_<version>_<debarch>.deb         system package (opt + launcher)
 #   SHA256SUMS
-#   update-manifest.json                        version, url, sha256, notes
+#   update-manifest.json                        version, channel, url, sha256, notes
 #
 # The manifest is signed when UPDATE_SIGNING_KEY points at an RSA/EC private
 # key; the signature is the base64 of `openssl dgst -sha256 -sign` over the
@@ -180,9 +180,19 @@ else
   echo "NOTE: PyYAML is missing; dist/sbom.json was not generated." >&2
 fi
 
+channel="${UPDATE_CHANNEL:-stable}"
+case "${channel}" in
+  stable|beta) ;;
+  *)
+    echo "package_linux.sh: UPDATE_CHANNEL must be stable or beta" >&2
+    exit 69
+    ;;
+esac
+
 cat > "${dist}/update-manifest.json" <<EOF
 {
   "version": "${version}",
+  "channel": "${channel}",
   "url": "${base}${name}.tar.gz",
   "sha256": "${sha}",
   "signature": "${signature}",

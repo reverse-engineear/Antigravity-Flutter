@@ -113,6 +113,8 @@ ready):
   decision, its rationale and what multi-window would require.
 - [`docs/onboarding.md`](docs/onboarding.md) — the first-run workspace,
   provider and sample-task flow, and its test seam.
+- [`docs/updates.md`](docs/updates.md) — channels, streamed download progress,
+  verification rules, versioned install and automatic/manual rollback.
 - [`task.md`](task.md) — the full backlog to a complete, shippable product:
   165 tasks across verification, tests, agent depth, security, UX, distribution,
   cross-platform and cloud, with milestones and estimates.
@@ -470,7 +472,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **596 tests pass** and
+Result at the time of writing: **613 tests pass** and
 `flutter build linux --release` produces a working bundle that packages,
 installs and upgrades (see `RELEASE_READINESS.md`).
 
