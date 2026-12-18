@@ -64,6 +64,12 @@ class BrowserConfig {
   final int height;
   final Duration launchTimeout;
 
+  /// Opt-in: reuse a profile directory (cookies, logins, storage) between
+  /// launches. Off by default, which gives every launch a clean temporary
+  /// profile that is deleted when the browser closes.
+  final bool persistentProfile;
+  final String profileDir;
+
   const BrowserConfig({
     this.workspace = '',
     this.executable = '',
@@ -71,18 +77,26 @@ class BrowserConfig {
     this.width = 1440,
     this.height = 900,
     this.launchTimeout = const Duration(seconds: 25),
+    this.persistentProfile = false,
+    this.profileDir = '',
   });
 
-  BrowserConfig copyWith(
-          {String? workspace, String? executable, bool? headless}) =>
-      BrowserConfig(
-        workspace: workspace ?? this.workspace,
-        executable: executable ?? this.executable,
-        headless: headless ?? this.headless,
-        width: width,
-        height: height,
-        launchTimeout: launchTimeout,
-      );
+  BrowserConfig copyWith({
+    String? workspace,
+    String? executable,
+    bool? headless,
+    bool? persistentProfile,
+    String? profileDir,
+  }) => BrowserConfig(
+    workspace: workspace ?? this.workspace,
+    executable: executable ?? this.executable,
+    headless: headless ?? this.headless,
+    width: width,
+    height: height,
+    launchTimeout: launchTimeout,
+    persistentProfile: persistentProfile ?? this.persistentProfile,
+    profileDir: profileDir ?? this.profileDir,
+  );
 }
 
 /// Locates a Chromium-family browser. An explicit path (setting or
@@ -147,11 +161,8 @@ class BrowserConsoleEntry {
   final String text;
   final DateTime at;
 
-  BrowserConsoleEntry({
-    required this.level,
-    required this.text,
-    DateTime? at,
-  }) : at = at ?? DateTime.now();
+  BrowserConsoleEntry({required this.level, required this.text, DateTime? at})
+    : at = at ?? DateTime.now();
 
   String get line => '[$level] $text';
 }
@@ -164,6 +175,9 @@ class BrowserDownload {
   final double received;
   final double total;
 
+  /// Where an approved download was moved, or null while pending/staging.
+  final String? savedPath;
+
   const BrowserDownload({
     required this.guid,
     this.url = '',
@@ -171,10 +185,12 @@ class BrowserDownload {
     this.state = 'inProgress',
     this.received = 0,
     this.total = 0,
+    this.savedPath,
   });
 
-  String get label =>
-      suggestedFilename.isEmpty ? (url.isEmpty ? guid : url) : suggestedFilename;
+  String get label => suggestedFilename.isEmpty
+      ? (url.isEmpty ? guid : url)
+      : suggestedFilename;
 
   String get sizeLabel {
     if (total <= 0) return 'unknown size';
@@ -276,6 +292,18 @@ class BrowserSession {
   final BrowserConfig config;
   final Process? process;
   final Directory? userDataDir;
+  final bool ownsUserDataDir;
+
+  /// Download staging: Chromium saves into [stagingDownloadDir] (usually a
+  /// temp dir). An approved download is moved into [approvedDownloadDir]
+  /// (the workspace downloads folder) when it completes. [approveDownload] is
+  /// consulted on every `Browser.downloadWillBegin`; denied downloads are
+  /// cancelled and marked `denied`.
+  String? stagingDownloadDir;
+  String? approvedDownloadDir;
+  Future<bool> Function(BrowserDownload download)? approveDownload;
+  void Function()? onDownloadsChanged;
+  final Set<String> _approvedDownloads = {};
 
   final List<BrowserConsoleEntry> console = [];
   final List<BrowserDownload> downloads = [];
@@ -293,6 +321,7 @@ class BrowserSession {
     this.config, {
     this.process,
     this.userDataDir,
+    this.ownsUserDataDir = true,
   }) {
     _subscription = transport.messages.listen(_onMessage);
   }
@@ -314,13 +343,20 @@ class BrowserSession {
 
   /// Launches Chromium with a loopback DevTools port and attaches to a page.
   static Future<BrowserSession> launch(BrowserConfig config) async {
-    final executable = await findBrowserExecutable(config.executable) ??
+    final executable =
+        await findBrowserExecutable(config.executable) ??
         (throw const BrowserException(
           'No Chromium/Chrome executable found. Install Chrome or set the '
           'browser executable in Settings.',
         ));
-    final userData =
-        await Directory.systemTemp.createTemp('antigravity-browser');
+    final persistent =
+        config.persistentProfile && config.profileDir.trim().isNotEmpty;
+    final userData = persistent
+        ? Directory(config.profileDir.trim())
+        : await Directory.systemTemp.createTemp('antigravity-browser');
+    if (persistent && !await userData.exists()) {
+      await userData.create(recursive: true);
+    }
     final args = <String>[
       '--remote-debugging-port=0',
       '--user-data-dir=${userData.path}',
@@ -359,8 +395,10 @@ class BrowserSession {
     final exit = process.exitCode.then<void>((code) {
       if (!devTools.isCompleted) {
         devTools.completeError(
-          BrowserException('Browser exited before DevTools was ready '
-              '(code $code).'),
+          BrowserException(
+            'Browser exited before DevTools was ready '
+            '(code $code).',
+          ),
         );
       }
     });
@@ -372,14 +410,19 @@ class BrowserSession {
       process.kill(ProcessSignal.sigkill);
       stderrSub.cancel();
       stdoutSub.cancel();
-      await userData.delete(recursive: true).catchError((_) => userData);
+      if (!persistent) {
+        await userData.delete(recursive: true).catchError((_) => userData);
+      }
       throw const BrowserException(
-          'Timed out waiting for the browser to start.');
+        'Timed out waiting for the browser to start.',
+      );
     } catch (error) {
       process.kill(ProcessSignal.sigkill);
       stderrSub.cancel();
       stdoutSub.cancel();
-      await userData.delete(recursive: true).catchError((_) => userData);
+      if (!persistent) {
+        await userData.delete(recursive: true).catchError((_) => userData);
+      }
       rethrow;
     }
     unawaited(exit.catchError((_) {}));
@@ -399,7 +442,9 @@ class BrowserSession {
       process.kill(ProcessSignal.sigkill);
       stderrSub.cancel();
       stdoutSub.cancel();
-      await userData.delete(recursive: true).catchError((_) => userData);
+      if (!persistent) {
+        await userData.delete(recursive: true).catchError((_) => userData);
+      }
       throw BrowserException(
         'The browser opened a DevTools port but closed it before the '
         'connection completed (exit code $code). It started and then '
@@ -412,6 +457,7 @@ class BrowserSession {
       config,
       process: process,
       userDataDir: userData,
+      ownsUserDataDir: !persistent,
     );
     try {
       await session.attach();
@@ -425,9 +471,7 @@ class BrowserSession {
   /// Creates a tab and enables the domains the browser tools use. Called by
   /// [launch]; exposed so tests can attach over a fake transport.
   Future<void> attach() async {
-    final target = await _send('Target.createTarget', {
-      'url': 'about:blank',
-    });
+    final target = await _send('Target.createTarget', {'url': 'about:blank'});
     targetId = target['targetId'] as String?;
     if (targetId == null) {
       throw const BrowserException('Browser did not create a tab.');
@@ -465,10 +509,13 @@ class BrowserSession {
       'method': method,
       if (params != null) 'params': params,
     });
-    return completer.future.timeout(timeout, onTimeout: () {
-      _pending.remove(id);
-      throw BrowserException('$method timed out.');
-    });
+    return completer.future.timeout(
+      timeout,
+      onTimeout: () {
+        _pending.remove(id);
+        throw BrowserException('$method timed out.');
+      },
+    );
   }
 
   /// Every open page tab, in browser order.
@@ -541,7 +588,9 @@ class BrowserSession {
       final reason = BrowserUrlPolicy.rejectReason(trimmed);
       if (reason != null) throw BrowserException(reason);
     }
-    final normalized = trimmed.isEmpty ? 'about:blank' : BrowserUrlPolicy.normalize(trimmed);
+    final normalized = trimmed.isEmpty
+        ? 'about:blank'
+        : BrowserUrlPolicy.normalize(trimmed);
     final target = await _sendBrowser('Target.createTarget', {
       'url': normalized,
     });
@@ -595,6 +644,102 @@ class BrowserSession {
     });
   }
 
+  /// Called for every download. Asks the owner (the app) whether the file may
+  /// land in the workspace; a denial cancels the download and marks it so.
+  Future<void> _handleDownloadApproval(BrowserDownload download) async {
+    final approver = approveDownload;
+    if (approver == null) return;
+    var approved = false;
+    try {
+      approved = await approver(download);
+    } catch (_) {
+      approved = false;
+    }
+    if (!approved) {
+      try {
+        await _send('Browser.cancelDownload', {'guid': download.guid});
+      } catch (_) {
+        // Older Chromium builds may not expose Browser.cancelDownload; the
+        // staged file is still never moved into the workspace.
+      }
+      _updateDownload(download.guid, state: 'denied');
+      return;
+    }
+    _approvedDownloads.add(download.guid);
+    await _finalizeDownload(download.guid);
+  }
+
+  void _updateDownload(String guid, {String? state, String? savedPath}) {
+    final index = downloads.indexWhere((d) => d.guid == guid);
+    if (index < 0) return;
+    final current = downloads[index];
+    downloads[index] = BrowserDownload(
+      guid: current.guid,
+      url: current.url,
+      suggestedFilename: current.suggestedFilename,
+      state: state ?? current.state,
+      received: current.received,
+      total: current.total,
+      savedPath: savedPath ?? current.savedPath,
+    );
+    onDownloadsChanged?.call();
+  }
+
+  static String _safeDownloadName(String raw, String fallback) {
+    final base = raw.replaceAll('\\', '/').split('/').last.trim();
+    final cleaned = base.replaceAll(RegExp(r'[\x00-\x1f]'), '');
+    if (cleaned.isEmpty || cleaned == '.' || cleaned == '..') return fallback;
+    return cleaned;
+  }
+
+  /// Moves an approved, completed download from staging into the workspace
+  /// downloads directory. Called again when approval arrives after completion.
+  Future<void> _finalizeDownload(String guid) async {
+    if (!_approvedDownloads.contains(guid)) return;
+    final index = downloads.indexWhere((d) => d.guid == guid);
+    if (index < 0) return;
+    final current = downloads[index];
+    if (current.state != 'completed' || current.savedPath != null) return;
+    final staging = stagingDownloadDir;
+    final target = approvedDownloadDir;
+    if (staging == null ||
+        staging.isEmpty ||
+        target == null ||
+        target.isEmpty) {
+      return;
+    }
+    var source = File('$staging/$guid');
+    if (!await source.exists()) {
+      source = File('$staging/${current.suggestedFilename}');
+      if (!await source.exists()) return;
+    }
+    final name = _safeDownloadName(
+      current.suggestedFilename.isEmpty ? guid : current.suggestedFilename,
+      'download',
+    );
+    try {
+      await Directory(target).create(recursive: true);
+      var destination = File('$target/$name');
+      final dot = name.lastIndexOf('.');
+      final stem = dot > 0 ? name.substring(0, dot) : name;
+      final extension = dot > 0 ? name.substring(dot) : '';
+      var suffix = 1;
+      while (await destination.exists()) {
+        destination = File('$target/${stem}_$suffix$extension');
+        suffix++;
+      }
+      try {
+        await source.rename(destination.path);
+      } catch (_) {
+        await source.copy(destination.path);
+        await source.delete();
+      }
+      _updateDownload(guid, state: 'completed', savedPath: destination.path);
+    } catch (_) {
+      // Keeping the staged file out of the workspace is the safe failure.
+    }
+  }
+
   /// Replaces a file input's selection with real local paths.
   Future<void> uploadFiles(String selector, List<String> files) async {
     if (files.isEmpty) {
@@ -619,10 +764,7 @@ class BrowserSession {
     if (target == null || target == 0) {
       throw BrowserException('No element matches: $selector');
     }
-    await _send('DOM.setFileInputFiles', {
-      'files': files,
-      'nodeId': target,
-    });
+    await _send('DOM.setFileInputFiles', {'files': files, 'nodeId': target});
   }
 
   /// Resolves an element to viewport coordinates, throwing when absent.
@@ -691,9 +833,11 @@ class BrowserSession {
     while (DateTime.now().isBefore(deadline)) {
       final found = selector.isNotEmpty
           ? await evaluate(
-              'Boolean(document.querySelector(${jsonEncode(selector)}))')
+              'Boolean(document.querySelector(${jsonEncode(selector)}))',
+            )
           : await evaluate(
-              'document.body ? document.body.innerText.includes(${jsonEncode(text)}) : false');
+              'document.body ? document.body.innerText.includes(${jsonEncode(text)}) : false',
+            );
       if (found == 'true') {
         return selector.isNotEmpty
             ? 'Selector matched: $selector'
@@ -743,9 +887,9 @@ class BrowserSession {
   }
 
   Map<String, dynamic> _params(Map<String, dynamic>? params) => {
-        if (params != null) ...params,
-        if (sessionId != null) 'sessionId': sessionId,
-      };
+    if (params != null) ...params,
+    if (sessionId != null) 'sessionId': sessionId,
+  };
 
   Future<Map<String, dynamic>> _send(
     String method, [
@@ -758,15 +902,14 @@ class BrowserSession {
     final id = _nextId++;
     final completer = Completer<Map<String, dynamic>>();
     _pending[id] = completer;
-    transport.send({
-      'id': id,
-      'method': method,
-      'params': _params(params),
-    });
-    return completer.future.timeout(timeout, onTimeout: () {
-      _pending.remove(id);
-      throw BrowserException('$method timed out.');
-    });
+    transport.send({'id': id, 'method': method, 'params': _params(params)});
+    return completer.future.timeout(
+      timeout,
+      onTimeout: () {
+        _pending.remove(id);
+        throw BrowserException('$method timed out.');
+      },
+    );
   }
 
   void _onMessage(Map<String, dynamic> message) {
@@ -849,7 +992,8 @@ class BrowserSession {
             final index = network.indexWhere((e) => e.requestId == id);
             if (index >= 0) {
               network[index]
-                ..status = (response['status'] as num?)?.toInt().toString() ?? ''
+                ..status =
+                    (response['status'] as num?)?.toInt().toString() ?? ''
                 ..mimeType = response['mimeType']?.toString() ?? '';
             }
           }
@@ -857,16 +1001,15 @@ class BrowserSession {
       case 'Browser.downloadWillBegin':
         final params = message['params'];
         if (params is Map) {
-          downloads.insert(
-            0,
-            BrowserDownload(
-              guid: params['guid']?.toString() ?? '',
-              url: params['url']?.toString() ?? '',
-              suggestedFilename:
-                  params['suggestedFilename']?.toString() ?? '',
-            ),
+          final download = BrowserDownload(
+            guid: params['guid']?.toString() ?? '',
+            url: params['url']?.toString() ?? '',
+            suggestedFilename: params['suggestedFilename']?.toString() ?? '',
           );
+          downloads.insert(0, download);
           if (downloads.length > 50) downloads.removeLast();
+          onDownloadsChanged?.call();
+          unawaited(_handleDownloadApproval(download));
         }
       case 'Browser.downloadProgress':
         final params = message['params'];
@@ -880,11 +1023,17 @@ class BrowserSession {
               url: current.url,
               suggestedFilename: current.suggestedFilename,
               state: params['state']?.toString() ?? current.state,
-              received: (params['receivedBytes'] as num?)?.toDouble() ??
+              received:
+                  (params['receivedBytes'] as num?)?.toDouble() ??
                   current.received,
               total:
                   (params['totalBytes'] as num?)?.toDouble() ?? current.total,
+              savedPath: current.savedPath,
             );
+            onDownloadsChanged?.call();
+            if (downloads[index].state == 'completed') {
+              unawaited(_finalizeDownload(guid));
+            }
           }
         }
     }
@@ -1112,10 +1261,12 @@ class BrowserSession {
     final viewport = metrics['cssVisualViewport'] ?? metrics['visualViewport'];
     if (viewport is Map) {
       return (
-        width: (viewport['clientWidth'] as num?)?.toDouble() ??
+        width:
+            (viewport['clientWidth'] as num?)?.toDouble() ??
             (viewport['width'] as num?)?.toDouble() ??
             1280,
-        height: (viewport['clientHeight'] as num?)?.toDouble() ??
+        height:
+            (viewport['clientHeight'] as num?)?.toDouble() ??
             (viewport['height'] as num?)?.toDouble() ??
             800,
       );
@@ -1148,10 +1299,10 @@ class BrowserSession {
     final safeLabel = label.trim().isEmpty
         ? 'screenshot'
         : label
-            .trim()
-            .toLowerCase()
-            .replaceAll(RegExp(r'[^a-z0-9._-]+'), '-')
-            .replaceAll(RegExp(r'^-+|-+$'), '');
+              .trim()
+              .toLowerCase()
+              .replaceAll(RegExp(r'[^a-z0-9._-]+'), '-')
+              .replaceAll(RegExp(r'^-+|-+$'), '');
     final stamp = DateTime.now()
         .toUtc()
         .toIso8601String()
@@ -1176,8 +1327,9 @@ class BrowserSession {
     if (_closed) return;
     try {
       if (targetId != null) {
-        await _send('Target.closeTarget', {'targetId': targetId},
-            const Duration(seconds: 3));
+        await _send('Target.closeTarget', {
+          'targetId': targetId,
+        }, const Duration(seconds: 3));
       }
     } catch (_) {}
     _closed = true;
@@ -1192,9 +1344,15 @@ class BrowserSession {
     await _subscription?.cancel();
     await transport.close();
     process?.kill(ProcessSignal.sigterm);
-    if (userDataDir != null) {
+    if (userDataDir != null && ownsUserDataDir) {
       try {
         await userDataDir!.delete(recursive: true);
+      } catch (_) {}
+    }
+    final staging = stagingDownloadDir;
+    if (staging != null && staging.isNotEmpty) {
+      try {
+        await Directory(staging).delete(recursive: true);
       } catch (_) {}
     }
   }

@@ -8,6 +8,7 @@ import '../../core/services/mcp.dart';
 import '../../core/services/model_profile.dart';
 import '../../core/services/shortcuts.dart';
 import '../help/help_dialog.dart';
+import '../help/privacy_dialog.dart';
 import '../../core/services/cost.dart';
 import '../../core/services/diagnostics.dart';
 import '../../core/services/support_bundle.dart';
@@ -79,6 +80,7 @@ class HubSettingsModal extends StatefulWidget {
     (1, 'Redact secrets in output', 'redaction logs journal keys'),
     (1, 'Scan files for secrets', 'redaction read_file tokens keys'),
     (1, 'Support bundle', 'diagnostics zip bug report'),
+    (1, 'Privacy policy', 'telemetry consent diagnostics'),
     (1, 'Crash reports', 'crash log unexpected close diagnostics'),
     (1, 'Format on save', 'editor lsp language server'),
     (1, 'Restart language servers', 'lsp editor diagnostics'),
@@ -122,6 +124,8 @@ class HubSettingsModal extends StatefulWidget {
     (7, 'Browser actuation rules', 'allow deny domains'),
     (7, 'Browser tools', 'enabled disable'),
     (7, 'Run headless', 'chromium visibility'),
+    (7, 'Persistent profile', 'browser cookies logins profile'),
+    (7, 'Profile directory', 'browser profile path'),
     (7, 'Chromium executable', 'browser path'),
   ];
 
@@ -977,6 +981,16 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               widget.state.setScanFileSecrets(v);
               setState(() {});
             },
+          ),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Privacy policy',
+          description:
+              'What is stored, what is sent, and what is never uploaded.',
+          trailing: HubGhostButton(
+            label: 'Open',
+            onTap: () => showPrivacyPolicyDialog(context),
           ),
         ),
         _divider(),
@@ -2932,6 +2946,37 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           },
         ),
         _divider(),
+        _segmentedRow(
+          label: 'Persistent profile',
+          description:
+              'Reuses cookies, logins and site storage between launches. '
+              'Anyone who can open this machine can use those sessions. Off '
+              'gives a clean temporary profile that is deleted on close.',
+          options: [
+            (
+              widget.state.settings.browserPersistentProfile ? 'On' : 'Off',
+              'On',
+            ),
+            ('Off', 'Off'),
+          ],
+          value: widget.state.settings.browserPersistentProfile ? 'On' : 'Off',
+          onChanged: (v) {
+            widget.state.setBrowserPersistentProfile(v == 'On');
+            setState(() {});
+          },
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Profile directory',
+          description: widget.state.settings.browserProfileDir.isEmpty
+              ? '<workspace>/.antigravity/browser-profile'
+              : widget.state.settings.browserProfileDir,
+          trailing: HubGhostButton(
+            label: 'Change',
+            onTap: _editBrowserProfileDir,
+          ),
+        ),
+        _divider(),
         HubSettingRow(
           label: 'Chromium executable',
           description: widget.state.settings.browserExecutable.isEmpty
@@ -3600,6 +3645,42 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     if (saved == true) {
       widget.state.setBrowserAllowedDomains(allowed.text);
       widget.state.setBrowserBlockedDomains(blocked.text);
+      setState(() {});
+    }
+  }
+
+  Future<void> _editBrowserProfileDir() async {
+    final controller = TextEditingController(
+      text: widget.state.settings.browserProfileDir,
+    );
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Profile directory',
+        subtitle:
+            'Directory used when Persistent profile is on. Leave empty for '
+            '<workspace>/.antigravity/browser-profile.',
+        children: [
+          TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Path'),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+          HubPrimaryButton(
+            label: 'Save',
+            onTap: () => Navigator.of(context).pop(controller.text),
+          ),
+        ],
+      ),
+    );
+    if (value != null) {
+      widget.state.setBrowserProfileDir(value.trim());
       setState(() {});
     }
   }

@@ -9,7 +9,11 @@ leaves the machine unless you configure a provider or explicitly ask for it.
 ## What is stored on disk
 
 The app writes under the platform support directory. On Linux that is
-`~/.local/share/antigravity_flutter`; `XDG_DATA_HOME` is honoured.
+`~/.local/share/com.example.antigravity_flutter/antigravity_flutter`
+(`XDG_DATA_HOME` is honoured). The first launch after onboarding records a
+diagnostics/telemetry preference; this build collects none either way, and the
+full policy is available in the app from Settings > Application > Privacy
+policy.
 
 | File / directory | Contents |
 | --- | --- |
@@ -23,7 +27,8 @@ The app writes under the platform support directory. On Linux that is
 | `.antigravity/tool-output/*.log` | Full output of a tool call that exceeded the transcript budget |
 | `.antigravity/checkpoints/` | File snapshots for restore |
 | `permissions.json`, `usage.json`, `schedules.json`, `memory.json`, `inbox.json` | Grants and audit, token counts, scheduled prompts, remembered facts, notifications |
-| `~/.cache/antigravity_flutter` | Browser downloads and transient cache |
+| `.antigravity/downloads/` (workspace) | Browser downloads you approved; pending files stage in a temp directory and are never moved here without approval |
+| `.antigravity/browser-profile/` (workspace) | Chromium profile, only when Persistent profile is opted in (cookies/logins persist across launches) |
 
 With an OS keyring, credentials live there instead and `settings.json` is
 written without them. The app never stores credentials in the workspace.

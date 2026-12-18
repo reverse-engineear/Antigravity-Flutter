@@ -8,6 +8,7 @@ import 'features/hub/hub_shell.dart';
 import 'features/hub/hub_ui.dart';
 import 'features/hub/syntax.dart';
 import 'features/onboarding/onboarding.dart';
+import 'features/onboarding/telemetry_consent.dart';
 import 'core/models/models.dart';
 import 'core/services/crash_reporter.dart';
 import 'core/services/launch.dart';
@@ -129,9 +130,11 @@ class _AntigravityAppState extends ConsumerState<AntigravityApp>
       // the single-window shell.
       home: AppScope(
         notifier: state,
-        child: settings.onboardingComplete
-            ? HubShell(state: state)
-            : OnboardingWizard(state: state),
+        child: !settings.onboardingComplete
+            ? OnboardingWizard(state: state)
+            : settings.telemetryConsent.isEmpty
+            ? TelemetryConsentScreen(state: state)
+            : HubShell(state: state),
       ),
     );
   }

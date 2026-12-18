@@ -130,9 +130,9 @@ class _BrowserPanelState extends State<BrowserPanel> {
     if (session == null) return;
     await _run(() async {
       await session.navigate(target);
-      await session.waitFor(text: '', selector: 'body').catchError(
-        (_) => 'ignored',
-      );
+      await session
+          .waitFor(text: '', selector: 'body')
+          .catchError((_) => 'ignored');
     });
   }
 
@@ -149,10 +149,56 @@ class _BrowserPanelState extends State<BrowserPanel> {
     final dir = state.settings.workspacePath.trim().isEmpty
         ? ''
         : '${state.settings.workspacePath}/.antigravity/downloads';
-    if (dir.isEmpty) return;
-    final session = state.browserSession;
-    if (session == null) return;
-    await _run(() => session.setDownloadDir(dir));
+    if (dir.isEmpty || !mounted) return;
+    // Downloads are staged and only moved here after approval; this button
+    // just tells the user where approved files land.
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text('Approved downloads are saved to $dir')),
+    );
+  }
+
+  /// Compact shelf of recent downloads shown above the page preview.
+  Widget _downloadShelf() {
+    return Container(
+      height: 34,
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      decoration: BoxDecoration(
+        color: AgColors.surfaceHi,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AgColors.border),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 8),
+          Icon(Icons.download_outlined, size: 14, color: AgColors.accent),
+          const SizedBox(width: 6),
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final download in _downloads)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Center(
+                      child: Text(
+                        '${download.label} · ${download.state}'
+                        '${download.savedPath == null ? '' : ' → ${download.savedPath}'}'
+                        '${download.state == 'completed' ? ' · ${download.sizeLabel}' : ''}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: download.state == 'denied'
+                              ? AgColors.red
+                              : AgColors.textDim,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _tapPreview(TapDownDetails details, double width) async {
@@ -182,7 +228,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _header(session),
-             Divider(height: 1, color: AgColors.border),
+            Divider(height: 1, color: AgColors.border),
             if (_error != null) _errorBar(),
             if (session == null) _emptyState() else _browserBody(session),
           ],
@@ -205,13 +251,13 @@ class _BrowserPanelState extends State<BrowserPanel> {
             session == null
                 ? 'not started'
                 : '${_tabs.length} tab${_tabs.length == 1 ? '' : 's'}',
-            style:  TextStyle(fontSize: 11.5, color: AgColors.textFaint),
+            style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
           ),
           const Spacer(),
           if (session != null)
             Row(
               children: [
-                 Text(
+                Text(
                   'Live',
                   style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
                 ),
@@ -265,7 +311,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-               Text(
+              Text(
                 'No browser session yet. It starts the first time a browser '
                 'subagent needs a page, or you can start it now.',
                 textAlign: TextAlign.center,
@@ -291,7 +337,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
         children: [
           Expanded(child: _previewPane()),
           if (_showTabs) ...[
-             VerticalDivider(width: 1, color: AgColors.border),
+            VerticalDivider(width: 1, color: AgColors.border),
             SizedBox(width: 320, child: _sidePane()),
           ],
         ],
@@ -342,6 +388,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
             ],
           ),
         ),
+        if (_downloads.isNotEmpty) _downloadShelf(),
         Expanded(
           child: Container(
             margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
@@ -354,34 +401,30 @@ class _BrowserPanelState extends State<BrowserPanel> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _preview == null
-                    ?  Center(
-                        child: Text(
-                          'No frame yet.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AgColors.textFaint,
+                ? Center(
+                    child: Text(
+                      'No frame yet.',
+                      style: TextStyle(fontSize: 12, color: AgColors.textFaint),
+                    ),
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      return GestureDetector(
+                        onTapDown: (details) => _tapPreview(details, width),
+                        child: Align(
+                          alignment: Alignment.topLeft,
+                          child: Image.memory(
+                            _preview!,
+                            gaplessPlayback: true,
+                            fit: BoxFit.fitWidth,
+                            width: width,
+                            filterQuality: FilterQuality.medium,
                           ),
                         ),
-                      )
-                    : LayoutBuilder(
-                        builder: (context, constraints) {
-                          final width = constraints.maxWidth;
-                          return GestureDetector(
-                            onTapDown: (details) =>
-                                _tapPreview(details, width),
-                            child: Align(
-                              alignment: Alignment.topLeft,
-                              child: Image.memory(
-                                _preview!,
-                                gaplessPlayback: true,
-                                fit: BoxFit.fitWidth,
-                                width: width,
-                                filterQuality: FilterQuality.medium,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                      );
+                    },
+                  ),
           ),
         ),
       ],
@@ -425,7 +468,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
               tab.url,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style:  TextStyle(fontSize: 11, color: AgColors.textFaint),
+              style: TextStyle(fontSize: 11, color: AgColors.textFaint),
             ),
             trailing: IconButton(
               tooltip: 'Close tab',
@@ -433,15 +476,15 @@ class _BrowserPanelState extends State<BrowserPanel> {
               onPressed: _busy
                   ? null
                   : () => _run(() async {
-                        await state.browserSession?.closeTab(tab.id);
-                      }),
+                      await state.browserSession?.closeTab(tab.id);
+                    }),
               icon: const Icon(Icons.close),
             ),
             onTap: _busy
                 ? null
                 : () => _run(() async {
-                      await state.browserSession?.selectTab(tab.id);
-                    }),
+                    await state.browserSession?.selectTab(tab.id);
+                  }),
           ),
         const SizedBox(height: 10),
         SectionLabel('Downloads (${_downloads.length})'),
@@ -471,7 +514,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
           ],
         ),
         if (_downloads.isEmpty)
-           Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 6),
             child: Text(
               'No downloads yet.',
@@ -498,8 +541,11 @@ class _BrowserPanelState extends State<BrowserPanel> {
               style: const TextStyle(fontSize: 12.5),
             ),
             subtitle: Text(
-              '${download.state} · ${download.sizeLabel}',
-              style:  TextStyle(fontSize: 11, color: AgColors.textFaint),
+              '${download.state} · ${download.sizeLabel}'
+              '${download.savedPath == null ? '' : ' · ${download.savedPath}'}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: AgColors.textFaint),
             ),
           ),
       ],
@@ -656,9 +702,11 @@ class _BrowserInlineState extends State<BrowserInline> {
                       isDense: true,
                       hintText: 'Search or enter address',
                       hintStyle: hubText(12, color: HubColors.textFaint),
-                      prefixIconConstraints:
-                          const BoxConstraints(minWidth: 30, minHeight: 30),
-                      prefixIcon:  Icon(
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 30,
+                        minHeight: 30,
+                      ),
+                      prefixIcon: Icon(
                         Icons.public,
                         size: 14,
                         color: HubColors.textDim,
@@ -671,15 +719,15 @@ class _BrowserInlineState extends State<BrowserInline> {
                       fillColor: HubColors.card,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(6),
-                        borderSide:  BorderSide(color: HubColors.border),
+                        borderSide: BorderSide(color: HubColors.border),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(6),
-                        borderSide:  BorderSide(color: HubColors.border),
+                        borderSide: BorderSide(color: HubColors.border),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(6),
-                        borderSide:  BorderSide(color: HubColors.accent),
+                        borderSide: BorderSide(color: HubColors.accent),
                       ),
                     ),
                     onSubmitted: (_) => _go(),
@@ -721,9 +769,7 @@ class _BrowserInlineState extends State<BrowserInline> {
               compact: true,
             ),
           ),
-        Expanded(
-          child: live == null ? _startState() : _frame(),
-        ),
+        Expanded(child: live == null ? _startState() : _frame()),
       ],
     );
   }
@@ -735,7 +781,7 @@ class _BrowserInlineState extends State<BrowserInline> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-             Icon(Icons.public, size: 28, color: HubColors.textFaint),
+            Icon(Icons.public, size: 28, color: HubColors.textFaint),
             const SizedBox(height: 10),
             Text('Browser session', style: hubText(13.5)),
             const SizedBox(height: 5),
@@ -773,45 +819,45 @@ class _BrowserInlineState extends State<BrowserInline> {
               ),
             )
           : _preview == null
-              ? Center(
-                  child: Text(
-                    'No frame yet.',
-                    style: hubText(11.5, color: HubColors.textFaint),
-                  ),
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final aspect = _viewport.width / _viewport.height;
-                    var width = constraints.maxWidth;
-                    var height = width / aspect;
-                    if (height > constraints.maxHeight) {
-                      height = constraints.maxHeight;
-                      width = height * aspect;
-                    }
-                    return Center(
-                      child: SizedBox(
+          ? Center(
+              child: Text(
+                'No frame yet.',
+                style: hubText(11.5, color: HubColors.textFaint),
+              ),
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final aspect = _viewport.width / _viewport.height;
+                var width = constraints.maxWidth;
+                var height = width / aspect;
+                if (height > constraints.maxHeight) {
+                  height = constraints.maxHeight;
+                  width = height * aspect;
+                }
+                return Center(
+                  child: SizedBox(
+                    width: width,
+                    height: height,
+                    child: GestureDetector(
+                      onTapDown: (details) => _tap(
+                        details.localPosition.dx,
+                        details.localPosition.dy,
+                        width,
+                        height,
+                      ),
+                      child: Image.memory(
+                        _preview!,
                         width: width,
                         height: height,
-                        child: GestureDetector(
-                          onTapDown: (details) => _tap(
-                            details.localPosition.dx,
-                            details.localPosition.dy,
-                            width,
-                            height,
-                          ),
-                          child: Image.memory(
-                            _preview!,
-                            width: width,
-                            height: height,
-                            gaplessPlayback: true,
-                            fit: BoxFit.fill,
-                            filterQuality: FilterQuality.medium,
-                          ),
-                        ),
+                        gaplessPlayback: true,
+                        fit: BoxFit.fill,
+                        filterQuality: FilterQuality.medium,
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }

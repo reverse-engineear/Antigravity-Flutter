@@ -19,11 +19,27 @@ const _slashCommands = <(String, String, String)>[
   ('debug', 'Investigate and fix a failing test or error.', 'bug_report'),
   ('deploy', 'Ship the current changes to production.', 'rocket_launch'),
   ('teamwork-preview', 'Preview the multi-agent teamwork workflow.', 'groups'),
-  ('review-code', 'Request an automated review of your changes.', 'rate_review'),
-  ('call-hierarchy', 'Show pinned hierarchy panels for a symbol.', 'account_tree'),
+  (
+    'review-code',
+    'Request an automated review of your changes.',
+    'rate_review',
+  ),
+  (
+    'call-hierarchy',
+    'Show pinned hierarchy panels for a symbol.',
+    'account_tree',
+  ),
   ('cider-lsp', 'Navigate a symbol graph with CiderLSP.', 'hub'),
-  ('profiler', 'Attach a profiler to debug slow frames and memory churn.', 'speed'),
-  ('flamegraph', 'Draw event bars under graphs to spot slow spans.', 'local_fire_department'),
+  (
+    'profiler',
+    'Attach a profiler to debug slow frames and memory churn.',
+    'speed',
+  ),
+  (
+    'flamegraph',
+    'Draw event bars under graphs to spot slow spans.',
+    'local_fire_department',
+  ),
 ];
 
 class HubHome extends StatelessWidget {
@@ -54,8 +70,7 @@ class HubHome extends StatelessWidget {
         ),
         if (state.interruptedRun != null) _RecoveryBar(state: state),
         if (state.pendingCrash != null) _CrashBar(state: state),
-        if (state.pendingApproval != null)
-          _ApprovalBar(state: state),
+        if (state.pendingApproval != null) _ApprovalBar(state: state),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
           child: Center(
@@ -98,7 +113,7 @@ class _RecoveryBar extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                 Row(
+                Row(
                   children: [
                     Icon(Icons.restore, size: 15, color: HubColors.textDim),
                     SizedBox(width: 8),
@@ -119,10 +134,7 @@ class _RecoveryBar extends StatelessWidget {
                   padding: const EdgeInsets.only(left: 23),
                   child: Text(
                     state.interruptedSummary,
-                    style:  TextStyle(
-                      fontSize: 11.5,
-                      color: HubColors.textDim,
-                    ),
+                    style: TextStyle(fontSize: 11.5, color: HubColors.textDim),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -152,7 +164,6 @@ class _RecoveryBar extends StatelessWidget {
   }
 }
 
-
 /// Shown after a restart when the previous process left a crash report. The
 /// report is local and scrubbed; copying it or bundling it is an explicit act.
 class _CrashBar extends StatelessWidget {
@@ -165,7 +176,7 @@ class _CrashBar extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: HubColors.card,
-        title:  Text(
+        title: Text(
           'Crash report',
           style: TextStyle(fontSize: 14, color: HubColors.textBody),
         ),
@@ -175,7 +186,7 @@ class _CrashBar extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-               Text(
+              Text(
                 'The app closed unexpectedly. This report stayed on this '
                 'machine; API keys and your home path are scrubbed. Nothing is '
                 'uploaded unless you copy it or bundle it.',
@@ -194,7 +205,7 @@ class _CrashBar extends StatelessWidget {
                 child: SingleChildScrollView(
                   child: SelectableText(
                     state.crashPreview(),
-                    style:  TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontFamily: 'monospace',
                       height: 1.4,
@@ -237,9 +248,9 @@ class _CrashBar extends StatelessWidget {
       case 'copy':
         await Clipboard.setData(ClipboardData(text: state.crashPreview()));
         if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Crash report copied.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Crash report copied.')));
         state.discardCrash();
       case 'bundle':
         final result = await state.createSupportBundle();
@@ -263,15 +274,20 @@ class _CrashBar extends StatelessWidget {
             decoration: BoxDecoration(
               color: HubColors.amber.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: HubColors.amber.withValues(alpha: 0.35)),
+              border: Border.all(
+                color: HubColors.amber.withValues(alpha: 0.35),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                 Row(
+                Row(
                   children: [
-                    Icon(Icons.bug_report_outlined,
-                        size: 15, color: HubColors.amber),
+                    Icon(
+                      Icons.bug_report_outlined,
+                      size: 15,
+                      color: HubColors.amber,
+                    ),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -286,7 +302,7 @@ class _CrashBar extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 4),
-                 Padding(
+                Padding(
                   padding: EdgeInsets.only(left: 23),
                   child: Text(
                     'A scrubbed crash report is stored locally. Review it before '
@@ -320,11 +336,14 @@ class _CrashBar extends StatelessWidget {
 /// Approve/deny strip for a tool call the agent is blocked on. Without it a
 /// gated tool waits forever, because the agent loop resolves its completer only
 /// from the UI.
-class _ApprovalBar extends StatelessWidget {  final AppState state;
+class _ApprovalBar extends StatelessWidget {
+  final AppState state;
 
   const _ApprovalBar({required this.state});
 
   String _toolName() {
+    final label = state.pendingApproval?.label ?? '';
+    if (label.isNotEmpty) return label;
     final id = state.pendingApproval?.toolId;
     if (id == null) return 'A tool call';
     for (final message in state.current?.messages ?? const <ChatMessage>[]) {
@@ -347,11 +366,13 @@ class _ApprovalBar extends StatelessWidget {  final AppState state;
             decoration: BoxDecoration(
               color: HubColors.amber.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: HubColors.amber.withValues(alpha: 0.35)),
+              border: Border.all(
+                color: HubColors.amber.withValues(alpha: 0.35),
+              ),
             ),
             child: Row(
               children: [
-                 Icon(Icons.lock_clock, size: 15, color: HubColors.amber),
+                Icon(Icons.lock_clock, size: 15, color: HubColors.amber),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -387,7 +408,8 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = hubUser();
     final first = user.name.split(' ').first;
-    final returning = conversationMode &&
+    final returning =
+        conversationMode &&
         state.conversations.any((c) => c.messages.isNotEmpty);
     final greeting = returning
         ? 'Welcome back, $first. Where should we pick up?'
@@ -408,11 +430,7 @@ class _EmptyState extends StatelessWidget {
               Text(
                 greeting,
                 textAlign: TextAlign.center,
-                style: hubText(
-                  25,
-                  color: HubColors.text,
-                  letterSpacing: -0.2,
-                ),
+                style: hubText(25, color: HubColors.text, letterSpacing: -0.2),
               ),
             ],
           ),
@@ -476,9 +494,11 @@ class _ThreadState extends State<_Thread> {
     }
     // Actions belong under the newest reply that actually has text; a trailing
     // empty message (the turn's closing placeholder) should not own them.
-    final lastText = messages.lastIndexWhere((message) =>
-        message.text.trim().isNotEmpty ||
-        message.toolCalls.any((call) => call.name == 'finish'));
+    final lastText = messages.lastIndexWhere(
+      (message) =>
+          message.text.trim().isNotEmpty ||
+          message.toolCalls.any((call) => call.name == 'finish'),
+    );
     // One centered thread column: every turn starts at the same left edge, so a
     // message that is only a tool chip lines up with the replies instead of
     // floating in the middle of the pane.
@@ -501,7 +521,8 @@ class _ThreadState extends State<_Thread> {
               return _MessageView(
                 message: messages[index],
                 verbose: false,
-                isLast: index == (lastText < 0 ? messages.length - 1 : lastText),
+                isLast:
+                    index == (lastText < 0 ? messages.length - 1 : lastText),
                 workspace: widget.state.settings.workspacePath,
                 logsPath:
                     widget.state.settingsStore.storage.directoryPath ?? '',
@@ -646,10 +667,7 @@ class _MessageViewState extends State<_MessageView> {
                   compact: true,
                 )
               else
-                _HubMarkdown(
-                  text: bodyText,
-                  color: HubColors.textBody,
-                ),
+                _HubMarkdown(text: bodyText, color: HubColors.textBody),
             if (showActions) ...[
               const SizedBox(height: 10),
               Row(
@@ -685,7 +703,7 @@ class _MessageViewState extends State<_MessageView> {
   }
 }
 
- TextStyle _mono = TextStyle(
+TextStyle _mono = TextStyle(
   fontFamily: 'Liberation Mono',
   fontSize: 11.5,
   height: 1.5,
@@ -694,7 +712,7 @@ class _MessageViewState extends State<_MessageView> {
 
 /// Code shown in cards and fences: same mono face, editor text colour so the
 /// token colours sit on the background they were chosen for.
- TextStyle _code = TextStyle(
+TextStyle _code = TextStyle(
   fontFamily: 'Liberation Mono',
   fontSize: 11.5,
   height: 1.5,
@@ -721,10 +739,13 @@ class _HubMarkdown extends StatelessWidget {
         h2: hubText(18, weight: FontWeight.w600, height: 1.4),
         h3: hubText(15.5, weight: FontWeight.w600, height: 1.4),
         strong: hubText(14, color: HubColors.text, weight: FontWeight.w600),
-        em: hubText(14, color: color, height: 1.6)
-            .copyWith(fontStyle: FontStyle.italic),
+        em: hubText(
+          14,
+          color: color,
+          height: 1.6,
+        ).copyWith(fontStyle: FontStyle.italic),
         listBullet: hubText(14, color: color, height: 1.6),
-        code:  TextStyle(
+        code: TextStyle(
           fontFamily: 'Liberation Mono',
           fontSize: 12.5,
           height: 1.5,
@@ -737,15 +758,18 @@ class _HubMarkdown extends StatelessWidget {
           border: Border.all(color: HubColors.border),
         ),
         codeblockPadding: const EdgeInsets.all(12),
-        blockquoteDecoration:  BoxDecoration(
+        blockquoteDecoration: BoxDecoration(
           border: Border(left: BorderSide(color: HubColors.borderHi, width: 2)),
         ),
         blockquotePadding: const EdgeInsets.only(left: 12),
         tableBorder: TableBorder.all(color: HubColors.border),
-        tableCellsPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        tableCellsPadding: const EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: 5,
+        ),
         tableHead: hubText(12.5, weight: FontWeight.w600),
         tableBody: hubText(12.5, color: HubColors.textBody),
-        horizontalRuleDecoration:  BoxDecoration(
+        horizontalRuleDecoration: BoxDecoration(
           border: Border(top: BorderSide(color: HubColors.border)),
         ),
       ),
@@ -783,8 +807,9 @@ class _ToolChipState extends State<_ToolChip> {
   /// artifact renders as an image and a written file renders as source.
   Widget? get _preview {
     final output = widget.call.output ?? '';
-    final artifact =
-        RegExp(r'Artifact: (\S+\.(?:png|jpg|jpeg|gif))').firstMatch(output);
+    final artifact = RegExp(
+      r'Artifact: (\S+\.(?:png|jpg|jpeg|gif))',
+    ).firstMatch(output);
     if (artifact != null) {
       final path = _abs(artifact.group(1)!);
       final file = path == null ? null : File(path);
@@ -795,9 +820,15 @@ class _ToolChipState extends State<_ToolChip> {
         );
       }
     }
-    const writeTools = {'write_file', 'edit_file', 'replace_file', 'apply_patch'};
+    const writeTools = {
+      'write_file',
+      'edit_file',
+      'replace_file',
+      'apply_patch',
+    };
     if (!writeTools.contains(widget.call.name)) return null;
-    final raw = (widget.call.args['path'] ?? widget.call.args['file'])?.toString();
+    final raw = (widget.call.args['path'] ?? widget.call.args['file'])
+        ?.toString();
     if (raw == null) return null;
     final path = _abs(raw);
     final file = path == null ? null : File(path);
@@ -807,9 +838,13 @@ class _ToolChipState extends State<_ToolChip> {
     final head = lines.take(160).join('\n');
     // Plain files come back from the tokenizer as a single span without
     // children; fall back to uncoloured text so the preview is never empty.
-    final highlighted =
-        highlightCode(head, syntaxLanguageForPath(raw), base: _code);
-    final body = highlighted.children ??
+    final highlighted = highlightCode(
+      head,
+      syntaxLanguageForPath(raw),
+      base: _code,
+    );
+    final body =
+        highlighted.children ??
         <InlineSpan>[TextSpan(text: head, style: _code)];
     return Container(
       width: double.infinity,
@@ -898,8 +933,10 @@ class _ToolChipState extends State<_ToolChip> {
               child: GestureDetector(
                 onTap: () => setState(() => _open = !_open),
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: HubColors.input,
                     borderRadius: BorderRadius.circular(7),
@@ -910,8 +947,10 @@ class _ToolChipState extends State<_ToolChip> {
                     children: [
                       Icon(icon, size: 13, color: HubColors.textDim),
                       const SizedBox(width: 7),
-                      Text(call.name,
-                          style: hubText(12, color: HubColors.textBody)),
+                      Text(
+                        call.name,
+                        style: hubText(12, color: HubColors.textBody),
+                      ),
                       if (summary.isNotEmpty) ...[
                         const SizedBox(width: 8),
                         ConstrainedBox(
@@ -928,8 +967,10 @@ class _ToolChipState extends State<_ToolChip> {
                       Container(
                         width: 6,
                         height: 6,
-                        decoration:
-                            BoxDecoration(color: color, shape: BoxShape.circle),
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                       // A row that only reacts to a click nobody knows about
                       // stays collapsed; the chevron is the affordance.
@@ -937,7 +978,7 @@ class _ToolChipState extends State<_ToolChip> {
                       AnimatedRotation(
                         turns: _open ? 0.5 : 0,
                         duration: const Duration(milliseconds: 140),
-                        child:  Icon(
+                        child: Icon(
                           Icons.keyboard_arrow_down,
                           size: 15,
                           color: HubColors.textDim,
@@ -956,12 +997,12 @@ class _ToolChipState extends State<_ToolChip> {
   }
 
   String _statusLabel(ToolStatus status) => switch (status) {
-        ToolStatus.done => 'completed',
-        ToolStatus.failed => 'failed',
-        ToolStatus.denied => 'denied',
-        ToolStatus.running => 'running',
-        ToolStatus.proposed => 'awaiting approval',
-      };
+    ToolStatus.done => 'completed',
+    ToolStatus.failed => 'failed',
+    ToolStatus.denied => 'denied',
+    ToolStatus.running => 'running',
+    ToolStatus.proposed => 'awaiting approval',
+  };
 
   /// The call body, dressed the way an editor shows a shell session: a title
   /// bar with the tool name and status, then the command or arguments.
@@ -986,11 +1027,19 @@ class _ToolChipState extends State<_ToolChip> {
               children: [
                 Icon(icon, size: 12, color: HubColors.textDim),
                 const SizedBox(width: 6),
-                Text(call.name,
-                    style: hubText(11.5,
-                        color: HubColors.textBody, weight: FontWeight.w600)),
+                Text(
+                  call.name,
+                  style: hubText(
+                    11.5,
+                    color: HubColors.textBody,
+                    weight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(width: 8),
-                Text(_statusLabel(call.status), style: hubText(11, color: color)),
+                Text(
+                  _statusLabel(call.status),
+                  style: hubText(11, color: color),
+                ),
                 const Spacer(),
                 HubIconButton(
                   icon: Icons.content_copy,
@@ -1000,8 +1049,8 @@ class _ToolChipState extends State<_ToolChip> {
                   onTap: () {
                     final text = output.isEmpty
                         ? call.args.entries
-                            .map((e) => '${e.key}: ${e.value}')
-                            .join('\n')
+                              .map((e) => '${e.key}: ${e.value}')
+                              .join('\n')
                         : call.output!.trimRight();
                     Clipboard.setData(ClipboardData(text: text));
                   },
@@ -1015,10 +1064,7 @@ class _ToolChipState extends State<_ToolChip> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _commandBlock(),
-                if (_preview != null) ...[
-                  const SizedBox(height: 9),
-                  _preview!,
-                ],
+                if (_preview != null) ...[const SizedBox(height: 9), _preview!],
                 if (output.isNotEmpty) ...[
                   const SizedBox(height: 9),
                   _outputBlock(),
@@ -1040,8 +1086,9 @@ class _ToolChipState extends State<_ToolChip> {
     final cwd = call.args['Cwd']?.toString() ?? '';
     // Edited text is source code; colour it as the file it belongs to.
     final path = (call.args['path'] ?? call.args['file'])?.toString() ?? '';
-    final language =
-        path.isEmpty ? SyntaxLanguage.plain : syntaxLanguageForPath(path);
+    final language = path.isEmpty
+        ? SyntaxLanguage.plain
+        : syntaxLanguageForPath(path);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1084,8 +1131,10 @@ class _ToolChipState extends State<_ToolChip> {
           if (shell && cwd.trim().isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 3),
-              child: Text('cwd  $cwd',
-                  style: _mono.copyWith(color: HubColors.textFaint)),
+              child: Text(
+                'cwd  $cwd',
+                style: _mono.copyWith(color: HubColors.textFaint),
+              ),
             ),
         ],
       ),
@@ -1096,11 +1145,15 @@ class _ToolChipState extends State<_ToolChip> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('OUTPUT',
-            style: hubText(10,
-                color: HubColors.textFaint,
-                weight: FontWeight.w600,
-                letterSpacing: 0.8)),
+        Text(
+          'OUTPUT',
+          style: hubText(
+            10,
+            color: HubColors.textFaint,
+            weight: FontWeight.w600,
+            letterSpacing: 0.8,
+          ),
+        ),
         const SizedBox(height: 4),
         Container(
           width: double.infinity,
@@ -1116,7 +1169,8 @@ class _ToolChipState extends State<_ToolChip> {
               child: SelectableText(
                 widget.call.output!.trimRight(),
                 style: _mono.copyWith(
-                  color: widget.call.status == ToolStatus.failed ||
+                  color:
+                      widget.call.status == ToolStatus.failed ||
                           widget.call.status == ToolStatus.denied
                       ? HubColors.red
                       : HubColors.textBody,
@@ -1162,8 +1216,9 @@ class _HubComposerState extends State<HubComposer> {
     final seed = widget.state.takeSeededPrompt();
     if (seed.isNotEmpty) {
       _controller.text = seed;
-      _controller.selection =
-          TextSelection.collapsed(offset: _controller.text.length);
+      _controller.selection = TextSelection.collapsed(
+        offset: _controller.text.length,
+      );
     }
   }
 
@@ -1224,8 +1279,9 @@ class _HubComposerState extends State<HubComposer> {
 
   void _insertCommand(String name) {
     _controller.text = '/$name ';
-    _controller.selection =
-        TextSelection.collapsed(offset: _controller.text.length);
+    _controller.selection = TextSelection.collapsed(
+      offset: _controller.text.length,
+    );
     _focus.requestFocus();
     setState(() {});
   }
@@ -1238,43 +1294,46 @@ class _HubComposerState extends State<HubComposer> {
       clipBehavior: Clip.none,
       children: [
         widget.showProjectChip
-              ? Container(
-                  padding: const EdgeInsets.fromLTRB(9, 15, 9, 4),
-                  decoration: BoxDecoration(
-                    color: HubColors.input,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: HubColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(7, 0, 7, 14),
-                        child: Row(
-                          children: [
+            ? Container(
+                padding: const EdgeInsets.fromLTRB(9, 15, 9, 4),
+                decoration: BoxDecoration(
+                  color: HubColors.input,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: HubColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(7, 0, 7, 14),
+                      child: Row(
+                        children: [
+                          _projectChip(
+                            _projectLabel(state),
+                            onTap: () {
+                              final open = !_projectOpen;
+                              _closeMenus();
+                              setState(() => _projectOpen = open);
+                            },
+                          ),
+                          if (_attached.isNotEmpty) ...[
+                            const SizedBox(width: 10),
                             _projectChip(
-                              _projectLabel(state),
+                              _attached,
                               onTap: () {
-                                final open = !_projectOpen;
-                                _closeMenus();
-                                setState(() => _projectOpen = open);
+                                setState(() => _attached = '');
                               },
                             ),
-                            if (_attached.isNotEmpty) ...[
-                              const SizedBox(width: 10),
-                              _projectChip(_attached, onTap: () {
-                                setState(() => _attached = '');
-                              }),
-                            ],
                           ],
-                        ),
+                        ],
                       ),
-                      inner,
-                    ],
-                  ),
-                )
-              : inner,
+                    ),
+                    inner,
+                  ],
+                ),
+              )
+            : inner,
         if (_plusOpen || _modelOpen || _projectOpen)
           Positioned.fill(
             child: GestureDetector(
@@ -1335,15 +1394,15 @@ class _HubComposerState extends State<HubComposer> {
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _send(),
                 decoration: InputDecoration(
-              isDense: true,
-              filled: false,
-              hintText: _attached.isEmpty
-                  ? 'Ask anything, @ to mention, / for actions'
-                  : 'Ask about $_attached',
-              hintStyle: hubText(14, color: HubColors.textFaint),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
+                  isDense: true,
+                  filled: false,
+                  hintText: _attached.isEmpty
+                      ? 'Ask anything, @ to mention, / for actions'
+                      : 'Ask about $_attached',
+                  hintStyle: hubText(14, color: HubColors.textFaint),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                   contentPadding: const EdgeInsets.symmetric(vertical: 5),
                 ),
               ),
@@ -1375,12 +1434,15 @@ class _HubComposerState extends State<HubComposer> {
                     child: Container(
                       width: 28,
                       height: 28,
-                      decoration:  BoxDecoration(
+                      decoration: BoxDecoration(
                         color: HubColors.cardHi,
                         shape: BoxShape.circle,
                       ),
-                      child:  Icon(Icons.stop,
-                          size: 13, color: HubColors.textBody),
+                      child: Icon(
+                        Icons.stop,
+                        size: 13,
+                        color: HubColors.textBody,
+                      ),
                     ),
                   ),
                 )
@@ -1422,7 +1484,7 @@ class _HubComposerState extends State<HubComposer> {
           children: [
             Text(label, style: hubText(13, color: HubColors.textBody)),
             const SizedBox(width: 4),
-             Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
+            Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
           ],
         ),
       ),
@@ -1448,8 +1510,7 @@ class _HubComposerState extends State<HubComposer> {
                 style: hubText(13, color: HubColors.textDim),
               ),
               const SizedBox(width: 5),
-               Icon(Icons.expand_more,
-                  size: 14, color: HubColors.textFaint),
+              Icon(Icons.expand_more, size: 14, color: HubColors.textFaint),
             ],
           ),
         ),
@@ -1480,10 +1541,12 @@ class _HubComposerState extends State<HubComposer> {
 
   Widget _slashMenu() {
     final items = _slashCommands
-        .where((c) =>
-            _slashQuery.isEmpty ||
-            c.$1.contains(_slashQuery) ||
-            c.$2.toLowerCase().contains(_slashQuery))
+        .where(
+          (c) =>
+              _slashQuery.isEmpty ||
+              c.$1.contains(_slashQuery) ||
+              c.$2.toLowerCase().contains(_slashQuery),
+        )
         .toList();
     if (items.isEmpty) return const SizedBox.shrink();
     return Positioned(
@@ -1498,13 +1561,17 @@ class _HubComposerState extends State<HubComposer> {
             padding: EdgeInsets.zero,
             children: [
               for (final item in items)
-                _menuItem(_iconFor(item.$3), item.$1, () => _insertCommand(item.$1),
-                    trailing: Text(
-                      item.$2,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: hubText(12, color: HubColors.textFaint),
-                    )),
+                _menuItem(
+                  _iconFor(item.$3),
+                  item.$1,
+                  () => _insertCommand(item.$1),
+                  trailing: Text(
+                    item.$2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: hubText(12, color: HubColors.textFaint),
+                  ),
+                ),
             ],
           ),
         ),
@@ -1518,8 +1585,11 @@ class _HubComposerState extends State<HubComposer> {
       (Icons.forum_outlined, 'Conversation', 'Search conversations'),
     ];
     final filtered = options
-        .where((o) =>
-            _mentionQuery.isEmpty || o.$2.toLowerCase().contains(_mentionQuery))
+        .where(
+          (o) =>
+              _mentionQuery.isEmpty ||
+              o.$2.toLowerCase().contains(_mentionQuery),
+        )
         .toList();
     if (filtered.isEmpty) return const SizedBox.shrink();
     return Positioned(
@@ -1531,11 +1601,17 @@ class _HubComposerState extends State<HubComposer> {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final option in filtered)
-              _menuItem(option.$1, option.$2, () {
-                _focus.requestFocus();
-              },
-                  trailing: Text(option.$3,
-                      style: hubText(12, color: HubColors.textFaint))),
+              _menuItem(
+                option.$1,
+                option.$2,
+                () {
+                  _focus.requestFocus();
+                },
+                trailing: Text(
+                  option.$3,
+                  style: hubText(12, color: HubColors.textFaint),
+                ),
+              ),
           ],
         ),
       ),
@@ -1556,15 +1632,13 @@ class _HubComposerState extends State<HubComposer> {
             _menuItem(Icons.folder_outlined, 'Folder', _pickFiles),
             _menuItem(Icons.alternate_email, 'Mentions', () {
               _controller.text = '@';
-              _controller.selection =
-                  const TextSelection.collapsed(offset: 1);
+              _controller.selection = const TextSelection.collapsed(offset: 1);
               _focus.requestFocus();
               setState(() => _plusOpen = false);
             }),
             _menuItem(Icons.bolt_outlined, 'Actions', () {
               _controller.text = '/';
-              _controller.selection =
-                  const TextSelection.collapsed(offset: 1);
+              _controller.selection = const TextSelection.collapsed(offset: 1);
               _focus.requestFocus();
               setState(() => _plusOpen = false);
             }),
@@ -1608,8 +1682,11 @@ class _HubComposerState extends State<HubComposer> {
                         height: 32,
                         selected: state.selectedModel.label == model.label,
                         trailingWidget: state.selectedModel.label == model.label
-                            ?  Icon(Icons.check,
-                                size: 14, color: HubColors.textBody)
+                            ? Icon(
+                                Icons.check,
+                                size: 14,
+                                color: HubColors.textBody,
+                              )
                             : null,
                         onTap: () {
                           state.selectModel(model);
@@ -1621,18 +1698,30 @@ class _HubComposerState extends State<HubComposer> {
                 ),
               ),
               const HubMenuDivider(),
-              _menuItem(Icons.open_in_new, 'View Usage', () {
-                setState(() => _modelOpen = false);
-                widget.onOpenSettings?.call(3);
-              }, trailing:  Icon(Icons.chevron_right,
-                  size: 14, color: HubColors.textFaint)),
-              _menuItem(Icons.key_outlined, 'Set API key…', () {
-                setState(() => _modelOpen = false);
-                unawaited(_setApiKey());
-              }, trailing: _apiKeyMissing(state)
-                  ? Text('missing',
-                      style: hubText(11, color: HubColors.red))
-                  : null),
+              _menuItem(
+                Icons.open_in_new,
+                'View Usage',
+                () {
+                  setState(() => _modelOpen = false);
+                  widget.onOpenSettings?.call(3);
+                },
+                trailing: Icon(
+                  Icons.chevron_right,
+                  size: 14,
+                  color: HubColors.textFaint,
+                ),
+              ),
+              _menuItem(
+                Icons.key_outlined,
+                'Set API key…',
+                () {
+                  setState(() => _modelOpen = false);
+                  unawaited(_setApiKey());
+                },
+                trailing: _apiKeyMissing(state)
+                    ? Text('missing', style: hubText(11, color: HubColors.red))
+                    : null,
+              ),
             ],
           ),
         ),
@@ -1640,21 +1729,21 @@ class _HubComposerState extends State<HubComposer> {
     );
   }
 
-  bool _apiKeyMissing(AppState state) =>
-      !state.hasApiKey(state.selectedModel);
+  bool _apiKeyMissing(AppState state) => !state.hasApiKey(state.selectedModel);
 
   Future<void> _setApiKey() async {
     final state = widget.state;
     final gemini = state.selectedModel.provider == 'gemini';
-    final endpoint = state.selectedModel.baseUrl ?? state.settings.openaiBaseUrl;
+    final endpoint =
+        state.selectedModel.baseUrl ?? state.settings.openaiBaseUrl;
     final value = await HubApiKeyDialog.show(
       context,
       title: gemini ? 'Gemini API key' : 'OpenAI-compatible API key',
       subtitle: gemini
           ? 'Used for ${state.selectedModel.label}. Saved for this model only.'
           : 'Used for ${state.selectedModel.label} at '
-              '${endpoint.isEmpty ? 'the configured base URL' : endpoint}. '
-              'Saved for this model only.',
+                '${endpoint.isEmpty ? 'the configured base URL' : endpoint}. '
+                'Saved for this model only.',
       current: state.settings.modelApiKeys[state.selectedModel.label] ?? '',
     );
     if (value == null) return;
@@ -1713,16 +1802,16 @@ class _HubComposerState extends State<HubComposer> {
   }
 
   IconData _iconFor(String materialName) => switch (materialName) {
-        'bug_report' => Icons.bug_report_outlined,
-        'rocket_launch' => Icons.rocket_launch_outlined,
-        'groups' => Icons.groups_outlined,
-        'rate_review' => Icons.rate_review_outlined,
-        'account_tree' => Icons.account_tree_outlined,
-        'hub' => Icons.hub_outlined,
-        'speed' => Icons.speed_outlined,
-        'local_fire_department' => Icons.local_fire_department_outlined,
-        _ => Icons.bolt_outlined,
-      };
+    'bug_report' => Icons.bug_report_outlined,
+    'rocket_launch' => Icons.rocket_launch_outlined,
+    'groups' => Icons.groups_outlined,
+    'rate_review' => Icons.rate_review_outlined,
+    'account_tree' => Icons.account_tree_outlined,
+    'hub' => Icons.hub_outlined,
+    'speed' => Icons.speed_outlined,
+    'local_fire_department' => Icons.local_fire_department_outlined,
+    _ => Icons.bolt_outlined,
+  };
 }
 
 class _SendIntent extends Intent {
@@ -1764,7 +1853,7 @@ class _AttachDialogState extends State<_AttachDialog> {
             fillColor: HubColors.input,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide:  BorderSide(color: HubColors.borderHi),
+              borderSide: BorderSide(color: HubColors.borderHi),
             ),
           ),
           onSubmitted: (value) => Navigator.of(context).pop(value),
@@ -1861,7 +1950,7 @@ class _FolderDialogState extends State<_FolderDialog> {
             fillColor: HubColors.input,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide:  BorderSide(color: HubColors.borderHi),
+              borderSide: BorderSide(color: HubColors.borderHi),
             ),
           ),
           onSubmitted: _open,
@@ -1879,8 +1968,7 @@ class _FolderDialogState extends State<_FolderDialog> {
             children: [
               _folderRow(Icons.arrow_upward, '..', _up),
               for (final folder in _folders)
-                _folderRow(Icons.folder_outlined, folder,
-                    () => _enter(folder)),
+                _folderRow(Icons.folder_outlined, folder, () => _enter(folder)),
             ],
           ),
         ),
@@ -1976,8 +2064,11 @@ class _CodeFence extends StatelessWidget {
               children: [
                 Text(
                   language.label,
-                  style: hubText(10.5,
-                      color: HubColors.textFaint, letterSpacing: 0.6),
+                  style: hubText(
+                    10.5,
+                    color: HubColors.textFaint,
+                    letterSpacing: 0.6,
+                  ),
                 ),
                 const Spacer(),
                 HubIconButton(

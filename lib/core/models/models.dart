@@ -1727,6 +1727,12 @@ class AppSettings {
   /// allow list restricts navigation to matching hosts.
   String browserAllowedDomains;
   String browserBlockedDomains;
+
+  /// Off by default: every launch uses a clean temporary Chromium profile.
+  /// Turning this on reuses [browserProfileDir] (default
+  /// `<workspace>/.antigravity/browser-profile`), keeping cookies and logins.
+  bool browserPersistentProfile;
+  String browserProfileDir;
   String globalRules;
   bool completionEnabled;
   bool formatOnSave;
@@ -1768,6 +1774,11 @@ class AppSettings {
   /// False until the first-run setup wizard finishes. An existing settings file
   /// without the key is treated as complete, so upgrades do not replay setup.
   bool onboardingComplete;
+
+  /// `''` (not decided yet), `'granted'` or `'denied'`. This build sends no
+  /// telemetry or crash uploads; the choice is recorded and gates any future
+  /// opt-in diagnostics.
+  String telemetryConsent;
 
   /// Terminal profiles and the last used one. Empty id means the built-in
   /// shell. `restoreTerminalTabs` recreates tabs (not sessions) next launch.
@@ -1868,6 +1879,8 @@ class AppSettings {
     this.browserExecutable = '',
     this.browserAllowedDomains = '',
     this.browserBlockedDomains = '',
+    this.browserPersistentProfile = false,
+    this.browserProfileDir = '',
     this.globalRules = '',
     this.completionEnabled = true,
     this.formatOnSave = true,
@@ -1885,6 +1898,7 @@ class AppSettings {
     this.activeProjectId = '',
     this.interfaceLayout = 'Software Engineering',
     this.onboardingComplete = false,
+    this.telemetryConsent = '',
     List<TerminalProfile>? terminalProfiles,
     this.terminalProfileId = '',
     this.restoreTerminalTabs = true,
@@ -1950,6 +1964,8 @@ class AppSettings {
     'browserExecutable': browserExecutable,
     'browserAllowedDomains': browserAllowedDomains,
     'browserBlockedDomains': browserBlockedDomains,
+    'browserPersistentProfile': browserPersistentProfile,
+    'browserProfileDir': browserProfileDir,
     'globalRules': globalRules,
     'completionEnabled': completionEnabled,
     'formatOnSave': formatOnSave,
@@ -1967,6 +1983,7 @@ class AppSettings {
     'activeProjectId': activeProjectId,
     'interfaceLayout': interfaceLayout,
     'onboardingComplete': onboardingComplete,
+    'telemetryConsent': telemetryConsent,
     'terminalProfiles': terminalProfiles.map((p) => p.toJson()).toList(),
     'terminalProfileId': terminalProfileId,
     'restoreTerminalTabs': restoreTerminalTabs,
@@ -2042,6 +2059,9 @@ class AppSettings {
     browserExecutable: json['browserExecutable'] as String? ?? '',
     browserAllowedDomains: json['browserAllowedDomains'] as String? ?? '',
     browserBlockedDomains: json['browserBlockedDomains'] as String? ?? '',
+    browserPersistentProfile:
+        json['browserPersistentProfile'] as bool? ?? false,
+    browserProfileDir: json['browserProfileDir'] as String? ?? '',
     globalRules: json['globalRules'] as String? ?? '',
     completionEnabled: json['completionEnabled'] as bool? ?? true,
     formatOnSave: json['formatOnSave'] as bool? ?? true,
@@ -2076,6 +2096,7 @@ class AppSettings {
     interfaceLayout:
         json['interfaceLayout'] as String? ?? 'Software Engineering',
     onboardingComplete: json['onboardingComplete'] as bool? ?? true,
+    telemetryConsent: json['telemetryConsent'] as String? ?? '',
     terminalProfiles: [
       for (final item in (json['terminalProfiles'] as List? ?? const []))
         if (item is Map) TerminalProfile.fromJson(item.cast<String, dynamic>()),

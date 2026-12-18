@@ -429,6 +429,20 @@ that message index, and drops that checkpoint and everything newer.
   history with per-commit patches, `git blame`, push (`-u` when needed), pull
   (`--ff-only`) and fetch.
 
+### Browser privacy and downloads
+
+Browser tools share a Chromium session launched with a disposable temporary
+profile by default; **Settings → Browser → Persistent profile** opts into
+reusing a profile directory (cookies/logins persist across launches, with an
+explicit warning) and shows the directory. Agent downloads are staged in a
+temporary directory and moved into `<workspace>/.antigravity/downloads` only
+after the approval bar accepts them; a denied download is cancelled and marked
+denied. Recent downloads appear in a shelf above the page preview.
+
+The first launch after onboarding asks for a diagnostics/telemetry preference
+(this build sends none either way); the full policy is in Settings →
+Application → Privacy policy and `docs/privacy.md`.
+
 ### Modes, tasks and rules
 
 **Agent** asks before mutating. **Plan** is read-only. **Accept-edits** applies
@@ -512,7 +526,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **684 tests pass** and
+Result at the time of writing: **692 tests pass** and
 `flutter build linux --release` produces a working bundle that packages,
 installs and upgrades (see `RELEASE_READINESS.md`).
 

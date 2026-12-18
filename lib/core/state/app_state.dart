@@ -78,7 +78,10 @@ class TerminalTab {
 class PendingApproval {
   final String toolId;
   final Completer<bool> completer;
-  PendingApproval(this.toolId, this.completer);
+
+  /// Optional prompt text shown instead of looking up a tool call (downloads).
+  final String label;
+  PendingApproval(this.toolId, this.completer, {this.label = ''});
 }
 
 /// A request from the agent for a durable capability grant. The permission
@@ -1963,6 +1966,15 @@ class AppState extends ChangeNotifier {
     unawaited(reloadRules());
   }
 
+  /// Records the privacy/telemetry choice (`granted` or `denied`). No
+  /// telemetry is collected by this build; the setting is the user's standing
+  /// answer for any future opt-in diagnostics.
+  void setTelemetryConsent(bool allow) {
+    settings.telemetryConsent = allow ? 'granted' : 'denied';
+    _persist();
+    notifyListeners();
+  }
+
   void setCompletionEnabled(bool value) {
     settings.completionEnabled = value;
     _persist();
@@ -2722,13 +2734,34 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     browserError = null;
     notifyListeners();
     try {
+      final profileDir = settings.browserProfileDir.trim().isNotEmpty
+          ? settings.browserProfileDir.trim()
+          : '${_workspacePath()}/.antigravity/browser-profile';
       final session = await BrowserSession.launch(
         BrowserConfig(
           workspace: _artifactWorkspace,
           executable: settings.browserExecutable,
           headless: settings.browserHeadless,
+          persistentProfile: settings.browserPersistentProfile,
+          profileDir: profileDir,
         ),
       );
+      // Downloads always stage in a temp directory; approved ones are moved
+      // into the workspace when they complete.
+      try {
+        final staging = await Directory.systemTemp.createTemp(
+          'antigravity-downloads',
+        );
+        session
+          ..stagingDownloadDir = staging.path
+          ..approvedDownloadDir = '${_workspacePath()}/.antigravity/downloads';
+        await session.setDownloadDir(staging.path);
+      } catch (_) {
+        // Download staging is best-effort; a failure must not break the page.
+      }
+      session
+        ..approveDownload = _approveBrowserDownload
+        ..onDownloadsChanged = notifyListeners;
       _browser = session;
       browserStatus = 'running';
       notifyListeners();
@@ -2790,6 +2823,46 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     settings.browserBlockedDomains = value.trim();
     _persist();
     notifyListeners();
+  }
+
+  void setBrowserPersistentProfile(bool value) {
+    settings.browserPersistentProfile = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setBrowserProfileDir(String value) {
+    settings.browserProfileDir = value.trim();
+    _persist();
+    notifyListeners();
+  }
+
+  /// Asks the user before a browser download is moved into the workspace.
+  /// Resolved through the same approval bar as tool calls.
+  Future<bool> _approveBrowserDownload(BrowserDownload download) async {
+    final host = Uri.tryParse(download.url)?.host ?? download.url;
+    final completer = Completer<bool>();
+    pendingApproval = PendingApproval(
+      'download:${download.guid}',
+      completer,
+      label:
+          'Download "${download.label}" from ${host.isEmpty ? 'page' : host} '
+          'into the workspace?',
+    );
+    notifyListeners();
+    final approved = await completer.future;
+    pendingApproval = null;
+    hub.permissions.record(
+      tool: 'browser_download',
+      scope: 'download:${host.isEmpty ? 'page' : host}',
+      action: approved ? 'allowed' : 'denied',
+      source: 'download',
+      reason: download.label,
+      conversationId: current?.id ?? '',
+    );
+    automationChanged();
+    notifyListeners();
+    return approved;
   }
 
   /// After an action that can navigate in-page, enforce the domain policy on
