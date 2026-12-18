@@ -109,6 +109,8 @@ ready):
   next step and copyable diagnostics, and which surfaces use the error card.
 - [`docs/panel-states.md`](docs/panel-states.md) — the empty/loading/failed
   state audit for every panel and the shared `HubStateView` contract.
+- [`docs/single-window.md`](docs/single-window.md) — the explicit single-window
+  decision, its rationale and what multi-window would require.
 - [`task.md`](task.md) — the full backlog to a complete, shippable product:
   165 tasks across verification, tests, agent depth, security, UX, distribution,
   cross-platform and cloud, with milestones and estimates.
@@ -466,7 +468,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **586 tests pass** and
+Result at the time of writing: **589 tests pass** and
 `flutter build linux --release` produces a working bundle that packages,
 installs and upgrades (see `RELEASE_READINESS.md`).
 
