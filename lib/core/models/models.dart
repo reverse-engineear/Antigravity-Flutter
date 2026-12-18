@@ -1718,6 +1718,14 @@ class AppSettings {
   /// prereleases. Stored as a string so an unknown value from a future build
   /// loads without losing settings; `normalizedUpdateChannel` guards it.
   String updateChannel;
+
+  /// Model label per task role (`planner`, `editor`, `summarizer`). An absent
+  /// or empty entry means "use the selected model".
+  Map<String, String> taskModels;
+
+  /// Extra models tried, in order, after `modelFallbackLabel` when a provider
+  /// keeps failing with a retryable error.
+  List<String> modelFallbackChain;
   String workspaceKind;
   String workspaceHost;
   String workspaceDistro;
@@ -1836,6 +1844,8 @@ class AppSettings {
     this.formatOnSave = true,
     this.updateManifestUrl = '',
     this.updateChannel = 'stable',
+    Map<String, String>? taskModels,
+    List<String>? modelFallbackChain,
     this.workspaceKind = 'local',
     this.workspaceHost = '',
     this.workspaceDistro = '',
@@ -1886,6 +1896,8 @@ class AppSettings {
        customModels = customModels ?? [],
        mcpServers = mcpServers ?? [],
        modelApiKeys = modelApiKeys ?? {},
+       taskModels = taskModels ?? {},
+       modelFallbackChain = modelFallbackChain ?? [],
        terminalProfiles = terminalProfiles ?? [],
        terminalTabSnapshots = terminalTabSnapshots ?? [],
        projects = projects ?? [];
@@ -1910,6 +1922,8 @@ class AppSettings {
     'formatOnSave': formatOnSave,
     'updateManifestUrl': updateManifestUrl,
     'updateChannel': updateChannel,
+    'taskModels': taskModels,
+    'modelFallbackChain': modelFallbackChain,
     'workspaceKind': workspaceKind,
     'workspaceHost': workspaceHost,
     'workspaceDistro': workspaceDistro,
@@ -1999,6 +2013,15 @@ class AppSettings {
       'beta' => 'beta',
       _ => 'stable',
     },
+    taskModels: {
+      for (final entry in (json['taskModels'] as Map? ?? {}).entries)
+        if (entry.key is String && entry.value is String)
+          entry.key as String: entry.value as String,
+    },
+    modelFallbackChain: [
+      for (final label in (json['modelFallbackChain'] as List? ?? []))
+        if (label is String && label.trim().isNotEmpty) label,
+    ],
     workspaceKind: json['workspaceKind'] as String? ?? 'local',
     workspaceHost: json['workspaceHost'] as String? ?? '',
     workspaceDistro: json['workspaceDistro'] as String? ?? '',

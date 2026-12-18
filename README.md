@@ -115,6 +115,8 @@ ready):
   provider and sample-task flow, and its test seam.
 - [`docs/updates.md`](docs/updates.md) — channels, streamed download progress,
   verification rules, versioned install and automatic/manual rollback.
+- [`docs/model-routing.md`](docs/model-routing.md) — editor/planner/summarizer
+  model roles and the ordered fallback chain.
 - [`task.md`](task.md) — the full backlog to a complete, shippable product:
   165 tasks across verification, tests, agent depth, security, UX, distribution,
   cross-platform and cloud, with milestones and estimates.
@@ -472,7 +474,7 @@ temporary repository, policy modes, and the new automation services.
 flutter test
 ```
 
-Result at the time of writing: **613 tests pass** and
+Result at the time of writing: **621 tests pass** and
 `flutter build linux --release` produces a working bundle that packages,
 installs and upgrades (see `RELEASE_READINESS.md`).
 

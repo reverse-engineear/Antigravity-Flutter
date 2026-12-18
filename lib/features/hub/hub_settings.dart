@@ -88,7 +88,11 @@ class HubSettingsModal extends StatefulWidget {
     (1, 'Credential storage', 'keyring vault rotate migrate'),
     (1, 'Gateway retry attempts', 'backoff network model'),
     (1, 'Request timeout', 'gateway seconds network'),
-    (1, 'Fallback model', 'failover model'),
+    (1, 'Fallback model', 'failover model chain'),
+    (1, 'Fallback chain', 'failover models order'),
+    (1, 'Editor model', 'task role agent loop'),
+    (1, 'Planner model', 'task role pipeline'),
+    (1, 'Summarizer model', 'task role compaction context'),
     (1, 'Resume interrupted runs', 'crash recovery journal'),
     (2, 'Conversation steps', 'verbose detail'),
     (2, 'Theme', 'light dark system'),
@@ -1088,23 +1092,39 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
         ),
         _divider(),
-        _dropdownRow(
-          'Fallback model choice',
-          'Only used when fallback is enabled and the primary model fails '
-              'with a retryable error.',
-          widget.state.settings.modelFallbackLabel.isEmpty
-              ? 'None'
-              : widget.state.settings.modelFallbackLabel,
-          [
-            'None',
-            ...kBuiltinModels.map((m) => m.label),
-            ...widget.state.settings.customModels.map((m) => m.label),
-          ],
-          (v) {
-            widget.state.setModelFallback(label: v == 'None' ? '' : v);
-            setState(() {});
-          },
+        HubSettingRow(
+          label: 'Fallback chain',
+          description: widget.state.modelFallbackChain.isEmpty
+              ? 'No fallbacks. A retryable provider failure ends the turn.'
+              : 'Tried in order: '
+                    '${widget.state.modelFallbackChain.join(' → ')}.',
+          descriptionMaxLines: 3,
+          trailing: HubGhostButton(label: 'Edit', onTap: _editFallbackChain),
         ),
+        for (final role in AppState.taskRoles) ...[
+          _divider(),
+          _dropdownRow(
+            '${role[0].toUpperCase()}${role.substring(1)} model',
+            switch (role) {
+              'editor' => 'Model that runs the agent loop and its tool calls.',
+              'planner' =>
+                'Model used by the dev pipeline for plans and repairs.',
+              _ => 'Model used to compact long conversations.',
+            },
+            (widget.state.settings.taskModels[role] ?? '').trim().isEmpty
+                ? 'Selected model'
+                : widget.state.settings.taskModels[role]!,
+            [
+              'Selected model',
+              ...kBuiltinModels.map((m) => m.label),
+              ...widget.state.settings.customModels.map((m) => m.label),
+            ],
+            (v) {
+              widget.state.setTaskModel(role, v == 'Selected model' ? '' : v);
+              setState(() {});
+            },
+          ),
+        ],
       ],
     ),
     _section('Recovery'),
@@ -1553,6 +1573,58 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       ),
     );
     if (confirmed == true) await state.installUpdate();
+  }
+
+  Future<void> _editFallbackChain() async {
+    final controller = TextEditingController(
+      text: widget.state.modelFallbackChain.join(', '),
+    );
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Fallback chain',
+        subtitle:
+            'Model labels tried in order after a retryable provider failure. '
+            'Comma-separated; unknown labels are ignored.',
+        children: [
+          TextField(
+            controller: controller,
+            autofocus: true,
+            style: hubText(13),
+            decoration: _fieldDecoration('Gemini 3 Flash, GPT-4o mini'),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+          HubPrimaryButton(
+            label: 'Save',
+            onTap: () => Navigator.of(context).pop(controller.text),
+          ),
+        ],
+      ),
+    );
+    if (value == null) return;
+    final requested = value
+        .split(',')
+        .map((label) => label.trim())
+        .where((label) => label.isNotEmpty)
+        .toList();
+    final known = {for (final model in widget.state.models) model.label};
+    widget.state.setModelFallbackChain(requested);
+    final dropped = requested.where((l) => !known.contains(l)).toList();
+    if (mounted) {
+      setState(() {});
+      if (dropped.isNotEmpty) {
+        await _info(
+          'Fallback chain',
+          'Ignored unknown model label${dropped.length == 1 ? '' : 's'}: '
+              '${dropped.join(', ')}.',
+        );
+      }
+    }
   }
 
   Future<void> _editUpdateUrl() async {

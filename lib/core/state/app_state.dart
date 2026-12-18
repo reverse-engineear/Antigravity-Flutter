@@ -596,10 +596,14 @@ class AppState extends ChangeNotifier {
   /// If the provider cannot summarise, the oldest messages are dropped instead
   /// so the run never stalls on a full window. The first user message and the
   /// last few turns are always kept verbatim.
-  Future<void> _compactIfNeeded(
-    Conversation conversation,
-    LlmClient client,
-  ) async {
+  Future<void> _compactIfNeeded(Conversation conversation) async {
+    final summarizer = modelForRole('summarizer');
+    final client = ResilientLlmClient(
+      factory: () =>
+          clientOverride?.call() ?? LlmService(settings).clientFor(summarizer),
+      policy: gatewayPolicy,
+      isCancelled: () => _run?.cancelled ?? false,
+    );
     final budget = selectedModel.maxTokensUntilCompaction;
     if (budget <= 0) return;
     var plan = planCompaction(conversation.messages, budget);
@@ -610,7 +614,7 @@ class AppState extends ChangeNotifier {
         plan.start,
         plan.start + plan.count,
       );
-      final summary = await summarizeHistory(client, selectedModel, slice);
+      final summary = await summarizeHistory(client, summarizer, slice);
       if (summary == null) {
         dropOldestUntilFit(conversation.messages, budget);
         compactedCount++;
@@ -619,7 +623,7 @@ class AppState extends ChangeNotifier {
       applyCompaction(
         conversation.messages,
         plan,
-        summaryMessage(summary, modelLabel: selectedModel.label),
+        summaryMessage(summary, modelLabel: summarizer.label),
       );
       compactedCount++;
       _persist();
@@ -966,6 +970,60 @@ class AppState extends ChangeNotifier {
     selectedModel = model;
     settings.defaultModelLabel = model.label;
     if (current != null) current!.modelLabel = model.label;
+    _persist();
+    notifyListeners();
+  }
+
+  /// Models assigned to a task role. `editor` is what the agent loop uses,
+  /// `planner` the dev pipeline and `summarizer` context compaction. An unset
+  /// or unknown label falls back to the selected model, so a deleted custom
+  /// model never breaks a run.
+  static const List<String> taskRoles = ['editor', 'planner', 'summarizer'];
+
+  ModelInfo modelForRole(String role) {
+    final label = settings.taskModels[role]?.trim() ?? '';
+    if (label.isEmpty) return selectedModel;
+    return _findModel(label) ?? selectedModel;
+  }
+
+  void setTaskModel(String role, String label) {
+    if (!taskRoles.contains(role)) return;
+    if (label.trim().isEmpty) {
+      settings.taskModels.remove(role);
+    } else {
+      settings.taskModels[role] = label.trim();
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  /// The ordered fallbacks: the legacy single label first, then the chain.
+  /// Duplicates and blanks are dropped.
+  List<String> get modelFallbackChain {
+    final chain = <String>[];
+    for (final label in [
+      settings.modelFallbackLabel,
+      ...settings.modelFallbackChain,
+    ]) {
+      final trimmed = label.trim();
+      if (trimmed.isNotEmpty && !chain.contains(trimmed)) chain.add(trimmed);
+    }
+    return chain;
+  }
+
+  void setModelFallbackChain(List<String> labels) {
+    final known = {for (final model in models) model.label};
+    final chain = <String>[];
+    for (final label in labels) {
+      final trimmed = label.trim();
+      if (known.contains(trimmed) && !chain.contains(trimmed)) {
+        chain.add(trimmed);
+      }
+    }
+    settings.modelFallbackLabel = chain.isEmpty ? '' : chain.first;
+    settings.modelFallbackChain = chain.length <= 1
+        ? <String>[]
+        : chain.sublist(1);
     _persist();
     notifyListeners();
   }
@@ -3203,10 +3261,11 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
   /// One plain completion for the pipeline's planning and repair prompts. The
   /// pipeline never sees tool calls, so it cannot recursively start itself.
   Future<String> _pipelineComplete(String system, String user) async {
-    final client = LlmService(settings).clientFor(selectedModel);
+    final planner = modelForRole('planner');
+    final client = LlmService(settings).clientFor(planner);
     final buffer = StringBuffer();
     await for (final event in client.stream(
-      model: selectedModel,
+      model: planner,
       history: [ChatMessage(id: uniqueId(), role: ChatRole.user, text: user)],
       systemPrompt: system,
       tools: const [],
@@ -3411,6 +3470,11 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
 
     final run = RunHandle();
     _run = run;
+    // The editor role decides which model does the loop. Switching here (not
+    // persisting a new default) keeps the picker's stored choice intact while
+    // the run uses the configured editor model.
+    final editorModel = modelForRole('editor');
+    if (editorModel.label != selectedModel.label) selectedModel = editorModel;
     final service = LlmService(settings);
     final runner = _toolRunner();
     final client = ResilientLlmClient(
@@ -3433,7 +3497,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       messageIndex: messageIndex,
     );
     unawaited(runStore.save());
-    var usedFallback = false;
+    final triedModels = <String>{selectedModel.label};
     var malformedTurns = 0;
     var mutatedThisRun = false;
 
@@ -3448,7 +3512,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           ..stage = 'model';
         unawaited(runStore.save());
 
-        await _compactIfNeeded(conversation, client);
+        await _compactIfNeeded(conversation);
 
         final systemPrompt = _systemPrompt(
           prompt: _lastUserText(conversation.messages),
@@ -3535,13 +3599,19 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         // overwriting it with the (usually empty) buffer would hide the reason.
         if (!failed) assistant.text = textBuffer.toString();
         if (failed &&
-            !usedFallback &&
             settings.allowModelFallback &&
-            settings.modelFallbackLabel.trim().isNotEmpty &&
             (client.lastFailure?.retryable ?? false)) {
-          final fallback = _findModel(settings.modelFallbackLabel);
-          if (fallback != null && fallback.label != selectedModel.label) {
-            usedFallback = true;
+          ModelInfo? fallback;
+          for (final label in modelFallbackChain) {
+            if (triedModels.contains(label)) continue;
+            final candidate = _findModel(label);
+            if (candidate != null) {
+              fallback = candidate;
+              break;
+            }
+          }
+          if (fallback != null) {
+            triedModels.add(fallback.label);
             conversation.messages.remove(assistant);
             selectedModel = fallback;
             runSnapshot.modelLabel = fallback.label;
