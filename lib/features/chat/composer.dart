@@ -134,8 +134,11 @@ class _ComposerState extends State<Composer> {
         offset: start + insert.length,
       );
     } else if (selection.isValid) {
-      _controller.text =
-          base.replaceRange(selection.start, selection.end, insert);
+      _controller.text = base.replaceRange(
+        selection.start,
+        selection.end,
+        insert,
+      );
       _controller.selection = TextSelection.collapsed(
         offset: selection.start + insert.length,
       );
@@ -187,9 +190,8 @@ class _ComposerState extends State<Composer> {
           content: Text('${issue.cause}\nNext: ${issue.nextStep}'),
           action: SnackBarAction(
             label: 'Copy details',
-            onPressed: () => Clipboard.setData(
-              ClipboardData(text: issue.clipboardText()),
-            ),
+            onPressed: () =>
+                Clipboard.setData(ClipboardData(text: issue.clipboardText())),
           ),
           backgroundColor: AgColors.surfaceHi,
         ),
@@ -245,9 +247,8 @@ class _ComposerState extends State<Composer> {
         behavior: SnackBarBehavior.floating,
         action: SnackBarAction(
           label: 'Copy details',
-          onPressed: () => Clipboard.setData(
-            ClipboardData(text: issue.clipboardText()),
-          ),
+          onPressed: () =>
+              Clipboard.setData(ClipboardData(text: issue.clipboardText())),
         ),
       ),
     );
@@ -295,16 +296,12 @@ class _ComposerState extends State<Composer> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.lock_clock,
-                        size: 14,
-                        color: AgColors.amber,
-                      ),
+                      Icon(Icons.lock_clock, size: 14, color: AgColors.amber),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'A tool call is waiting for your approval above.',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             color: AgColors.amber,
                           ),
@@ -331,19 +328,20 @@ class _ComposerState extends State<Composer> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.image_outlined,
                                 size: 13,
                                 color: AgColors.accent,
                               ),
                               const SizedBox(width: 6),
                               ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(maxWidth: 220),
+                                constraints: const BoxConstraints(
+                                  maxWidth: 220,
+                                ),
                                 child: Text(
                                   _attachments[i].name,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     color: AgColors.textDim,
                                   ),
@@ -359,7 +357,7 @@ class _ComposerState extends State<Composer> {
                                   width: 22,
                                   height: 22,
                                 ),
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.close,
                                   size: 12,
                                   color: AgColors.textFaint,
@@ -378,7 +376,7 @@ class _ComposerState extends State<Composer> {
                   border: Border.all(
                     color: _focused ? AgColors.borderHi : AgColors.border,
                   ),
-                  boxShadow: const [
+                  boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.20),
                       blurRadius: 24,
@@ -453,7 +451,7 @@ class _ComposerState extends State<Composer> {
                             padding: const EdgeInsets.only(right: 8),
                             child: Text(
                               '~$percent% context',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10.5,
                                 color: AgColors.textFaint,
                               ),
@@ -550,7 +548,7 @@ class _AttachDialogState extends State<_AttachDialog> {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AgColors.border),
+        side: BorderSide(color: AgColors.border),
       ),
       child: SizedBox(
         width: 460,
@@ -570,10 +568,7 @@ class _AttachDialogState extends State<_AttachDialog> {
               const SizedBox(height: 4),
               Text(
                 widget.description,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: AgColors.textFaint,
-                ),
+                style: TextStyle(fontSize: 11.5, color: AgColors.textFaint),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -645,25 +640,18 @@ class _ModelChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.auto_awesome, size: 13, color: AgColors.violet),
+              Icon(Icons.auto_awesome, size: 13, color: AgColors.violet),
               const SizedBox(width: 6),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 150),
                 child: Text(
                   state.selectedModel.label,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: AgColors.textDim,
-                  ),
+                  style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
                 ),
               ),
               const SizedBox(width: 2),
-              const Icon(
-                Icons.expand_less,
-                size: 14,
-                color: AgColors.textFaint,
-              ),
+              Icon(Icons.expand_less, size: 14, color: AgColors.textFaint),
             ],
           ),
         ),
@@ -694,8 +682,8 @@ class _ModeChip extends StatelessWidget {
                   mode == 'Agent'
                       ? Icons.auto_awesome
                       : mode == 'Plan'
-                          ? Icons.checklist
-                          : Icons.task_alt,
+                      ? Icons.checklist
+                      : Icons.task_alt,
                   size: 14,
                   color: AgColors.textDim,
                 ),
@@ -703,7 +691,7 @@ class _ModeChip extends StatelessWidget {
                 Text(mode, style: const TextStyle(fontSize: 12)),
                 const Spacer(),
                 if (state.mode == mode)
-                  const Icon(Icons.check, size: 14, color: AgColors.accent),
+                  Icon(Icons.check, size: 14, color: AgColors.accent),
               ],
             ),
           ),
@@ -713,13 +701,13 @@ class _ModeChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.bolt, size: 13, color: AgColors.textDim),
+            Icon(Icons.bolt, size: 13, color: AgColors.textDim),
             const SizedBox(width: 5),
             Text(
               state.mode,
-              style: const TextStyle(fontSize: 11.5, color: AgColors.textDim),
+              style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
             ),
-            const Icon(Icons.expand_less, size: 14, color: AgColors.textFaint),
+            Icon(Icons.expand_less, size: 14, color: AgColors.textFaint),
           ],
         ),
       ),
@@ -789,7 +777,7 @@ class _MentionDialogState extends State<_MentionDialog> {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AgColors.border),
+        side: BorderSide(color: AgColors.border),
       ),
       child: SizedBox(
         width: 520,
@@ -801,7 +789,7 @@ class _MentionDialogState extends State<_MentionDialog> {
               padding: const EdgeInsets.fromLTRB(14, 10, 8, 8),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.alternate_email,
                     size: 15,
                     color: AgColors.textDim,
@@ -828,7 +816,7 @@ class _MentionDialogState extends State<_MentionDialog> {
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: AgColors.border),
+            Divider(height: 1, thickness: 1, color: AgColors.border),
             Expanded(
               child: FutureBuilder<List<String>>(
                 future: _files,
@@ -851,7 +839,7 @@ class _MentionDialogState extends State<_MentionDialog> {
                       .take(200)
                       .toList();
                   if (files.isEmpty) {
-                    return const Center(
+                    return Center(
                       child: Text(
                         'No matching files. Set a workspace in Settings.',
                         style: TextStyle(
@@ -875,7 +863,7 @@ class _MentionDialogState extends State<_MentionDialog> {
                           ),
                           child: Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.insert_drive_file_outlined,
                                 size: 13,
                                 color: AgColors.textFaint,
@@ -885,7 +873,7 @@ class _MentionDialogState extends State<_MentionDialog> {
                                 child: Text(
                                   path,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: 'monospace',
                                     fontSize: 11.5,
                                     color: AgColors.textDim,

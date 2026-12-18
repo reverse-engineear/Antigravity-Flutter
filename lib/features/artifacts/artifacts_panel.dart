@@ -10,24 +10,24 @@ import '../../core/theme.dart';
 import '../../core/ui/common.dart';
 
 IconData artifactIcon(ArtifactKind kind) => switch (kind) {
-      ArtifactKind.image => Icons.image_outlined,
-      ArtifactKind.markdown => Icons.article_outlined,
-      ArtifactKind.html => Icons.language,
-      ArtifactKind.json => Icons.data_object,
-      ArtifactKind.data => Icons.grid_on_outlined,
-      ArtifactKind.code => Icons.code,
-      ArtifactKind.other => Icons.insert_drive_file_outlined,
-    };
+  ArtifactKind.image => Icons.image_outlined,
+  ArtifactKind.markdown => Icons.article_outlined,
+  ArtifactKind.html => Icons.language,
+  ArtifactKind.json => Icons.data_object,
+  ArtifactKind.data => Icons.grid_on_outlined,
+  ArtifactKind.code => Icons.code,
+  ArtifactKind.other => Icons.insert_drive_file_outlined,
+};
 
 Color artifactColor(ArtifactKind kind) => switch (kind) {
-      ArtifactKind.image => AgColors.green,
-      ArtifactKind.markdown => AgColors.accent,
-      ArtifactKind.html => AgColors.amber,
-      ArtifactKind.json => AgColors.amber,
-      ArtifactKind.data => AgColors.textDim,
-      ArtifactKind.code => AgColors.accent,
-      ArtifactKind.other => AgColors.textFaint,
-    };
+  ArtifactKind.image => AgColors.green,
+  ArtifactKind.markdown => AgColors.accent,
+  ArtifactKind.html => AgColors.amber,
+  ArtifactKind.json => AgColors.amber,
+  ArtifactKind.data => AgColors.textDim,
+  ArtifactKind.code => AgColors.accent,
+  ArtifactKind.other => AgColors.textFaint,
+};
 
 class ArtifactsSection extends StatelessWidget {
   final AppState state;
@@ -44,7 +44,7 @@ class ArtifactsSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 16, 8, 6),
           child: Row(
             children: [
-              const Text(
+              Text(
                 'Artifacts',
                 style: TextStyle(
                   fontSize: 10.5,
@@ -57,10 +57,7 @@ class ArtifactsSection extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   '${artifacts.length}',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: AgColors.textFaint,
-                  ),
+                  style: TextStyle(fontSize: 10, color: AgColors.textFaint),
                 ),
               ],
               const Spacer(),
@@ -80,7 +77,7 @@ class ArtifactsSection extends StatelessWidget {
           ),
         ),
         if (artifacts.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 14),
             child: Text(
               'Files written by the agent, screenshots and editor saves appear '
@@ -99,10 +96,7 @@ class ArtifactsSection extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             child: Text(
               '+${artifacts.length - 12} older artifacts',
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: AgColors.textFaint,
-              ),
+              style: TextStyle(fontSize: 10.5, color: AgColors.textFaint),
             ),
           ),
       ],
@@ -148,11 +142,7 @@ class _ArtifactRow extends StatelessWidget {
                       ),
                       if (artifact.pinned) ...[
                         const SizedBox(width: 5),
-                        const Icon(
-                          Icons.push_pin,
-                          size: 10,
-                          color: AgColors.amber,
-                        ),
+                        Icon(Icons.push_pin, size: 10, color: AgColors.amber),
                       ],
                     ],
                   ),
@@ -160,7 +150,7 @@ class _ArtifactRow extends StatelessWidget {
                     '${artifact.path} · ${artifact.sizeLabel}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 9.5,
                       color: AgColors.textFaint,
@@ -170,7 +160,7 @@ class _ArtifactRow extends StatelessWidget {
               ),
             ),
             if (artifact.sourceTool == 'browser_screenshot')
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(left: 4),
                 child: Icon(
                   Icons.photo_camera_outlined,
@@ -193,10 +183,8 @@ Future<void> showArtifactPreview(
   return showDialog<void>(
     context: context,
     barrierColor: Colors.black54,
-    builder: (context) => ArtifactPreviewDialog(
-      state: state,
-      artifact: artifact,
-    ),
+    builder: (context) =>
+        ArtifactPreviewDialog(state: state, artifact: artifact),
   );
 }
 
@@ -217,7 +205,7 @@ class ArtifactPreviewDialog extends StatelessWidget {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AgColors.border),
+        side: BorderSide(color: AgColors.border),
       ),
       child: SizedBox(
         width: 760,
@@ -250,7 +238,7 @@ class ArtifactPreviewDialog extends StatelessWidget {
                         Text(
                           artifact.path,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 10,
                             color: AgColors.textFaint,
@@ -296,7 +284,7 @@ class ArtifactPreviewDialog extends StatelessWidget {
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: AgColors.border),
+            Divider(height: 1, thickness: 1, color: AgColors.border),
             Expanded(
               child: artifact.kind == ArtifactKind.image
                   ? _ImagePreview(path: absolute)
@@ -317,7 +305,7 @@ class _ImagePreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (path.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'No workspace is configured.',
           style: TextStyle(fontSize: 12, color: AgColors.textFaint),
@@ -335,7 +323,7 @@ class _ImagePreview extends StatelessWidget {
             fit: BoxFit.contain,
             errorBuilder: (context, error, stack) => Text(
               'Could not load image: $error',
-              style: const TextStyle(fontSize: 12, color: AgColors.red),
+              style: TextStyle(fontSize: 12, color: AgColors.red),
             ),
           ),
         ),
@@ -374,7 +362,7 @@ class _TextPreview extends StatelessWidget {
           return Center(
             child: Text(
               data!.error!,
-              style: const TextStyle(fontSize: 12, color: AgColors.textFaint),
+              style: TextStyle(fontSize: 12, color: AgColors.textFaint),
             ),
           );
         }
@@ -383,11 +371,11 @@ class _TextPreview extends StatelessWidget {
           return Markdown(
             data: text,
             padding: const EdgeInsets.all(20),
-            styleSheet:
-                MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-              p: const TextStyle(fontSize: 13, height: 1.6),
-              code: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            ),
+            styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context))
+                .copyWith(
+                  p: const TextStyle(fontSize: 13, height: 1.6),
+                  code: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
           );
         }
         return Container(
@@ -396,7 +384,7 @@ class _TextPreview extends StatelessWidget {
           child: SingleChildScrollView(
             child: SelectableText(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 12,
                 height: 1.5,
