@@ -13,6 +13,7 @@ abstract class PermissionGrant with _$PermissionGrant {
     required String label,
     @Default('allow') String decision,
     @Default(true) bool persistent,
+    @Default('') String workspace,
     required DateTime createdAt,
     DateTime? expiresAt,
   }) = _PermissionGrant;

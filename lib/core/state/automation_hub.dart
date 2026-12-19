@@ -651,13 +651,9 @@ class AutomationHub {
         failed: true,
       );
     }
+    // The responder (the app's permission gate) records the chosen lifetime;
+    // a custom responder that does not store grants still returns its answer.
     final allowed = await responder(scope, reason, persistent);
-    permissions.remember(
-      scope,
-      reason.isEmpty ? 'agent request' : reason,
-      allowed,
-      persistent: persistent,
-    );
     return ToolResult(
       allowed
           ? 'Permission granted for $scope.'

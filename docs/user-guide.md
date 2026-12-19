@@ -105,9 +105,11 @@ to its model and checks the `expect` words. Details: `docs/rule-packs.md`.
   explicit approval when that setting is on. Approvals and denials happen in
   the execution layer (`ToolRunner`), not only the UI.
 - Stored grants (`mcp:<server>`, `command:<bin>`, `fs.write:<path>`, …) skip
-  repeated prompts; deny grants refuse before execution. Manage them in the
-  Automation panel → Permissions; every decision is listed in the audit trail
-  with CSV/JSON export (credentials and `$HOME` scrubbed).
+  repeated prompts; deny grants refuse before execution. The permission dialog
+  lets you allow **Once**, **This session**, **This project** (bound to the
+  workspace folder) or **Always**; session grants stay in memory only. Manage
+  grants in the Automation panel → Permissions; every decision is listed in the
+  audit trail with CSV/JSON export (credentials and `$HOME` scrubbed).
 
 ## Browser
 

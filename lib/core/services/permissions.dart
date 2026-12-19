@@ -168,7 +168,8 @@ class PermissionStore {
   }
 
   Map<String, dynamic> toJson() => {
-    'grants': grants.map((g) => g.toJson()).toList(),
+    // Session grants (persistent: false) live only in this process.
+    'grants': grants.where((g) => g.persistent).map((g) => g.toJson()).toList(),
     'audit': audit.take(200).toList(),
     'events': trail.take(maxTrail).map((e) => e.toJson()).toList(),
   };
@@ -197,16 +198,33 @@ class PermissionStore {
     return event;
   }
 
-  PermissionGrant? lookup(String scope) {
+  String _normalizeWorkspace(String path) {
+    var value = path.trim().replaceAll('\\', '/');
+    while (value.length > 1 && value.endsWith('/')) {
+      value = value.substring(0, value.length - 1);
+    }
+    return value;
+  }
+
+  /// [workspace] lets project-scoped grants match only their project. Grants
+  /// with an empty workspace (session/always) match any workspace.
+  PermissionGrant? lookup(String scope, {String workspace = ''}) {
+    final target = _normalizeWorkspace(workspace);
     for (final grant in grants.reversed) {
-      if (grant.active && grant.matches(scope)) return grant;
+      if (!grant.active || !grant.matches(scope)) continue;
+      if (grant.workspace.isNotEmpty &&
+          target.isNotEmpty &&
+          _normalizeWorkspace(grant.workspace) != target) {
+        continue;
+      }
+      return grant;
     }
     return null;
   }
 
   /// A stored decision wins; otherwise the caller decides whether to prompt.
-  PermissionDecision? preauthorized(String scope) {
-    final grant = lookup(scope);
+  PermissionDecision? preauthorized(String scope, {String workspace = ''}) {
+    final grant = lookup(scope, workspace: workspace);
     if (grant == null) return null;
     return PermissionDecision(
       grant.decision == 'allow',
@@ -219,6 +237,7 @@ class PermissionStore {
     String label,
     bool allowed, {
     bool persistent = true,
+    String workspace = '',
   }) {
     grants.add(
       PermissionGrant(
@@ -227,6 +246,7 @@ class PermissionStore {
         label: label,
         decision: allowed ? 'allow' : 'deny',
         persistent: persistent,
+        workspace: persistent ? _normalizeWorkspace(workspace) : '',
         createdAt: DateTime.now().toUtc(),
       ),
     );

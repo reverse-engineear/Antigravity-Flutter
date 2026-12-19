@@ -1555,7 +1555,9 @@ class _PermissionGateState extends State<PermissionGate> {
           builder: (context) => _PermissionDialog(
             scope: current.scope,
             reason: current.reason,
-            onDecision: (allowed) => widget.state.resolvePermission(allowed),
+            persistent: current.persistent,
+            onDecision: (allowed, duration) =>
+                widget.state.resolvePermissionChoice(allowed, duration),
           ),
         ).whenComplete(() => _shownFor = null);
       });
@@ -1564,16 +1566,32 @@ class _PermissionGateState extends State<PermissionGate> {
   }
 }
 
-class _PermissionDialog extends StatelessWidget {
+class _PermissionDialog extends StatefulWidget {
   final String scope;
   final String reason;
-  final void Function(bool) onDecision;
+  final bool persistent;
+  final void Function(bool allowed, String duration) onDecision;
 
   const _PermissionDialog({
     required this.scope,
     required this.reason,
+    required this.persistent,
     required this.onDecision,
   });
+
+  @override
+  State<_PermissionDialog> createState() => _PermissionDialogState();
+}
+
+class _PermissionDialogState extends State<_PermissionDialog> {
+  late String _duration = widget.persistent ? 'always' : 'session';
+
+  static const _labels = <String, String>{
+    'once': 'Once',
+    'session': 'This session',
+    'project': 'This project',
+    'always': 'Always',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -1597,20 +1615,55 @@ class _PermissionDialog extends StatelessWidget {
               border: Border.all(color: AgColors.border),
             ),
             child: SelectableText(
-              scope,
+              widget.scope,
               style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
             ),
           ),
-          if (reason.isNotEmpty) ...[
+          if (widget.reason.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Text(reason, style: const TextStyle(fontSize: 12, height: 1.5)),
+            Text(
+              widget.reason,
+              style: const TextStyle(fontSize: 12, height: 1.5),
+            ),
           ],
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Text(
+                'Allow for:',
+                style: TextStyle(fontSize: 12, color: AgColors.textDim),
+              ),
+              const SizedBox(width: 10),
+              DropdownButton<String>(
+                value: _duration,
+                dropdownColor: AgColors.surface,
+                style: const TextStyle(fontSize: 12.5),
+                items: [
+                  for (final entry in _labels.entries)
+                    DropdownMenuItem(
+                      value: entry.key,
+                      child: Text(entry.value),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _duration = value);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(switch (_duration) {
+            'once' => 'Allows this call only; the next call asks again.',
+            'session' => 'Remembered until Antigravity quits.',
+            'project' => 'Remembered for this workspace folder.',
+            _ => 'Remembered for every workspace on this machine.',
+          }, style: TextStyle(fontSize: 11, color: AgColors.textFaint)),
         ],
       ),
       actions: [
         TextButton(
           onPressed: () {
-            onDecision(false);
+            widget.onDecision(false, 'always');
             Navigator.pop(context);
           },
           style: TextButton.styleFrom(foregroundColor: AgColors.textDim),
@@ -1618,7 +1671,7 @@ class _PermissionDialog extends StatelessWidget {
         ),
         FilledButton(
           onPressed: () {
-            onDecision(true);
+            widget.onDecision(true, _duration);
             Navigator.pop(context);
           },
           style: FilledButton.styleFrom(backgroundColor: AgColors.accent),

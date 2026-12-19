@@ -13,6 +13,7 @@ _PermissionGrant _$PermissionGrantFromJson(Map<String, dynamic> json) =>
       label: json['label'] as String,
       decision: json['decision'] as String? ?? 'allow',
       persistent: json['persistent'] as bool? ?? true,
+      workspace: json['workspace'] as String? ?? '',
       createdAt: DateTime.parse(json['createdAt'] as String),
       expiresAt: json['expiresAt'] == null
           ? null
@@ -26,6 +27,7 @@ Map<String, dynamic> _$PermissionGrantToJson(_PermissionGrant instance) =>
       'label': instance.label,
       'decision': instance.decision,
       'persistent': instance.persistent,
+      'workspace': instance.workspace,
       'createdAt': instance.createdAt.toIso8601String(),
       'expiresAt': instance.expiresAt?.toIso8601String(),
     };
@@ -59,16 +61,16 @@ Map<String, dynamic> _$ScheduleItemToJson(_ScheduleItem instance) =>
     };
 
 _MemoryEntry _$MemoryEntryFromJson(Map<String, dynamic> json) => _MemoryEntry(
-      id: json['id'] as String,
-      text: json['text'] as String,
-      scope: json['scope'] as String? ?? 'workspace',
-      tags:
-          (json['tags'] as List<dynamic>?)?.map((e) => e as String).toList() ??
-              const <String>[],
-      createdAt: DateTime.parse(json['createdAt'] as String),
-      updatedAt: DateTime.parse(json['updatedAt'] as String),
-      uses: (json['uses'] as num?)?.toInt() ?? 0,
-    );
+  id: json['id'] as String,
+  text: json['text'] as String,
+  scope: json['scope'] as String? ?? 'workspace',
+  tags:
+      (json['tags'] as List<dynamic>?)?.map((e) => e as String).toList() ??
+      const <String>[],
+  createdAt: DateTime.parse(json['createdAt'] as String),
+  updatedAt: DateTime.parse(json['updatedAt'] as String),
+  uses: (json['uses'] as num?)?.toInt() ?? 0,
+);
 
 Map<String, dynamic> _$MemoryEntryToJson(_MemoryEntry instance) =>
     <String, dynamic>{
@@ -82,14 +84,14 @@ Map<String, dynamic> _$MemoryEntryToJson(_MemoryEntry instance) =>
     };
 
 _InboxItem _$InboxItemFromJson(Map<String, dynamic> json) => _InboxItem(
-      id: json['id'] as String,
-      title: json['title'] as String,
-      body: json['body'] as String? ?? '',
-      kind: json['kind'] as String? ?? 'note',
-      source: json['source'] as String? ?? '',
-      read: json['read'] as bool? ?? false,
-      createdAt: DateTime.parse(json['createdAt'] as String),
-    );
+  id: json['id'] as String,
+  title: json['title'] as String,
+  body: json['body'] as String? ?? '',
+  kind: json['kind'] as String? ?? 'note',
+  source: json['source'] as String? ?? '',
+  read: json['read'] as bool? ?? false,
+  createdAt: DateTime.parse(json['createdAt'] as String),
+);
 
 Map<String, dynamic> _$InboxItemToJson(_InboxItem instance) =>
     <String, dynamic>{

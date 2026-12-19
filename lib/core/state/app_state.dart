@@ -569,7 +569,10 @@ class AppState extends ChangeNotifier {
     String reason,
     bool persistent,
   ) async {
-    final stored = hub.permissions.preauthorized(scope);
+    final stored = hub.permissions.preauthorized(
+      scope,
+      workspace: settings.workspacePath,
+    );
     if (stored != null) return stored.allowed;
     final completer = Completer<bool>();
     pendingPermission = PendingPermission(scope, reason, persistent, completer);
@@ -582,15 +585,74 @@ class AppState extends ChangeNotifier {
     return allowed;
   }
 
+  /// Resolves a permission request. Kept for callers/tests that only have a
+  /// boolean: allow keeps the request's persistent default (or is a session
+  /// grant when the asker said non-persistent); deny is stored as before.
   void resolvePermission(bool allowed) {
     final request = pendingPermission;
     if (request == null) return;
-    hub.permissions.remember(
-      request.scope,
-      request.reason.isEmpty ? 'user decision' : request.reason,
-      allowed,
-      persistent: request.persistent,
-    );
+    resolvePermissionChoice(allowed, request.persistent ? 'always' : 'session');
+  }
+
+  /// Resolves with an explicit grant lifetime:
+  /// * `once` — allow this call only; nothing is stored.
+  /// * `session` — allow for this process; not written to disk.
+  /// * `project` — allow in this workspace folder; persisted with the folder.
+  /// * `always` — allow everywhere; persisted.
+  /// A denial is stored as before (persistent when requested).
+  void resolvePermissionChoice(bool allowed, String duration) {
+    final request = pendingPermission;
+    if (request == null) return;
+    final reason = request.reason.isEmpty ? 'user decision' : request.reason;
+    if (!allowed) {
+      hub.permissions.remember(
+        request.scope,
+        reason,
+        false,
+        persistent: request.persistent,
+      );
+    } else {
+      switch (duration) {
+        case 'once':
+          hub.permissions.record(
+            tool: '',
+            scope: request.scope,
+            action: 'allowed',
+            source: 'approval',
+            reason: 'allowed once: $reason',
+          );
+          hub.permissions.audit.insert(
+            0,
+            'allow once ${request.scope} · $reason',
+          );
+          if (hub.permissions.audit.length > 200) {
+            hub.permissions.audit.removeLast();
+          }
+          // Nothing is stored: the next call asks again.
+        case 'session':
+          hub.permissions.remember(
+            request.scope,
+            reason,
+            true,
+            persistent: false,
+          );
+        case 'project':
+          hub.permissions.remember(
+            request.scope,
+            reason,
+            true,
+            persistent: true,
+            workspace: settings.workspacePath,
+          );
+        default:
+          hub.permissions.remember(
+            request.scope,
+            reason,
+            true,
+            persistent: true,
+          );
+      }
+    }
     request.completer.complete(allowed);
     pendingPermission = null;
     _persist();
@@ -4497,7 +4559,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             if (_needsApproval(call) ||
                 (dangerous && settings.requireApprovalForDangerous)) {
               final scope = scopeForTool(call.name, call.args);
-              final storedDecision = hub.permissions.preauthorized(scope);
+              final storedDecision = hub.permissions.preauthorized(
+                scope,
+                workspace: settings.workspacePath,
+              );
               if (storedDecision != null && !storedDecision.allowed) {
                 call.status = ToolStatus.denied;
                 call.output = 'Denied by stored permission.';
