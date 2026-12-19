@@ -139,6 +139,16 @@ to its model and checks the `expect` words. Details: `docs/rule-packs.md`.
   patterns); redirects are re-checked after click/type/press/eval.
 - Downloads stage in a temp folder; the approval bar asks before moving them to
   `.antigravity/downloads`, and the Browser panel shows a download shelf.
+- **Browser Network** (Settings → Browser): set a browser proxy
+  (`host:port` or `http://host:port`; empty follows the Network permissions
+  proxy, loopback stays direct), proxy credentials and host-scoped HTTP basic
+  auth. Passwords go to the credential vault, are stripped from
+  `settings.json` and are only offered on matching challenges; other 401/407
+  challenges are cancelled. **Client certificates** accept http(s) origin
+  patterns plus an optional issuer CN; *Apply policy* writes Chromium's
+  `AutoSelectCertificateForUrls` managed policy on Linux (restart the browser
+  to pick it up) and reports a visible error when the policy directory is not
+  writable or the platform needs manual policy installation.
 - Chromium runtime is currently unverified on the PRoot host used for
   development (see `RELEASE_READINESS.md`).
 

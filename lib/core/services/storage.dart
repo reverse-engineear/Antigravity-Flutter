@@ -23,7 +23,7 @@ class Storage {
   final bool enforcePermissions;
 
   Storage({Directory? directory, this.enforcePermissions = true})
-      : _override = directory;
+    : _override = directory;
 
   Future<void> _ensure() async {
     if (_dir != null || _memory) return;
@@ -157,6 +157,8 @@ class SettingsStore {
       data['geminiApiKey'] = '';
       data['openaiApiKey'] = '';
       data['modelApiKeys'] = <String, String>{};
+      data['browserProxyPassword'] = '';
+      data['browserBasicAuthPassword'] = '';
     }
     return storage.writeJson('settings.json', data);
   }
@@ -178,8 +180,8 @@ class ConversationStore {
   }
 
   Future<void> save() => storage.writeJson('conversations.json', {
-        'conversations': conversations.map((c) => c.toJson()).toList(),
-      });
+    'conversations': conversations.map((c) => c.toJson()).toList(),
+  });
 }
 
 /// Thin wrapper that lets the agent loop be paused/stopped from the UI.

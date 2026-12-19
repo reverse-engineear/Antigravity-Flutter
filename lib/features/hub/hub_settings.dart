@@ -131,6 +131,9 @@ class HubSettingsModal extends StatefulWidget {
     (7, 'Persistent profile', 'browser cookies logins profile'),
     (7, 'Profile directory', 'browser profile path'),
     (7, 'Chromium executable', 'browser path'),
+    (7, 'Browser proxy', 'http proxy authentication'),
+    (7, 'Basic authentication', 'http auth login password'),
+    (7, 'Client certificates', 'tls mutual auth autoselectcertificateforurls'),
   ];
 
   /// Index of a named settings page, so callers do not hard-code positions.
@@ -3149,6 +3152,44 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         ),
       ],
     ),
+    _section('Browser Network'),
+    HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Browser proxy',
+          description: _browserProxySummary(),
+          descriptionMaxLines: 3,
+          trailing: HubGhostButton(label: 'Edit', onTap: _editBrowserProxy),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Basic authentication',
+          description: _browserBasicAuthSummary(),
+          descriptionMaxLines: 3,
+          trailing: HubGhostButton(label: 'Edit', onTap: _editBrowserBasicAuth),
+        ),
+        _divider(),
+        HubSettingRow(
+          label: 'Client certificates',
+          description: _browserClientCertificateSummary(),
+          descriptionMaxLines: 3,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              HubGhostButton(
+                label: 'Edit',
+                onTap: _editBrowserClientCertificates,
+              ),
+              const SizedBox(width: 6),
+              HubGhostButton(
+                label: 'Apply policy',
+                onTap: _applyBrowserClientCertificatePolicy,
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
     _section('Local Browser Session'),
     HubCard(
       children: [
@@ -3917,6 +3958,249 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       widget.state.setBrowserProfileDir(value.trim());
       setState(() {});
     }
+  }
+
+  String _browserProxySummary() {
+    final info = widget.state.browserProxyConfig;
+    if (info.invalid.isNotEmpty) return info.invalid;
+    if (widget.state.settings.browserProxy.trim().isEmpty) {
+      return info.proxy.isEmpty
+          ? 'Direct connection. Empty follows the Network permissions proxy.'
+          : 'Following the Network permissions proxy: ${info.proxy}. '
+                'Loopback stays direct.';
+    }
+    final user = widget.state.settings.browserProxyUsername.trim();
+    return 'Proxy ${info.proxy}${user.isEmpty ? '' : ' as $user'}. '
+        'Loopback stays direct; credentials are offered on proxy auth '
+        'challenges.';
+  }
+
+  String _browserBasicAuthSummary() {
+    final hosts = widget.state.settings.browserBasicAuthHosts.trim();
+    final user = widget.state.settings.browserBasicAuthUsername.trim();
+    if (hosts.isEmpty || user.isEmpty) {
+      return 'No HTTP basic-auth credentials. Add host patterns and a '
+          'username to answer 401 challenges automatically.';
+    }
+    return 'User $user for: ${hosts.replaceAll(RegExp(r'[\n,]+'), ', ')}. '
+        'Other hosts are cancelled instead of prompting.';
+  }
+
+  String _browserClientCertificateSummary() {
+    final urls = widget.state.settings.browserClientCertificateUrls.trim();
+    if (urls.isEmpty) {
+      return 'No auto-selected client certificates. Add http(s) origin '
+          'patterns and apply Chromium\'s AutoSelectCertificateForUrls policy.';
+    }
+    final issuer = widget.state.settings.browserClientCertificateIssuer.trim();
+    final patterns = urls
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty && !line.startsWith('#'))
+        .length;
+    return '$patterns origin pattern${patterns == 1 ? '' : 's'}'
+        '${issuer.isEmpty ? '' : ' · issuer CN $issuer'}. '
+        'Apply writes the Chromium managed policy for Linux.';
+  }
+
+  Future<void> _editBrowserProxy() async {
+    final proxy = TextEditingController(
+      text: widget.state.settings.browserProxy,
+    );
+    final username = TextEditingController(
+      text: widget.state.settings.browserProxyUsername,
+    );
+    final password = TextEditingController(
+      text: widget.state.settings.browserProxyPassword,
+    );
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Browser proxy',
+        subtitle:
+            'host:port or http://host:port. Leave empty to follow the Network '
+            'permissions proxy. Proxy URLs with embedded credentials are '
+            'rejected; use the fields below so the password goes to the '
+            'credential vault.',
+        children: [
+          TextField(
+            controller: proxy,
+            autofocus: true,
+            style: hubText(13).copyWith(fontFamily: 'monospace'),
+            decoration: _fieldDecoration('127.0.0.1:8080'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: username,
+            style: hubText(13),
+            decoration: _fieldDecoration('Proxy username (optional)'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: password,
+            obscureText: true,
+            style: hubText(13),
+            decoration: _fieldDecoration('Proxy password (optional)'),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(false),
+          ),
+          HubPrimaryButton(
+            label: 'Save',
+            onTap: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    final proxyValue = proxy.text;
+    final userValue = username.text;
+    final passValue = password.text;
+    proxy.dispose();
+    username.dispose();
+    password.dispose();
+    if (saved == true) {
+      widget.state.setBrowserProxy(proxyValue);
+      widget.state.setBrowserProxyCredentials(
+        username: userValue,
+        password: passValue,
+      );
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _editBrowserBasicAuth() async {
+    final hosts = TextEditingController(
+      text: widget.state.settings.browserBasicAuthHosts,
+    );
+    final username = TextEditingController(
+      text: widget.state.settings.browserBasicAuthUsername,
+    );
+    final password = TextEditingController(
+      text: widget.state.settings.browserBasicAuthPassword,
+    );
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'HTTP basic authentication',
+        subtitle:
+            'One host pattern per line or comma: example.com, *.example.com, '
+            'example.com:8443. Credentials are only sent to matching 401 '
+            'challenges; other hosts are cancelled. Password is stored in the '
+            'credential vault.',
+        children: [
+          TextField(
+            controller: hosts,
+            maxLines: 3,
+            style: hubText(12).copyWith(fontFamily: 'monospace'),
+            decoration: _fieldDecoration('example.com\n*.internal.test'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: username,
+            style: hubText(13),
+            decoration: _fieldDecoration('Username'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: password,
+            obscureText: true,
+            style: hubText(13),
+            decoration: _fieldDecoration('Password'),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(false),
+          ),
+          HubPrimaryButton(
+            label: 'Save',
+            onTap: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    final hostValue = hosts.text;
+    final userValue = username.text;
+    final passValue = password.text;
+    hosts.dispose();
+    username.dispose();
+    password.dispose();
+    if (saved == true) {
+      widget.state.setBrowserBasicAuth(
+        hosts: hostValue,
+        username: userValue,
+        password: passValue,
+      );
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _editBrowserClientCertificates() async {
+    final urls = TextEditingController(
+      text: widget.state.settings.browserClientCertificateUrls,
+    );
+    final issuer = TextEditingController(
+      text: widget.state.settings.browserClientCertificateIssuer,
+    );
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => HubDialog(
+        title: 'Client certificates',
+        subtitle:
+            'One http(s) origin pattern per line (https://example.com or '
+            'https://[*.]example.com). Apply writes Chromium\'s '
+            'AutoSelectCertificateForUrls managed policy so the installed '
+            'client certificate is selected without a prompt. The certificate '
+            'itself must already be in the OS/browser certificate store.',
+        children: [
+          TextField(
+            controller: urls,
+            autofocus: true,
+            maxLines: 4,
+            style: hubText(12).copyWith(fontFamily: 'monospace'),
+            decoration: _fieldDecoration('https://internal.example.com'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: issuer,
+            style: hubText(13),
+            decoration: _fieldDecoration('Issuer CN filter (optional)'),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(false),
+          ),
+          HubPrimaryButton(
+            label: 'Save',
+            onTap: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+    final urlValue = urls.text;
+    final issuerValue = issuer.text;
+    urls.dispose();
+    issuer.dispose();
+    if (saved == true) {
+      widget.state.setBrowserClientCertificateUrls(urlValue);
+      widget.state.setBrowserClientCertificateIssuer(issuerValue);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _applyBrowserClientCertificatePolicy() async {
+    final message = await widget.state.applyBrowserClientCertificatePolicy();
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
+    setState(() {});
   }
 
   Future<void> _editBrowserPath() async {

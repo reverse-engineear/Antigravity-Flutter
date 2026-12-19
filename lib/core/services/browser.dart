@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'browser_network.dart';
 import 'egress.dart';
 
 /// Minimal Chrome DevTools Protocol transport. The browser subagent talks to a
@@ -75,6 +76,16 @@ class BrowserConfig {
   /// `host:port` proxy for Chromium's network stack, empty for direct access.
   final String proxy;
 
+  /// Optional proxy authentication (offered on CDP `Fetch.authRequired`
+  /// challenges whose source is Proxy).
+  final String proxyUsername;
+  final String proxyPassword;
+
+  /// Optional HTTP basic-auth auto-fill for the listed host patterns.
+  final List<String> basicAuthHostPatterns;
+  final String basicAuthUsername;
+  final String basicAuthPassword;
+
   const BrowserConfig({
     this.workspace = '',
     this.executable = '',
@@ -85,7 +96,15 @@ class BrowserConfig {
     this.persistentProfile = false,
     this.profileDir = '',
     this.proxy = '',
+    this.proxyUsername = '',
+    this.proxyPassword = '',
+    this.basicAuthHostPatterns = const [],
+    this.basicAuthUsername = '',
+    this.basicAuthPassword = '',
   });
+
+  bool get hasProxyCredentials => proxyUsername.trim().isNotEmpty;
+  bool get hasBasicAuthCredentials => basicAuthUsername.trim().isNotEmpty;
 
   BrowserConfig copyWith({
     String? workspace,
@@ -94,6 +113,11 @@ class BrowserConfig {
     bool? persistentProfile,
     String? profileDir,
     String? proxy,
+    String? proxyUsername,
+    String? proxyPassword,
+    List<String>? basicAuthHostPatterns,
+    String? basicAuthUsername,
+    String? basicAuthPassword,
   }) => BrowserConfig(
     workspace: workspace ?? this.workspace,
     executable: executable ?? this.executable,
@@ -104,7 +128,40 @@ class BrowserConfig {
     persistentProfile: persistentProfile ?? this.persistentProfile,
     profileDir: profileDir ?? this.profileDir,
     proxy: proxy ?? this.proxy,
+    proxyUsername: proxyUsername ?? this.proxyUsername,
+    proxyPassword: proxyPassword ?? this.proxyPassword,
+    basicAuthHostPatterns: basicAuthHostPatterns ?? this.basicAuthHostPatterns,
+    basicAuthUsername: basicAuthUsername ?? this.basicAuthUsername,
+    basicAuthPassword: basicAuthPassword ?? this.basicAuthPassword,
   );
+}
+
+/// Builds Chromium's launch arguments so proxy/headless/profile behaviour can
+/// be tested without starting a browser.
+List<String> browserLaunchArgs(
+  BrowserConfig config, {
+  required bool noSandbox,
+  required Directory userDataDir,
+}) {
+  final proxy = config.proxy.trim();
+  return [
+    '--remote-debugging-port=0',
+    '--user-data-dir=${userDataDir.path}',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-background-networking',
+    '--disable-sync',
+    '--disable-default-apps',
+    '--disable-extensions',
+    '--window-size=${config.width},${config.height}',
+    if (noSandbox) '--no-sandbox',
+    if (proxy.isNotEmpty) '--proxy-server=http://$proxy',
+    if (proxy.isNotEmpty) '--proxy-bypass-list=localhost;127.0.0.1;[::1]',
+    if (config.headless) '--headless=new',
+    if (config.headless) '--hide-scrollbars',
+    if (config.headless) '--mute-audio',
+    'about:blank',
+  ];
 }
 
 /// Locates a Chromium-family browser. An explicit path (setting or
@@ -324,6 +381,12 @@ class BrowserSession {
   final List<BrowserConsoleEntry> console = [];
   final List<BrowserDownload> downloads = [];
   final List<BrowserNetworkEntry> network = [];
+
+  /// HTTP auth challenges answered or cancelled through CDP. Exposed for
+  /// diagnostics and tests.
+  final List<String> authChallenges = [];
+  int authProvided = 0;
+  int authCancelled = 0;
   final Map<int, Completer<Map<String, dynamic>>> _pending = {};
   StreamSubscription<Map<String, dynamic>>? _subscription;
   Completer<void>? _load;
@@ -379,26 +442,13 @@ class BrowserSession {
     if (persistent && !await userData.exists()) {
       await userData.create(recursive: true);
     }
-    final args = <String>[
-      '--remote-debugging-port=0',
-      '--user-data-dir=${userData.path}',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--disable-background-networking',
-      '--disable-sync',
-      '--disable-default-apps',
-      '--disable-extensions',
-      '--window-size=${config.width},${config.height}',
-      // Chrome refuses to start as root without this; containers and CI run as
-      // root, where the sandbox cannot be set up anyway.
-      if (await _needsNoSandbox()) '--no-sandbox',
-      if (config.proxy.trim().isNotEmpty)
-        '--proxy-server=http://${config.proxy.trim()}',
-      if (config.headless) '--headless=new',
-      if (config.headless) '--hide-scrollbars',
-      if (config.headless) '--mute-audio',
-      'about:blank',
-    ];
+    // Chrome refuses to start as root without --no-sandbox; containers and CI
+    // run as root, where the sandbox cannot be set up anyway.
+    final args = browserLaunchArgs(
+      config,
+      noSandbox: await _needsNoSandbox(),
+      userDataDir: userData,
+    );
     final process = await Process.start(executable, args);
 
     final devTools = Completer<Uri>();
@@ -515,13 +565,26 @@ class BrowserSession {
     await _send('Log.enable');
     await _send('DOM.enable');
     await _send('Network.enable');
-    if (requestPolicy != null) {
-      await _send('Fetch.enable', {
-        'patterns': [
-          {'urlPattern': '*', 'requestStage': 'Request'},
-        ],
-      });
-    }
+    await _enableFetch();
+  }
+
+  bool get _interceptsRequests =>
+      requestPolicy != null ||
+      config.hasProxyCredentials ||
+      config.hasBasicAuthCredentials;
+
+  /// Enables CDP Fetch interception. Request-stage interception carries the
+  /// egress policy; `handleAuthRequests` routes basic and proxy challenges to
+  /// [BrowserConfig] credentials instead of a native prompt.
+  Future<void> _enableFetch() async {
+    if (!_interceptsRequests) return;
+    await _send('Fetch.enable', {
+      'patterns': [
+        {'urlPattern': '*', 'requestStage': 'Request'},
+      ],
+      if (config.hasProxyCredentials || config.hasBasicAuthCredentials)
+        'handleAuthRequests': true,
+    });
   }
 
   /// Browser-level commands (`Target.*`, `Browser.*`) must not carry the
@@ -612,6 +675,7 @@ class BrowserSession {
     await _send('Log.enable');
     await _send('DOM.enable');
     await _send('Network.enable');
+    await _enableFetch();
   }
 
   /// Opens a new tab, makes it the active one and optionally navigates.
@@ -945,6 +1009,61 @@ class BrowserSession {
     );
   }
 
+  void _handleAuthChallenge(Map<String, dynamic> params) {
+    final requestId = params['requestId']?.toString() ?? '';
+    final challenge = params['authChallenge'] is Map
+        ? (params['authChallenge'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+    final source = challenge['source']?.toString() ?? 'Server';
+    final origin = challenge['origin']?.toString() ?? '';
+    final request = params['request'] is Map
+        ? (params['request'] as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+    final requestUrl = request['url']?.toString() ?? '';
+    final challengeUri = Uri.tryParse(origin) ?? Uri.tryParse(requestUrl);
+    authChallenges.add(
+      '$source ${challengeUri?.host ?? origin}'
+      '${challengeUri != null && challengeUri.hasPort ? ':${challengeUri.port}' : ''}',
+    );
+    String? username;
+    String? password;
+    if (source == 'Proxy') {
+      if (config.hasProxyCredentials) {
+        username = config.proxyUsername;
+        password = config.proxyPassword;
+      }
+    } else if (config.hasBasicAuthCredentials) {
+      final rules = parseBrowserAuthHosts(
+        config.basicAuthHostPatterns.join('\n'),
+      );
+      if (browserAuthHostMatches(rules, challengeUri)) {
+        username = config.basicAuthUsername;
+        password = config.basicAuthPassword;
+      }
+    }
+    if (username != null) {
+      authProvided++;
+      unawaited(
+        _send('Fetch.continueWithAuth', {
+          'requestId': requestId,
+          'authChallengeResponse': {
+            'response': 'ProvideCredentials',
+            'username': username,
+            'password': password ?? '',
+          },
+        }).catchError((_) => <String, dynamic>{}),
+      );
+    } else {
+      authCancelled++;
+      unawaited(
+        _send('Fetch.continueWithAuth', {
+          'requestId': requestId,
+          'authChallengeResponse': {'response': 'CancelAuth'},
+        }).catchError((_) => <String, dynamic>{}),
+      );
+    }
+  }
+
   void _onMessage(Map<String, dynamic> message) {
     final id = (message['id'] as num?)?.toInt();
     if (id != null) {
@@ -978,12 +1097,15 @@ class BrowserSession {
               : '';
           final uri = Uri.tryParse(rawUrl);
           EgressDecision decision;
-          if (uri == null) {
+          final policy = requestPolicy;
+          if (policy == null) {
+            decision = const EgressDecision.allow();
+          } else if (uri == null) {
             decision = EgressDecision.deny('Invalid request URL: $rawUrl');
           } else if (uri.scheme != 'http' && uri.scheme != 'https') {
             decision = const EgressDecision.allow();
           } else {
-            decision = requestPolicy!(uri);
+            decision = policy(uri);
           }
           if (decision.allowed) {
             unawaited(
@@ -1002,6 +1124,11 @@ class BrowserSession {
               }).catchError((_) => <String, dynamic>{}),
             );
           }
+        }
+      case 'Fetch.authRequired':
+        final params = message['params'];
+        if (params is Map) {
+          _handleAuthChallenge(params.cast<String, dynamic>());
         }
       case 'Page.loadEventFired':
         _load?.complete();

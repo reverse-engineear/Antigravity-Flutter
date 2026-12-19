@@ -78,7 +78,13 @@ class LibSecretBackend implements SecretBackend {
   Future<bool> probe() async {
     if (!Platform.isLinux) return false;
     try {
-      final result = await _run(['lookup', 'service', _service, 'account', '__probe__']);
+      final result = await _run([
+        'lookup',
+        'service',
+        _service,
+        'account',
+        '__probe__',
+      ]);
       final code = result.exitCode;
       if (code == 0 || code == 1) return true;
       final err = result.stderr.toString().toLowerCase();
@@ -91,8 +97,13 @@ class LibSecretBackend implements SecretBackend {
   @override
   Future<String?> read(String key) async {
     try {
-      final result =
-          await _run(['lookup', 'service', _service, 'account', key]);
+      final result = await _run([
+        'lookup',
+        'service',
+        _service,
+        'account',
+        key,
+      ]);
       if (result.exitCode != 0) return null;
       return result.stdout.toString();
     } catch (_) {
@@ -103,18 +114,15 @@ class LibSecretBackend implements SecretBackend {
   @override
   Future<bool> write(String key, String value) async {
     try {
-      final result = await _run(
-        [
-          'store',
-          '--label',
-          'Antigravity: $key',
-          'service',
-          _service,
-          'account',
-          key,
-        ],
-        stdin: value,
-      );
+      final result = await _run([
+        'store',
+        '--label',
+        'Antigravity: $key',
+        'service',
+        _service,
+        'account',
+        key,
+      ], stdin: value);
       return result.exitCode == 0;
     } catch (_) {
       return false;
@@ -124,8 +132,7 @@ class LibSecretBackend implements SecretBackend {
   @override
   Future<bool> delete(String key) async {
     try {
-      final result =
-          await _run(['clear', 'service', _service, 'account', key]);
+      final result = await _run(['clear', 'service', _service, 'account', key]);
       return result.exitCode == 0;
     } catch (_) {
       return false;
@@ -157,10 +164,14 @@ class MacKeychainBackend implements SecretBackend {
   @override
   Future<String?> read(String key) async {
     try {
-      final result = await Process.run(
-        'security',
-        ['find-generic-password', '-s', _service, '-a', key, '-w'],
-      );
+      final result = await Process.run('security', [
+        'find-generic-password',
+        '-s',
+        _service,
+        '-a',
+        key,
+        '-w',
+      ]);
       if (result.exitCode != 0) return null;
       return result.stdout.toString().trim();
     } catch (_) {
@@ -190,10 +201,13 @@ class MacKeychainBackend implements SecretBackend {
   @override
   Future<bool> delete(String key) async {
     try {
-      final result = await Process.run(
-        'security',
-        ['delete-generic-password', '-s', _service, '-a', key],
-      );
+      final result = await Process.run('security', [
+        'delete-generic-password',
+        '-s',
+        _service,
+        '-a',
+        key,
+      ]);
       return result.exitCode == 0;
     } catch (_) {
       return false;
@@ -229,10 +243,13 @@ class FileSecretBackend implements SecretBackend {
 
   Future<String?> _key(bool create) async {
     final existing = await storage.readText(_keyName);
-    if (existing != null && existing.trim().length >= 32) return existing.trim();
+    if (existing != null && existing.trim().length >= 32)
+      return existing.trim();
     if (!create) return null;
     final random = Random.secure();
-    final key = base64Encode(List<int>.generate(32, (_) => random.nextInt(256)));
+    final key = base64Encode(
+      List<int>.generate(32, (_) => random.nextInt(256)),
+    );
     await storage.writeText(_keyName, key);
     return key;
   }
@@ -373,8 +390,10 @@ class FileSecretBackend implements SecretBackend {
     if (useOpenssl) {
       try {
         if (await _key(true) == null) return false;
-        final encrypted =
-            await _encryptWith(value, '${storage.directoryPath}/$_keyName');
+        final encrypted = await _encryptWith(
+          value,
+          '${storage.directoryPath}/$_keyName',
+        );
         if (encrypted == null) return false;
         stored = encrypted;
       } catch (_) {
@@ -406,7 +425,7 @@ class SecretVault {
   bool _loaded = false;
 
   SecretVault(this.storage, {List<SecretBackend>? backends})
-      : _overrideBackends = backends;
+    : _overrideBackends = backends;
 
   bool get initialized => _initialized;
 
@@ -428,7 +447,8 @@ class SecretVault {
   Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
-    final candidates = _overrideBackends ??
+    final candidates =
+        _overrideBackends ??
         <SecretBackend>[
           LibSecretBackend(),
           MacKeychainBackend(),
@@ -525,6 +545,8 @@ class SecretVault {
     final entries = <String, String>{
       'geminiApiKey': settings.geminiApiKey,
       'openaiApiKey': settings.openaiApiKey,
+      'browserProxyPassword': settings.browserProxyPassword,
+      'browserBasicAuthPassword': settings.browserBasicAuthPassword,
       for (final entry in settings.modelApiKeys.entries)
         'modelApiKeys.${entry.key}': entry.value,
     };
@@ -536,6 +558,12 @@ class SecretVault {
         moved++;
         if (entry.key == 'geminiApiKey') settings.geminiApiKey = '';
         if (entry.key == 'openaiApiKey') settings.openaiApiKey = '';
+        if (entry.key == 'browserProxyPassword') {
+          settings.browserProxyPassword = '';
+        }
+        if (entry.key == 'browserBasicAuthPassword') {
+          settings.browserBasicAuthPassword = '';
+        }
         if (entry.key.startsWith('modelApiKeys.')) {
           settings.modelApiKeys.remove(entry.key.substring(13));
         }
@@ -572,6 +600,13 @@ class SecretVault {
     }
     if (settings.openaiApiKey.trim().isEmpty) {
       settings.openaiApiKey = _cache['openaiApiKey'] ?? '';
+    }
+    if (settings.browserProxyPassword.trim().isEmpty) {
+      settings.browserProxyPassword = _cache['browserProxyPassword'] ?? '';
+    }
+    if (settings.browserBasicAuthPassword.trim().isEmpty) {
+      settings.browserBasicAuthPassword =
+          _cache['browserBasicAuthPassword'] ?? '';
     }
     for (final entry in _cache.entries) {
       if (!entry.key.startsWith('modelApiKeys.')) continue;

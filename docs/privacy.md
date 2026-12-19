@@ -47,7 +47,12 @@ Only what a feature needs:
   `id_rsa` are masked as before. The setting *Scan files for secrets* controls
   the content scan; masking never alters the file on disk.
 - **Web fetch and browser.** The URLs the agent opens, plus normal browser
-  requests. Pages can see your IP address.
+  requests. Pages can see your IP address. If you configure a browser proxy or
+  HTTP basic authentication, the proxy/basic-auth credentials are stored in the
+  credential vault and sent only to the configured proxy or matching host
+  patterns; client-certificate selection uses the certificate already in the
+  operating system/browser store via Chromium's AutoSelectCertificateForUrls
+  policy.
 - **Update check.** A request to the configured manifest URL returns the latest
   version and a download URL. It carries no usage data.
 - **MCP servers.** Local servers run as child processes on this machine. Remote

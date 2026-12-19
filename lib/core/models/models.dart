@@ -1807,6 +1807,21 @@ class AppSettings {
   /// `<workspace>/.antigravity/browser-profile`), keeping cookies and logins.
   bool browserPersistentProfile;
   String browserProfileDir;
+
+  /// Browser network configuration (EDT-13). Empty [browserProxy] follows the
+  /// egress proxy; proxy/basic-auth passwords are stored in the credential
+  /// vault and stripped from settings.json when a vault is active.
+  String browserProxy;
+  String browserProxyUsername;
+  String browserProxyPassword;
+  String browserBasicAuthHosts;
+  String browserBasicAuthUsername;
+  String browserBasicAuthPassword;
+
+  /// Chromium AutoSelectCertificateForUrls patterns (one http(s) origin per
+  /// line) and an optional issuer common-name filter for client certificates.
+  String browserClientCertificateUrls;
+  String browserClientCertificateIssuer;
   String globalRules;
   bool completionEnabled;
   bool formatOnSave;
@@ -1976,6 +1991,14 @@ class AppSettings {
     this.browserBlockedDomains = '',
     this.browserPersistentProfile = false,
     this.browserProfileDir = '',
+    this.browserProxy = '',
+    this.browserProxyUsername = '',
+    this.browserProxyPassword = '',
+    this.browserBasicAuthHosts = '',
+    this.browserBasicAuthUsername = '',
+    this.browserBasicAuthPassword = '',
+    this.browserClientCertificateUrls = '',
+    this.browserClientCertificateIssuer = '',
     this.globalRules = '',
     this.completionEnabled = true,
     this.formatOnSave = true,
@@ -2067,6 +2090,14 @@ class AppSettings {
     'browserBlockedDomains': browserBlockedDomains,
     'browserPersistentProfile': browserPersistentProfile,
     'browserProfileDir': browserProfileDir,
+    'browserProxy': browserProxy,
+    'browserProxyUsername': browserProxyUsername,
+    'browserProxyPassword': browserProxyPassword,
+    'browserBasicAuthHosts': browserBasicAuthHosts,
+    'browserBasicAuthUsername': browserBasicAuthUsername,
+    'browserBasicAuthPassword': browserBasicAuthPassword,
+    'browserClientCertificateUrls': browserClientCertificateUrls,
+    'browserClientCertificateIssuer': browserClientCertificateIssuer,
     'globalRules': globalRules,
     'completionEnabled': completionEnabled,
     'formatOnSave': formatOnSave,
@@ -2168,6 +2199,16 @@ class AppSettings {
     browserPersistentProfile:
         json['browserPersistentProfile'] as bool? ?? false,
     browserProfileDir: json['browserProfileDir'] as String? ?? '',
+    browserProxy: json['browserProxy'] as String? ?? '',
+    browserProxyUsername: json['browserProxyUsername'] as String? ?? '',
+    browserProxyPassword: json['browserProxyPassword'] as String? ?? '',
+    browserBasicAuthHosts: json['browserBasicAuthHosts'] as String? ?? '',
+    browserBasicAuthUsername: json['browserBasicAuthUsername'] as String? ?? '',
+    browserBasicAuthPassword: json['browserBasicAuthPassword'] as String? ?? '',
+    browserClientCertificateUrls:
+        json['browserClientCertificateUrls'] as String? ?? '',
+    browserClientCertificateIssuer:
+        json['browserClientCertificateIssuer'] as String? ?? '',
     globalRules: json['globalRules'] as String? ?? '',
     completionEnabled: json['completionEnabled'] as bool? ?? true,
     formatOnSave: json['formatOnSave'] as bool? ?? true,

@@ -8,6 +8,7 @@ import '../services/artifacts.dart';
 import '../services/untrusted.dart';
 import '../services/workspace_health.dart';
 import '../services/browser.dart';
+import '../services/browser_network.dart';
 import '../services/browser_policy.dart';
 import '../services/checkpoints.dart';
 import '../services/command_policy.dart';
@@ -775,6 +776,8 @@ class AppState extends ChangeNotifier {
     redactor.registerAll([
       settings.geminiApiKey,
       settings.openaiApiKey,
+      settings.browserProxyPassword,
+      settings.browserBasicAuthPassword,
       ...settings.modelApiKeys.values,
       for (final server in settings.mcpServers) ...server.headers.values,
       for (final server in settings.mcpServers) ...server.env.values,
@@ -3117,6 +3120,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       final profileDir = settings.browserProfileDir.trim().isNotEmpty
           ? settings.browserProfileDir.trim()
           : '${_workspacePath()}/.antigravity/browser-profile';
+      final proxy = browserProxyConfig;
+      if (proxy.invalid.isNotEmpty) {
+        throw BrowserException(proxy.invalid);
+      }
       final session = await BrowserSession.launch(
         BrowserConfig(
           workspace: _artifactWorkspace,
@@ -3124,7 +3131,17 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           headless: settings.browserHeadless,
           persistentProfile: settings.browserPersistentProfile,
           profileDir: profileDir,
-          proxy: egressPolicy.proxy,
+          proxy: proxy.proxy,
+          proxyUsername: settings.browserProxyUsername.trim(),
+          proxyPassword: settings.browserProxyPassword,
+          basicAuthHostPatterns: [
+            for (final line in settings.browserBasicAuthHosts.split(
+              RegExp(r'[\n,]'),
+            ))
+              if (line.trim().isNotEmpty) line.trim(),
+          ],
+          basicAuthUsername: settings.browserBasicAuthUsername.trim(),
+          basicAuthPassword: settings.browserBasicAuthPassword,
         ),
         requestPolicy: (uri) => egressPolicy.check(uri, tool: 'browser'),
         onRequestDecision: (uri, decision) {
@@ -3228,6 +3245,75 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     settings.browserProfileDir = value.trim();
     _persist();
     notifyListeners();
+  }
+
+  BrowserProxyConfig get browserProxyConfig => BrowserProxyConfig.resolve(
+    configured: settings.browserProxy,
+    fallback: egressPolicy.proxy,
+  );
+
+  void setBrowserProxy(String value) {
+    settings.browserProxy = value.trim();
+    _persist();
+    unawaited(closeBrowser());
+    notifyListeners();
+  }
+
+  void setBrowserProxyCredentials({String? username, String? password}) {
+    if (username != null) {
+      settings.browserProxyUsername = username.trim();
+    }
+    if (password != null) {
+      settings.browserProxyPassword = password;
+      unawaited(storeSecret('browserProxyPassword', password.trim()));
+    }
+    _persist();
+    unawaited(closeBrowser());
+    notifyListeners();
+  }
+
+  void setBrowserBasicAuth({
+    String? hosts,
+    String? username,
+    String? password,
+  }) {
+    if (hosts != null) settings.browserBasicAuthHosts = hosts.trim();
+    if (username != null) {
+      settings.browserBasicAuthUsername = username.trim();
+    }
+    if (password != null) {
+      settings.browserBasicAuthPassword = password;
+      unawaited(storeSecret('browserBasicAuthPassword', password.trim()));
+    }
+    _persist();
+    unawaited(closeBrowser());
+    notifyListeners();
+  }
+
+  void setBrowserClientCertificateUrls(String value) {
+    settings.browserClientCertificateUrls = value.trim();
+    _persist();
+    notifyListeners();
+  }
+
+  void setBrowserClientCertificateIssuer(String value) {
+    settings.browserClientCertificateIssuer = value.trim();
+    _persist();
+    notifyListeners();
+  }
+
+  /// Writes or clears the Chromium AutoSelectCertificateForUrls policy.
+  /// [paths] is injectable for tests.
+  Future<String> applyBrowserClientCertificatePolicy({
+    List<String>? paths,
+  }) async {
+    final result = await syncAutoSelectCertificatePolicy(
+      patterns: settings.browserClientCertificateUrls,
+      issuerCommonName: settings.browserClientCertificateIssuer,
+      paths: paths,
+    );
+    notifyListeners();
+    return result.message;
   }
 
   /// Asks the user before a browser download is moved into the workspace.
