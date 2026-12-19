@@ -14,8 +14,7 @@ the coverage floor moves.
 | Release | `test/release_test.dart` | Version strings, pubspec consistency, packaging metadata. | fast |
 | Host verification | `tool/*.dart`, `tool/*.sh` | Things a test binary cannot prove: Chromium rendering, install/upgrade, sandbox canaries. | minutes |
 
-There is no `integration_test/` yet. Until it exists, the host scripts in
-`tool/` carry the end-to-end evidence and the audit reports record their output.
+| Integration | `integration_test/app_test.dart` | The real shell on Linux under Xvfb: cold start, opening a workspace, a prompt against a real loopback OpenAI-compatible provider, tool approval through the bar, and the interrupted-run recovery banner. | ~1 min (debug build) |
 
 ## Rules
 
@@ -96,4 +95,7 @@ python3 tool/check_coverage.py coverage/lcov.info --total 51 --core 74
 flutter build linux --release --no-pub
 tool/package_linux.sh --skip-build
 xvfb-run -a tool/test_install.sh dist/antigravity-*-linux-*.tar.gz
+xvfb-run -a flutter test integration_test/app_test.dart -d linux --no-pub
+xvfb-run -a flutter drive --driver=test_driver/integration_test.dart \
+  --target=integration_test/app_test.dart -d linux --no-pub
 ```

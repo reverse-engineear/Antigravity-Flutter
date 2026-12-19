@@ -44,6 +44,8 @@ jobs:
       - run: flutter pub get
       - name: Unit, widget and integration-level tests
         run: flutter test --coverage
+      - name: Integration test (Linux, Xvfb)
+        run: xvfb-run -a flutter test integration_test/app_test.dart -d linux --no-pub
       - name: Coverage floors
         run: python3 tool/check_coverage.py coverage/lcov.info --total 51 --core 74
       - name: Upload coverage
