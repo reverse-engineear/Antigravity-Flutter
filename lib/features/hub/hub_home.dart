@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../../core/models/models.dart';
 import '../../core/services/diagnostics.dart';
 import '../../core/state/app_state.dart';
+import '../../core/services/locale.dart';
 import '../../core/services/startup.dart';
 import 'hub_error.dart';
 import 'hub_ui.dart';
@@ -412,9 +413,10 @@ class _EmptyState extends StatelessWidget {
     final returning =
         conversationMode &&
         state.conversations.any((c) => c.messages.isNotEmpty);
+    final l10n = appL10n(context);
     final greeting = returning
-        ? 'Welcome back, $first. Where should we pick up?'
-        : 'Hey $first, what should we build today?';
+        ? l10n.emptyGreetingReturning(first)
+        : l10n.emptyGreeting(first);
     return Stack(
       children: [
         const Positioned.fill(child: StarField()),
@@ -1406,7 +1408,7 @@ class _HubComposerState extends State<HubComposer> {
                     isDense: true,
                     filled: false,
                     hintText: _attached.isEmpty
-                        ? 'Ask anything, @ to mention, / for actions'
+                        ? appL10n(context).composerHint
                         : 'Ask about $_attached',
                     hintStyle: hubText(14, color: HubColors.textFaint),
                     border: InputBorder.none,

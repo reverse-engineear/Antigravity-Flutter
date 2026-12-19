@@ -2250,6 +2250,16 @@ class AppState extends ChangeNotifier {
   }
 
   Future<RepoMapRefreshStats> _refreshRepoMap({String? query}) async {
+    if (settings.workspacePath.trim().isEmpty) {
+      _repoMapContext = '';
+      return const RepoMapRefreshStats(
+        files: 0,
+        symbols: 0,
+        parsedFiles: 0,
+        reusedFiles: 0,
+        removedFiles: 0,
+      );
+    }
     _syncFsToSettings();
     final stats = await repoMap.refresh(fs: fs);
     if (stats.parsedFiles > 0 || stats.removedFiles > 0) {

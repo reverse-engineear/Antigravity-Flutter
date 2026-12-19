@@ -188,6 +188,14 @@ JSON-RPC; import `mcpServers` JSON. Per-server `allowedTools` hides unwanted
 tools, tool schemas cache in `mcp_schema_cache.json`, the health button pings
 and reconnects, and stored `mcp:<server>` grants apply to calls.
 
+## Interface language
+
+Settings → Application → Interface Language accepts the system locale or an
+explicit language. English and Spanish (`Español (España)`) are shipped through
+`flutter_localizations` + ARB (`lib/l10n/`); the shell greeting and composer
+hint are translated so far, and the remaining UI string extraction is tracked
+as partial in `docs/i18n.md`.
+
 ## Beta channel
 
 Beta builds use a separate GTK app id (`com.example.antigravity_flutter.beta`),

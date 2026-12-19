@@ -1,0 +1,16 @@
+{
+  "@@locale": "en",
+  "appTitle": "Antigravity",
+  "settings": "Settings",
+  "newConversation": "New conversation",
+  "search": "Search",
+  "composerHint": "Ask anything, @ to mention, / for actions",
+  "emptyGreeting": "Hey {name}, what should we build today?",
+  "@emptyGreeting": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "emptyGreetingReturning": "Welcome back, {name}. Where should we pick up?",
+  "@emptyGreetingReturning": {
+    "placeholders": { "name": { "type": "String" } }
+  }
+}

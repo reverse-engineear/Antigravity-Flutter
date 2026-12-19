@@ -13,6 +13,8 @@ import 'core/models/models.dart';
 import 'core/services/crash_reporter.dart';
 import 'core/services/launch.dart';
 import 'core/services/storage.dart';
+import 'core/services/locale.dart';
+import 'l10n/generated/app_localizations.dart';
 import 'core/services/startup.dart';
 import 'core/state/app_state.dart';
 import 'core/state/providers.dart';
@@ -130,6 +132,9 @@ class _AntigravityAppState extends ConsumerState<AntigravityApp>
     return MaterialApp(
       title: 'Antigravity',
       debugShowCheckedModeBanner: false,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: localeForInterfaceLanguage(settings.interfaceLanguage),
       theme: buildTheme(),
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,
       builder: (context, child) {

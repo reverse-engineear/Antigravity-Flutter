@@ -1,0 +1,10 @@
+{
+  "@@locale": "es",
+  "appTitle": "Antigravity",
+  "settings": "Ajustes",
+  "newConversation": "Nueva conversación",
+  "search": "Buscar",
+  "composerHint": "Pregunta lo que quieras, @ para mencionar, / para acciones",
+  "emptyGreeting": "Hola {name}, ¿qué construimos hoy?",
+  "emptyGreetingReturning": "Bienvenido de nuevo, {name}. ¿Dónde seguimos?"
+}
