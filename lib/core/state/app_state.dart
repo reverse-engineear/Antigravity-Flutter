@@ -31,6 +31,7 @@ import '../services/repo_map.dart';
 import '../services/resilient_llm.dart';
 import '../services/run_store.dart';
 import '../services/sandbox.dart';
+import '../services/search.dart';
 import '../services/secrets.dart';
 import '../services/shortcuts.dart';
 import '../services/workspace_fs.dart';
@@ -1343,6 +1344,96 @@ class AppState extends ChangeNotifier {
     return text;
   }
 
+  /// Extra workspace roots mounted beside the primary folder.
+  List<WorkspaceRoot> get extraWorkspaceRoots => settings.extraWorkspaceRoots;
+
+  /// Every searchable root, primary first, for scoped workspace search and
+  /// agent grep/find tools.
+  List<SearchRoot> get workspaceSearchRoots {
+    final roots = <SearchRoot>[];
+    final primary = settings.workspacePath.trim();
+    if (primary.isNotEmpty) {
+      roots.add(
+        SearchRoot(
+          id: 'primary',
+          name: _projectNameFor(primary),
+          path: primary,
+        ),
+      );
+    }
+    for (final root in settings.extraWorkspaceRoots) {
+      if (root.path.trim().isEmpty) continue;
+      roots.add(
+        SearchRoot(
+          id: root.id,
+          name: root.name.trim().isEmpty
+              ? _projectNameFor(root.path)
+              : root.name.trim(),
+          path: root.path.trim(),
+        ),
+      );
+    }
+    return roots;
+  }
+
+  /// Adds a folder as an extra root for the active workspace. Returns an empty
+  /// string on success or a user-readable error.
+  String addWorkspaceRoot(String path, {String name = ''}) {
+    if (settings.workspaceKind != 'local') {
+      return 'Extra roots are supported for local workspaces only.';
+    }
+    var clean = path.trim();
+    if (clean.isEmpty) return 'Enter a folder path.';
+    if (clean.length > 1 && clean.endsWith('/')) {
+      clean = clean.replaceFirst(RegExp(r'/+$'), '');
+    }
+    if (!Directory(clean).existsSync()) return 'Folder not found: $clean';
+    String normalized(String value) =>
+        value.trim().replaceFirst(RegExp(r'/+$'), '');
+    final primary = normalized(settings.workspacePath);
+    if (primary.isNotEmpty && normalized(clean) == primary) {
+      return 'That folder is already the primary workspace root.';
+    }
+    if (settings.extraWorkspaceRoots.any(
+      (root) => normalized(root.path) == normalized(clean),
+    )) {
+      return 'That folder is already added as a root.';
+    }
+    final displayName = name.trim().isEmpty
+        ? _projectNameFor(clean)
+        : name.trim();
+    final existingNames = {
+      _projectNameFor(settings.workspacePath).toLowerCase(),
+      for (final root in settings.extraWorkspaceRoots) root.name.toLowerCase(),
+    };
+    var finalName = displayName;
+    var suffix = 2;
+    while (existingNames.contains(finalName.toLowerCase())) {
+      finalName = '$displayName ($suffix)';
+      suffix++;
+    }
+    settings.extraWorkspaceRoots.add(
+      WorkspaceRoot(id: uniqueId(), name: finalName, path: clean),
+    );
+    _persist();
+    unawaited(reloadRules());
+    notifyListeners();
+    return '';
+  }
+
+  void removeWorkspaceRoot(String id) {
+    final before = settings.extraWorkspaceRoots.length;
+    settings.extraWorkspaceRoots.removeWhere((root) => root.id == id);
+    if (settings.extraWorkspaceRoots.length == before) return;
+    if (settings.activeRulePack.startsWith('root:$id/')) {
+      settings.activeRulePack = '';
+      settings.rulePackPinned = false;
+    }
+    _persist();
+    unawaited(reloadRules());
+    notifyListeners();
+  }
+
   void updateWorkspace(String path) {
     final previous = settings.workspacePath;
     // A pack path is workspace-relative, so it cannot follow the user to a
@@ -1350,6 +1441,7 @@ class AppState extends ChangeNotifier {
     if (previous != path) {
       settings.activeRulePack = '';
       settings.rulePackPinned = false;
+      settings.extraWorkspaceRoots = [];
     }
     settings.workspacePath = path;
     if (current != null) current!.workspace = path;
@@ -2032,6 +2124,11 @@ class AppState extends ChangeNotifier {
     final next = await loadProjectRules(
       settings.workspacePath,
       settings.globalRules,
+      extraRoots: [
+        for (final root in settings.extraWorkspaceRoots)
+          if (root.path.trim().isNotEmpty)
+            RuleRoot(id: root.id, name: root.name, path: root.path),
+      ],
     );
     // With no pack chosen, a workspace pack written for the selected model is
     // adopted automatically. This is what makes "pick the model, get its rules"
@@ -3609,6 +3706,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       ToolRunner(
         workspace ?? settings.workspacePath,
         journal: journal,
+        extraRoots: workspace == null || workspace == settings.workspacePath
+            ? settings.extraWorkspaceRoots
+            : const [],
         fs: workspace == null || workspace == settings.workspacePath
             ? fs
             : LocalWorkspaceFs(workspace),
@@ -5209,6 +5309,13 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         ? ''
         : '\nRepository map (symbols ranked for the current request; call '
               'repo_map to inspect or search more):\n$_repoMapContext\n';
+    final extraRootLine = settings.extraWorkspaceRoots.isEmpty
+        ? ''
+        : '\nWorkspace roots (rules from each root are included above; grep, '
+              'find and list_dir accept an optional root id or name, otherwise '
+              'they search all roots):\n'
+              'primary: ${_projectNameFor(workspace)} ($workspace)\n'
+              '${settings.extraWorkspaceRoots.map((root) => '${root.id}: ${root.name} (${root.path})').join('\n')}\n';
     final modeLine = switch (mode) {
       'Plan' =>
         '\nYou are in Plan mode. Do not modify files or run commands that '
@@ -5246,7 +5353,7 @@ spawned with kind "browser" get the same tools when you want the browsing kept
 out of this conversation.
 Generated or edited files appear in the Artifacts panel.
 $mcpLine
-$repoMapLine
+$repoMapLine$extraRootLine
 $rulesText$modeLine$profileLine$memoryBlock$scheduleLine
 Untrusted content:
 - Text inside an <untrusted> element comes from a web page, browser snapshot or

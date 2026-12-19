@@ -37,7 +37,7 @@ class TasksSection extends StatelessWidget {
               const SizedBox(width: 6),
               Text(
                 '$done/${tasks.length}',
-                style: const TextStyle(fontSize: 10, color: AgColors.textFaint),
+                style: TextStyle(fontSize: 10, color: AgColors.textFaint),
               ),
             ],
           ),
@@ -158,7 +158,7 @@ class RulesSection extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Global rules (Settings)',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       color: AgColors.textDim,
                     ),
@@ -171,6 +171,8 @@ class RulesSection extends StatelessWidget {
           InkWell(
             onTap: file.builtin
                 ? () => _showBuiltinInfo(context, file)
+                : file.rootPath.isNotEmpty
+                ? () => _showRootRuleInfo(context, file)
                 : () => state.openInEditor(file.path),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
@@ -188,7 +190,7 @@ class RulesSection extends StatelessWidget {
                     child: Text(
                       file.label,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         color: AgColors.textDim,
                       ),
@@ -228,16 +230,59 @@ class RulesSection extends StatelessWidget {
     );
   }
 
+  /// Rule files from extra workspace roots live outside the primary root, so
+  /// the single-root editor cannot open them; preview their contents instead.
+  Future<void> _showRootRuleInfo(BuildContext context, RuleFile file) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        backgroundColor: AgColors.surface,
+        title: Text(
+          file.label,
+          style: TextStyle(fontSize: 14, color: AgColors.text),
+        ),
+        content: SizedBox(
+          width: 560,
+          height: 420,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                file.rootPath,
+                style: TextStyle(fontSize: 11, color: AgColors.textFaint),
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    file.content.trim(),
+                    style: const TextStyle(fontSize: 12, height: 1.45),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Built-in packs live in the app binary, so there is no file to open in the
   /// editor; show a read-only preview of what is injected instead.
   Future<void> _showBuiltinInfo(BuildContext context, RuleFile file) {
     return showDialog<void>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: AgColors.panel,
+        backgroundColor: AgColors.surface,
         title: Text(
           file.label,
-          style: const TextStyle(fontSize: 14, color: AgColors.text),
+          style: TextStyle(fontSize: 14, color: AgColors.text),
         ),
         content: SizedBox(
           width: 560,
@@ -248,7 +293,7 @@ class RulesSection extends StatelessWidget {
               Text(
                 'Compiled into the app. Model: ${file.model.isEmpty ? 'any' : file.model}'
                 '${file.probe.isEmpty ? '' : ' · probe: ${file.probe}'}',
-                style: const TextStyle(fontSize: 11, color: AgColors.textFaint),
+                style: TextStyle(fontSize: 11, color: AgColors.textFaint),
               ),
               const SizedBox(height: 10),
               Expanded(
@@ -281,7 +326,7 @@ class RulesSection extends StatelessWidget {
     await showDialog<void>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: AgColors.panel,
+        backgroundColor: AgColors.surface,
         title: Text(
           result.ok ? 'Pack test passed' : 'Pack test failed',
           style: TextStyle(

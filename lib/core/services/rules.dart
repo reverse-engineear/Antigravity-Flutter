@@ -36,6 +36,11 @@ class RuleFile {
   /// read from the workspace. A built-in pack is only injected when active.
   final bool builtin;
 
+  /// Absolute path for a rule file that lives under an extra workspace root
+  /// (multi-root workspaces), so the UI can preview it. Empty for the primary
+  /// workspace, where [path] is already workspace-relative.
+  final String rootPath;
+
   const RuleFile({
     required this.path,
     required this.label,
@@ -45,6 +50,7 @@ class RuleFile {
     this.probe = '',
     this.keywords = const [],
     this.builtin = false,
+    this.rootPath = '',
   });
 
   /// A pack that names a model can be activated as a unit; an unlabelled file
@@ -175,14 +181,27 @@ class ProjectRules {
   return (meta: meta, body: lines.sublist(end + 1).join('\n').trimLeft());
 }
 
+/// An extra folder mounted beside the primary workspace root (multi-root /
+/// monorepo). Rule files from every root are loaded with labels showing which
+/// root they came from.
+class RuleRoot {
+  final String id;
+  final String name;
+  final String path;
+
+  const RuleRoot({required this.id, required this.name, required this.path});
+}
+
 /// Loads project rule files the way Antigravity does for its context: an
 /// `AGENTS.md` at the workspace root, plus `.antigravity/rules.md` (and its
-/// `AGENTS.md`), plus any `*.md` pack in `rules/`. Global rules come from
-/// settings.
+/// `AGENTS.md`), plus any `*.md` pack in `rules/`. Extra workspace roots get
+/// the same treatment, with root-qualified labels and stable synthetic ids so
+/// packs in different roots cannot collide. Global rules come from settings.
 Future<ProjectRules> loadProjectRules(
   String workspace,
   String global, {
   String active = '',
+  List<RuleRoot> extraRoots = const [],
 }) async {
   final files = <RuleFile>[];
   if (workspace.trim().isNotEmpty) {
@@ -196,6 +215,37 @@ Future<ProjectRules> loadProjectRules(
       await _addRuleFile(files, root, candidate.relative, candidate.label);
     }
     await _addRuleDirectory(files, root, 'rules');
+  }
+  for (final extra in extraRoots) {
+    if (extra.path.trim().isEmpty) continue;
+    final root = await _canonical(extra.path);
+    final prefix = 'root:${extra.id}';
+    final name = extra.name.trim().isEmpty ? 'root' : extra.name.trim();
+    final candidates = <({String relative, String label})>[
+      (relative: 'AGENTS.md', label: '$name/AGENTS.md'),
+      (relative: '.antigravity/rules.md', label: '$name/.antigravity/rules.md'),
+      (
+        relative: '.antigravity/AGENTS.md',
+        label: '$name/.antigravity/AGENTS.md',
+      ),
+    ];
+    for (final candidate in candidates) {
+      await _addRuleFile(
+        files,
+        root,
+        candidate.relative,
+        candidate.label,
+        pathPrefix: prefix,
+        rootPath: root,
+      );
+    }
+    await _addRuleDirectory(
+      files,
+      root,
+      'rules',
+      pathPrefix: prefix,
+      labelPrefix: name,
+    );
   }
   for (final builtin in kBuiltinPacks) {
     final parsed = parseRuleFrontMatter(builtin.raw);
@@ -223,8 +273,10 @@ Future<void> _addRuleFile(
   List<RuleFile> files,
   String root,
   String relative,
-  String label,
-) async {
+  String label, {
+  String pathPrefix = '',
+  String rootPath = '',
+}) async {
   try {
     final file = File('$root/$relative');
     if (!await file.exists()) return;
@@ -238,10 +290,12 @@ Future<void> _addRuleFile(
     final parsed = parseRuleFrontMatter(raw);
     files.add(
       RuleFile(
-        // Workspace-relative so the editor's path guard accepts it.
-        path: relative,
+        // Workspace-relative, or `root:<id>/...` for an extra root, so the
+        // editor's path guard and the active-pack id stay unambiguous.
+        path: pathPrefix.isEmpty ? relative : '$pathPrefix/$relative',
         label: label,
         content: parsed.body,
+        rootPath: rootPath.isEmpty ? '' : '$rootPath/$relative',
         model: parsed.meta['model'] ?? '',
         description: parsed.meta['description'] ?? '',
         probe: parsed.meta['probe'] ?? '',
@@ -263,8 +317,10 @@ Future<void> _addRuleFile(
 Future<void> _addRuleDirectory(
   List<RuleFile> files,
   String root,
-  String relative,
-) async {
+  String relative, {
+  String pathPrefix = '',
+  String labelPrefix = '',
+}) async {
   const int maxPacks = 32;
   try {
     final dir = Directory('$root/$relative');
@@ -282,8 +338,15 @@ Future<void> _addRuleDirectory(
       if (!name.toLowerCase().endsWith('.md')) continue;
       final before = files.length;
       final child = '$relative/$name';
-      final label = child;
-      await _addRuleFile(files, root, child, label);
+      final label = labelPrefix.isEmpty ? child : '$labelPrefix/$child';
+      await _addRuleFile(
+        files,
+        root,
+        child,
+        label,
+        pathPrefix: pathPrefix,
+        rootPath: pathPrefix.isEmpty ? '' : root,
+      );
       if (files.length > before) added++;
     }
   } catch (_) {

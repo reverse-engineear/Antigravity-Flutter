@@ -12,15 +12,47 @@ class SearchHit {
   final String preview;
   final int length;
 
+  /// For multi-root searches: which root produced the hit and the path inside
+  /// that root. Empty for legacy single-root hits.
+  final String rootId;
+  final String rootName;
+  final String relativePath;
+
   const SearchHit({
     required this.path,
     required this.line,
     required this.column,
     required this.preview,
     this.length = 0,
+    this.rootId = '',
+    this.rootName = '',
+    this.relativePath = '',
   });
 
   String get location => '$path:$line:$column';
+
+  /// Path relative to the root that produced this hit.
+  String get relative => relativePath.isEmpty ? path : relativePath;
+
+  SearchHit inRoot({required String id, required String name}) => SearchHit(
+    path: path,
+    line: line,
+    column: column,
+    preview: preview,
+    length: length,
+    rootId: id,
+    rootName: name,
+    relativePath: relative,
+  );
+}
+
+/// A root included in a multi-root workspace search.
+class SearchRoot {
+  final String id;
+  final String name;
+  final String path;
+
+  const SearchRoot({required this.id, required this.name, required this.path});
 }
 
 class WorkspaceSearchResult {
@@ -114,7 +146,10 @@ Future<WorkspaceSearchResult> searchWorkspace(
   var matchedFiles = 0;
   var truncated = false;
 
-  await for (final entity in rootDir.list(recursive: true, followLinks: false)) {
+  await for (final entity in rootDir.list(
+    recursive: true,
+    followLinks: false,
+  )) {
     if (hits.length >= maxResults || scanned >= maxFiles) {
       truncated = true;
       break;
@@ -171,6 +206,92 @@ Future<WorkspaceSearchResult> searchWorkspace(
   );
 }
 
+/// Searches one root or several roots of a multi-root workspace. [scopeId]
+/// selects a root id (empty or `all` searches every root). Results are
+/// qualified with the root name when [qualify] is true or when more than one
+/// root is searched, and each hit keeps its root id plus root-relative path.
+Future<WorkspaceSearchResult> searchWorkspaceRoots(
+  List<SearchRoot> roots,
+  String query, {
+  String scopeId = '',
+  bool qualify = false,
+  bool caseSensitive = false,
+  bool regex = false,
+  String include = '',
+  List<String> ignore = const [],
+  int maxResults = 200,
+}) async {
+  if (roots.isEmpty) {
+    return const WorkspaceSearchResult(error: 'No workspace roots configured.');
+  }
+  final scope = scopeId.trim();
+  final selected = (scope.isEmpty || scope == 'all')
+      ? roots
+      : roots.where((root) => root.id == scope).toList();
+  if (selected.isEmpty) {
+    return WorkspaceSearchResult(error: 'Workspace root not found: $scopeId');
+  }
+  final multiple = selected.length > 1;
+  final combine = qualify || multiple;
+  final hits = <SearchHit>[];
+  var scanned = 0;
+  var matchedFiles = 0;
+  var truncated = false;
+  String? error;
+  for (final root in selected) {
+    final remaining = maxResults - hits.length;
+    if (remaining <= 0) {
+      truncated = true;
+      break;
+    }
+    final result = await searchWorkspace(
+      root.path,
+      query,
+      caseSensitive: caseSensitive,
+      regex: regex,
+      include: include,
+      ignore: ignore,
+      maxResults: remaining,
+    );
+    if (result.error != null) {
+      error ??= result.error;
+      continue;
+    }
+    scanned += result.filesScanned;
+    matchedFiles += result.filesMatched;
+    if (result.truncated) truncated = true;
+    for (final hit in result.hits) {
+      final label = root.name.trim().isEmpty ? root.id : root.name.trim();
+      hits.add(
+        SearchHit(
+          path: combine && label.isNotEmpty ? '$label/${hit.path}' : hit.path,
+          line: hit.line,
+          column: hit.column,
+          preview: hit.preview,
+          length: hit.length,
+          rootId: root.id,
+          rootName: label,
+          relativePath: hit.relative,
+        ),
+      );
+    }
+  }
+  if (hits.isEmpty && error != null) {
+    return WorkspaceSearchResult(
+      filesScanned: scanned,
+      filesMatched: matchedFiles,
+      error: error,
+    );
+  }
+  return WorkspaceSearchResult(
+    hits: hits,
+    filesScanned: scanned,
+    filesMatched: matchedFiles,
+    truncated: truncated,
+    error: hits.isEmpty ? error : null,
+  );
+}
+
 /// Replaces every match in [paths], returning `(files changed, replacements)`.
 /// Callers are expected to record checkpoints before using this.
 Future<({int files, int replacements, String? error})> replaceInWorkspace(
@@ -185,7 +306,8 @@ Future<({int files, int replacements, String? error})> replaceInWorkspace(
   int maxFiles = 4000,
 }) async {
   final needle = query.trim();
-  if (root.trim().isEmpty) return (files: 0, replacements: 0, error: 'No workspace configured.');
+  if (root.trim().isEmpty)
+    return (files: 0, replacements: 0, error: 'No workspace configured.');
   if (needle.isEmpty) return (files: 0, replacements: 0, error: null);
   RegExp pattern;
   try {
@@ -194,7 +316,11 @@ Future<({int files, int replacements, String? error})> replaceInWorkspace(
       caseSensitive: caseSensitive,
     );
   } on FormatException catch (error) {
-    return (files: 0, replacements: 0, error: 'Invalid pattern: ${error.message}');
+    return (
+      files: 0,
+      replacements: 0,
+      error: 'Invalid pattern: ${error.message}',
+    );
   }
 
   final includeMatchers = _parseInclude(include);
@@ -207,7 +333,10 @@ Future<({int files, int replacements, String? error})> replaceInWorkspace(
   var filesChanged = 0;
   var replacements = 0;
   var scanned = 0;
-  await for (final entity in rootDir.list(recursive: true, followLinks: false)) {
+  await for (final entity in rootDir.list(
+    recursive: true,
+    followLinks: false,
+  )) {
     if (scanned >= maxFiles) break;
     if (entity is! File) continue;
     final relative = _relative(root, entity.path);
@@ -236,7 +365,6 @@ Future<({int files, int replacements, String? error})> replaceInWorkspace(
   }
   return (files: filesChanged, replacements: replacements, error: null);
 }
-
 
 /// Computes the exact lines a replace would change, without touching disk.
 ///
@@ -351,8 +479,10 @@ Future<ReplacePreview> previewReplaceInWorkspace(
     if (!await rootDir.exists()) {
       return ReplacePreview(error: 'Workspace not found: $root');
     }
-    await for (final entity
-        in rootDir.list(recursive: true, followLinks: false)) {
+    await for (final entity in rootDir.list(
+      recursive: true,
+      followLinks: false,
+    )) {
       if (scanned >= maxFiles) break;
       if (entity is! File) continue;
       final relative = _relative(root, entity.path);
@@ -467,7 +597,9 @@ String _expand(RegExpMatch match, String replacement) {
 }
 
 String _relative(String root, String path) {
-  final normalizedRoot = root.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+  final normalizedRoot = root
+      .replaceAll('\\', '/')
+      .replaceAll(RegExp(r'/+$'), '');
   final normalized = path.replaceAll('\\', '/');
   if (!normalized.startsWith('$normalizedRoot/')) return '';
   return normalized.substring(normalizedRoot.length + 1);

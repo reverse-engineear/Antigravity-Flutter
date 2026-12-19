@@ -204,9 +204,26 @@ class ChangeJournal {
   }
 }
 
+class _ScopedRoot {
+  final String id;
+  final String name;
+  final String path;
+  final WorkspaceFs fs;
+  final bool primary;
+
+  const _ScopedRoot({
+    required this.id,
+    required this.name,
+    required this.path,
+    required this.fs,
+    required this.primary,
+  });
+}
+
 class ToolRunner {
   final String workspace;
   final WorkspaceFs fs;
+  final List<WorkspaceRoot> extraRoots;
   ChangeJournal? journal;
 
   /// Execution policy. Defaults are conservative: commands run in the
@@ -241,6 +258,7 @@ class ToolRunner {
   ToolRunner(
     this.workspace, {
     this.journal,
+    this.extraRoots = const [],
     WorkspaceFs? fs,
     this.sandboxMode = SandboxMode.rlimit,
     this.sandboxAllowNetwork = true,
@@ -343,6 +361,73 @@ class ToolRunner {
   );
 
   String _root() => workspace.isEmpty ? Directory.current.path : workspace;
+
+  String _rootLabel(String path) {
+    final clean = path.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+    final slash = clean.lastIndexOf('/');
+    return slash >= 0 && slash < clean.length - 1
+        ? clean.substring(slash + 1)
+        : 'primary';
+  }
+
+  List<_ScopedRoot> _scopedRoots(String selector) {
+    final primary = _ScopedRoot(
+      id: 'primary',
+      name: _rootLabel(_root()),
+      path: _root(),
+      fs: fs,
+      primary: true,
+    );
+    final all = <_ScopedRoot>[
+      primary,
+      for (final root in extraRoots)
+        if (root.path.trim().isNotEmpty)
+          _ScopedRoot(
+            id: root.id,
+            name: root.name.trim().isEmpty
+                ? _rootLabel(root.path)
+                : root.name.trim(),
+            path: root.path.trim(),
+            fs: LocalWorkspaceFs(root.path.trim()),
+            primary: false,
+          ),
+    ];
+    final wanted = selector.trim().toLowerCase();
+    if (wanted.isEmpty || wanted == 'all') return all;
+    final matched = all
+        .where(
+          (root) =>
+              root.id.toLowerCase() == wanted ||
+              root.name.toLowerCase() == wanted ||
+              (wanted == 'primary' && root.primary),
+        )
+        .toList();
+    if (matched.isEmpty) {
+      throw StateError('Unknown workspace root: $selector');
+    }
+    return matched;
+  }
+
+  String _rootRelative(String raw, _ScopedRoot root) {
+    final value = raw.trim().isEmpty ? '.' : raw.trim();
+    final normalizedRoot = _normalize(root.path);
+    final clean = value.replaceAll('\\', '/');
+    if (clean.startsWith('/') || RegExp(r'^[a-zA-Z]:').hasMatch(clean)) {
+      final absolute = _normalize(clean);
+      if (absolute == normalizedRoot) return '.';
+      if (!absolute.startsWith('$normalizedRoot/')) {
+        throw StateError('Path escapes workspace root ${root.name}: $raw');
+      }
+      return absolute.substring(normalizedRoot.length + 1);
+    }
+    final joined = joinInside(normalizedRoot, clean);
+    if (joined == null) {
+      throw StateError('Path escapes workspace root ${root.name}: $raw');
+    }
+    return joined == normalizedRoot
+        ? '.'
+        : joined.substring(normalizedRoot.length + 1);
+  }
 
   String _resolve(String? raw) {
     final path = (raw == null || raw.trim().isEmpty) ? '.' : raw.trim();
@@ -611,19 +696,45 @@ class ToolRunner {
 
   Future<ToolResult> _listDir(Map<String, dynamic> args) async {
     final raw = args['path']?.toString() ?? '';
-    final relative = _rel(raw);
-    if (!await fs.exists(relative)) {
+    final selector = args['root']?.toString() ?? '';
+    final roots = _scopedRoots(selector);
+    final scoped = extraRoots.isNotEmpty || selector.trim().isNotEmpty;
+    if (!scoped) {
+      final relative = _rel(raw);
+      if (!await fs.exists(relative)) {
+        return ToolResult('Directory not found: $raw', failed: true);
+      }
+      final entries = await fs.list(relative);
+      final buffer = StringBuffer();
+      for (final entry in entries.take(400)) {
+        if (entry.name == '.git' || entry.name == 'node_modules') continue;
+        buffer.writeln(entry.isDirectory ? '${entry.name}/' : entry.name);
+      }
+      return ToolResult(
+        buffer.isEmpty ? '(empty directory)' : _clip(buffer.toString()),
+      );
+    }
+    final buffer = StringBuffer();
+    var anyFound = false;
+    for (final root in roots) {
+      final relative = _rootRelative(raw, root);
+      if (!await root.fs.exists(relative)) continue;
+      anyFound = true;
+      final entries = await root.fs.list(relative);
+      if (roots.length > 1 || !root.primary) {
+        buffer.writeln('## ${root.name} (${root.id})');
+      }
+      final body = StringBuffer();
+      for (final entry in entries.take(400)) {
+        if (entry.name == '.git' || entry.name == 'node_modules') continue;
+        body.writeln(entry.isDirectory ? '${entry.name}/' : entry.name);
+      }
+      buffer.write(body.isEmpty ? '(empty directory)\n' : body.toString());
+    }
+    if (!anyFound) {
       return ToolResult('Directory not found: $raw', failed: true);
     }
-    final entries = await fs.list(relative);
-    final buffer = StringBuffer();
-    for (final entry in entries.take(400)) {
-      if (entry.name == '.git' || entry.name == 'node_modules') continue;
-      buffer.writeln(entry.isDirectory ? '${entry.name}/' : entry.name);
-    }
-    return ToolResult(
-      buffer.isEmpty ? '(empty directory)' : _clip(buffer.toString()),
-    );
+    return ToolResult(_clip(buffer.toString().trimRight()));
   }
 
   Future<ToolResult> _grep(Map<String, dynamic> args) async {
@@ -637,12 +748,39 @@ class ToolRunner {
       return ToolResult('Invalid regular expression: $e', failed: true);
     }
     final raw = args['path']?.toString() ?? '';
-    final relative = _rel(raw);
-    if (!await fs.exists(relative)) {
-      return ToolResult('Path not found: $raw', failed: true);
+    final selector = args['root']?.toString() ?? '';
+    final scoped = extraRoots.isNotEmpty || selector.trim().isNotEmpty;
+    if (!scoped) {
+      final relative = _rel(raw);
+      if (!await fs.exists(relative)) {
+        return ToolResult('Path not found: $raw', failed: true);
+      }
+      final hits = await fs.grep(pattern, relative, limit: 60);
+      return ToolResult(hits.isEmpty ? 'No matches.' : _clip(_redact(hits)));
     }
-    final hits = await fs.grep(pattern, relative, limit: 60);
-    return ToolResult(hits.isEmpty ? 'No matches.' : _clip(_redact(hits)));
+    final roots = _scopedRoots(selector);
+    final buffer = StringBuffer();
+    var remaining = 60;
+    var anyFound = false;
+    var matched = false;
+    for (final root in roots) {
+      if (remaining <= 0) break;
+      final relative = _rootRelative(raw, root);
+      if (!await root.fs.exists(relative)) continue;
+      anyFound = true;
+      final hits = await root.fs.grep(pattern, relative, limit: remaining);
+      if (hits.isEmpty) continue;
+      matched = true;
+      if (roots.length > 1 || !root.primary) {
+        buffer.writeln('## ${root.name} (${root.id})');
+      }
+      buffer.writeln(hits);
+      remaining -= hits.split('\n').length;
+    }
+    if (!anyFound) return ToolResult('Path not found: $raw', failed: true);
+    return ToolResult(
+      matched ? _clip(_redact(buffer.toString().trimRight())) : 'No matches.',
+    );
   }
 
   /// Applies a mechanical code action with the language's own formatter, so the
@@ -794,20 +932,52 @@ class ToolRunner {
   }
 
   /// Filename search. Accepts a glob in `pattern` (`*.dart`, `test_*.py`) and
-  /// optionally `path` to scope the walk.
+  /// optionally `path` / `root` to scope the walk across a multi-root
+  /// workspace.
   Future<ToolResult> _find(Map<String, dynamic> args) async {
     final pattern = args['pattern']?.toString().trim() ?? '';
     if (pattern.isEmpty) {
       return ToolResult('No filename pattern provided.', failed: true);
     }
     final raw = args['path']?.toString() ?? '';
-    final relative = _rel(raw);
-    if (!await fs.exists(relative)) {
-      return ToolResult('Path not found: $raw', failed: true);
+    final selector = args['root']?.toString() ?? '';
+    final scoped = extraRoots.isNotEmpty || selector.trim().isNotEmpty;
+    if (!scoped) {
+      final relative = _rel(raw);
+      if (!await fs.exists(relative)) {
+        return ToolResult('Path not found: $raw', failed: true);
+      }
+      final matches = await fs.find(pattern, relative, limit: 200);
+      return ToolResult(
+        matches.isEmpty ? 'No files matched "$pattern".' : matches.join('\n'),
+      );
     }
-    final matches = await fs.find(pattern, relative, limit: 200);
+    final roots = _scopedRoots(selector);
+    final buffer = StringBuffer();
+    var remaining = 200;
+    var anyFound = false;
+    var matched = false;
+    for (final root in roots) {
+      if (remaining <= 0) break;
+      final relative = _rootRelative(raw, root);
+      if (!await root.fs.exists(relative)) continue;
+      anyFound = true;
+      final matches = await root.fs.find(pattern, relative, limit: remaining);
+      if (matches.isEmpty) continue;
+      matched = true;
+      if (roots.length > 1 || !root.primary) {
+        buffer.writeln('## ${root.name} (${root.id})');
+      }
+      for (final match in matches) {
+        buffer.writeln(
+          roots.length > 1 || !root.primary ? '${root.name}/$match' : match,
+        );
+      }
+      remaining -= matches.length;
+    }
+    if (!anyFound) return ToolResult('Path not found: $raw', failed: true);
     return ToolResult(
-      matches.isEmpty ? 'No files matched "$pattern".' : matches.join('\n'),
+      matched ? buffer.toString().trimRight() : 'No files matched "$pattern".',
     );
   }
 

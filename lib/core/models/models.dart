@@ -673,21 +673,30 @@ const List<ToolSpec> kToolSpecs = [
     },
     'required': ['path', 'old_text', 'new_text'],
   }),
-  ToolSpec('list_dir', 'List files and directories under a path.', {
-    'type': 'object',
-    'properties': {
-      'path': {'type': 'string'},
+  ToolSpec(
+    'list_dir',
+    'List files and directories under a path. In a multi-root workspace an '
+        'optional root id/name scopes the listing; otherwise roots are listed.',
+    {
+      'type': 'object',
+      'properties': {
+        'path': {'type': 'string'},
+        'root': {'type': 'string'},
+      },
+      'required': ['path'],
     },
-    'required': ['path'],
-  }),
+  ),
   ToolSpec(
     'grep',
-    'Search file contents in the workspace with a regular expression.',
+    'Search file contents in the workspace with a regular expression. In a '
+        'multi-root workspace an optional root id/name scopes the search; '
+        'otherwise every root is searched.',
     {
       'type': 'object',
       'properties': {
         'pattern': {'type': 'string'},
         'path': {'type': 'string'},
+        'root': {'type': 'string'},
       },
       'required': ['pattern'],
     },
@@ -702,12 +711,14 @@ const List<ToolSpec> kToolSpecs = [
   ToolSpec(
     'find',
     'Find files by glob pattern (for example `*.dart`, `test_*.py`) under the '
-        'workspace or a subdirectory.',
+        'workspace or a subdirectory. In a multi-root workspace an optional '
+        'root id/name scopes the search; otherwise every root is searched.',
     {
       'type': 'object',
       'properties': {
         'pattern': {'type': 'string'},
         'path': {'type': 'string'},
+        'root': {'type': 'string'},
       },
       'required': ['pattern'],
     },
@@ -1640,6 +1651,27 @@ class ProjectInfo {
   ProjectInfo copy() => ProjectInfo.fromJson(toJson());
 }
 
+/// An extra folder mounted alongside the primary workspace root (AGT-20).
+/// Search can target one root or all of them; rule files in each root are
+/// injected with a root-qualified label.
+class WorkspaceRoot {
+  String id;
+  String name;
+  String path;
+
+  WorkspaceRoot({required this.id, required this.name, required this.path});
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'path': path};
+
+  factory WorkspaceRoot.fromJson(Map<String, dynamic> json) => WorkspaceRoot(
+    id: json['id'] as String? ?? uniqueId(),
+    name: json['name'] as String? ?? '',
+    path: json['path'] as String? ?? '',
+  );
+
+  WorkspaceRoot copy() => WorkspaceRoot.fromJson(toJson());
+}
+
 /// A named shell configuration for the terminal panel. An empty [shell] uses
 /// the process `$SHELL` (or `COMSPEC` on Windows); an empty [cwd] starts in the
 /// active workspace.
@@ -1810,6 +1842,11 @@ class AppSettings {
   List<ProjectInfo> projects;
   String activeProjectId;
 
+  /// Extra workspace roots mounted beside [workspacePath] for monorepo or
+  /// multi-folder work. Their rules are loaded per root and workspace search
+  /// can be scoped to any root or all of them.
+  List<WorkspaceRoot> extraWorkspaceRoots;
+
   /// Settings > General > Interface Layout.
   String interfaceLayout;
 
@@ -1954,6 +1991,7 @@ class AppSettings {
     this.workspaceContainer = '',
     List<ProjectInfo>? projects,
     this.activeProjectId = '',
+    List<WorkspaceRoot>? extraWorkspaceRoots,
     this.interfaceLayout = 'Software Engineering',
     this.onboardingComplete = false,
     this.subagentWorktrees = true,
@@ -2007,7 +2045,8 @@ class AppSettings {
        modelFallbackChain = modelFallbackChain ?? [],
        terminalProfiles = terminalProfiles ?? [],
        terminalTabSnapshots = terminalTabSnapshots ?? [],
-       projects = projects ?? [];
+       projects = projects ?? [],
+       extraWorkspaceRoots = extraWorkspaceRoots ?? [];
 
   Map<String, dynamic> toJson() => {
     'geminiApiKey': geminiApiKey,
@@ -2043,6 +2082,7 @@ class AppSettings {
     'workspaceContainer': workspaceContainer,
     'projects': projects.map((p) => p.toJson()).toList(),
     'activeProjectId': activeProjectId,
+    'extraWorkspaceRoots': extraWorkspaceRoots.map((r) => r.toJson()).toList(),
     'interfaceLayout': interfaceLayout,
     'onboardingComplete': onboardingComplete,
     'subagentWorktrees': subagentWorktrees,
@@ -2159,6 +2199,14 @@ class AppSettings {
             .toList() ??
         [],
     activeProjectId: json['activeProjectId'] as String? ?? '',
+    extraWorkspaceRoots:
+        (json['extraWorkspaceRoots'] as List?)
+            ?.map(
+              (e) => WorkspaceRoot.fromJson((e as Map).cast<String, dynamic>()),
+            )
+            .where((root) => root.path.trim().isNotEmpty)
+            .toList() ??
+        [],
     interfaceLayout:
         json['interfaceLayout'] as String? ?? 'Software Engineering',
     onboardingComplete: json['onboardingComplete'] as bool? ?? true,

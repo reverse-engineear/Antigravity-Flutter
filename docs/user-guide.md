@@ -98,6 +98,13 @@ to its model and checks the `expect` words. Details: `docs/rule-packs.md`.
 - Budgets (session tokens, session cost, per-turn tokens) are enforced before
   requests; 80%/100% alerts land in the inbox; Usage shows per-day/per-model
   tokens and cost.
+- Multi-root workspaces: add extra folders under Settings → Application →
+  Workspace roots. Rule files (`AGENTS.md`, `.antigravity/rules.md`, `rules/*.md`)
+  are loaded from every root with a root-qualified label, the system prompt
+  lists the mounted roots, and search can target one root or all of them
+  (Search panel scope dropdown; `grep`/`find`/`list_dir` accept an optional
+  `root` id or name). Edit/write tools and the editor stay anchored to the
+  primary root; extra-root rules and search hits open as read-only previews.
 - Repository map: the agent keeps an incremental symbol map of the workspace
   at `.antigravity/repo_map.json` (top-level classes/functions/types in common
   languages), injects the symbols ranked for your message into context, and can

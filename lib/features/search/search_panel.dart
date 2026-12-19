@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -35,6 +37,10 @@ class _SearchPanelState extends State<SearchPanel> {
   bool _regex = false;
   bool _showReplace = false;
 
+  /// Multi-root search scope: `all`, `primary`, or an extra root id. Empty
+  /// means "all roots" (or the only root when there is just one).
+  String _scope = '';
+
   /// Locations (`path:line:column`) the next replace should touch. Reset to
   /// every hit after each search, so the default is still "replace all".
   Set<String> _selected = {};
@@ -42,6 +48,8 @@ class _SearchPanelState extends State<SearchPanel> {
   String get _workspace => widget.state.settings.workspacePath;
 
   List<String> get _ignore => widget.state.searchIgnoreList;
+
+  List<SearchRoot> get _roots => widget.state.workspaceSearchRoots;
 
   @override
   void dispose() {
@@ -59,6 +67,7 @@ class _SearchPanelState extends State<SearchPanel> {
       _searching = true;
       _error = null;
     });
+    final roots = _roots;
     final result = widget.state.fs.isRemote
         ? await searchWorkspaceFs(
             widget.state.fs,
@@ -66,9 +75,20 @@ class _SearchPanelState extends State<SearchPanel> {
             caseSensitive: _caseSensitive,
             regex: _regex,
           )
-        : await searchWorkspace(
+        : roots.length <= 1
+        ? await searchWorkspace(
             _workspace,
             query,
+            caseSensitive: _caseSensitive,
+            regex: _regex,
+            include: _include.text,
+            ignore: _ignore,
+          )
+        : await searchWorkspaceRoots(
+            roots,
+            query,
+            scopeId: _scope,
+            qualify: true,
             caseSensitive: _caseSensitive,
             regex: _regex,
             include: _include.text,
@@ -143,14 +163,39 @@ class _SearchPanelState extends State<SearchPanel> {
     await _run();
   }
 
-  Future<void> _replaceSelected() async {
-    final hits = _selectedHits;
-    if (hits.isEmpty) return;
-    final query = _query.text.trim();
-    final replacement = _replace.text;
-    ReplacePreview? preview;
-    if (!widget.state.fs.isRemote) {
-      preview = await previewReplaceInWorkspace(
+  SearchHit _relativeHit(SearchHit hit) => SearchHit(
+    path: hit.relative,
+    line: hit.line,
+    column: hit.column,
+    preview: hit.preview,
+    length: hit.length,
+  );
+
+  SearchRoot? _rootFor(String id) {
+    for (final root in _roots) {
+      if (root.id == id) return root;
+    }
+    return null;
+  }
+
+  /// Groups selected hits by workspace root for preview and replacement.
+  Map<String, List<SearchHit>> _hitsByRoot(List<SearchHit> hits) {
+    final grouped = <String, List<SearchHit>>{};
+    for (final hit in hits) {
+      final rootId = hit.rootId.isEmpty ? 'primary' : hit.rootId;
+      grouped.putIfAbsent(rootId, () => []).add(_relativeHit(hit));
+    }
+    return grouped;
+  }
+
+  Future<ReplacePreview?> _previewSelected(
+    List<SearchHit> hits,
+    String query,
+    String replacement,
+  ) async {
+    final roots = _roots;
+    if (roots.length <= 1) {
+      final preview = await previewReplaceInWorkspace(
         _workspace,
         query,
         replacement,
@@ -160,11 +205,103 @@ class _SearchPanelState extends State<SearchPanel> {
         ignore: _ignore,
         hits: hits,
       );
+      return preview;
+    }
+    final grouped = _hitsByRoot(hits);
+    final entries = <ReplacePreviewEntry>[];
+    var files = 0;
+    var replacements = 0;
+    var truncated = false;
+    for (final entry in grouped.entries) {
+      final root = _rootFor(entry.key) ?? _rootFor('primary');
+      if (root == null) continue;
+      final preview = await previewReplaceInWorkspace(
+        root.path,
+        query,
+        replacement,
+        caseSensitive: _caseSensitive,
+        regex: _regex,
+        include: _include.text,
+        ignore: _ignore,
+        hits: entry.value,
+      );
+      if (preview.error != null) return preview;
+      files += preview.files;
+      replacements += preview.replacements;
+      truncated = truncated || preview.truncated;
+      final prefix = root.id == 'primary' ? '' : '${root.name}/';
+      for (final item in preview.entries) {
+        entries.add(
+          ReplacePreviewEntry(
+            path: '$prefix${item.path}',
+            line: item.line,
+            before: item.before,
+            after: item.after,
+          ),
+        );
+      }
+    }
+    return ReplacePreview(
+      entries: entries,
+      files: files,
+      replacements: replacements,
+      truncated: truncated,
+    );
+  }
+
+  Future<({int files, int replacements, String? error})> _replaceHits(
+    List<SearchHit> hits,
+    String query,
+    String replacement,
+  ) async {
+    final roots = _roots;
+    if (roots.length <= 1) {
+      return replaceSelectedHits(
+        _workspace,
+        query,
+        replacement,
+        hits,
+        caseSensitive: _caseSensitive,
+        regex: _regex,
+      );
+    }
+    final grouped = _hitsByRoot(hits);
+    var files = 0;
+    var replacements = 0;
+    for (final entry in grouped.entries) {
+      final root = _rootFor(entry.key) ?? _rootFor('primary');
+      if (root == null) continue;
+      final summary = await replaceSelectedHits(
+        root.path,
+        query,
+        replacement,
+        entry.value,
+        caseSensitive: _caseSensitive,
+        regex: _regex,
+      );
+      if (summary.error != null) {
+        return (files: files, replacements: replacements, error: summary.error);
+      }
+      files += summary.files;
+      replacements += summary.replacements;
+    }
+    return (files: files, replacements: replacements, error: null);
+  }
+
+  Future<void> _replaceSelected() async {
+    final hits = _selectedHits;
+    if (hits.isEmpty) return;
+    final query = _query.text.trim();
+    final replacement = _replace.text;
+    ReplacePreview? preview;
+    if (!widget.state.fs.isRemote) {
+      preview = await _previewSelected(hits, query, replacement);
       if (!mounted) return;
-      if (preview.error != null) {
+      final error = preview?.error;
+      if (error != null) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(preview.error!)));
+        ).showSnackBar(SnackBar(content: Text(error)));
         return;
       }
     }
@@ -258,14 +395,7 @@ class _SearchPanelState extends State<SearchPanel> {
             regex: _regex,
             only: hits.map((hit) => hit.path).toSet().toList(),
           )
-        : await replaceSelectedHits(
-            _workspace,
-            query,
-            replacement,
-            hits,
-            caseSensitive: _caseSensitive,
-            regex: _regex,
-          );
+        : await _replaceHits(hits, query, replacement);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -290,9 +420,62 @@ class _SearchPanelState extends State<SearchPanel> {
     ),
   );
 
-  void _open(SearchHit hit) {
+  Future<void> _open(SearchHit hit) async {
+    final rootId = hit.rootId.isEmpty ? 'primary' : hit.rootId;
+    final root = _rootFor(rootId);
+    if (root != null && root.id != 'primary' && !widget.state.fs.isRemote) {
+      String text;
+      try {
+        text = await File('${root.path}/${hit.relative}').readAsString();
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Cannot open ${hit.path}: $error')),
+        );
+        return;
+      }
+      if (!mounted) return;
+      final lines = text.split('\n');
+      final start = (hit.line - 4).clamp(1, lines.length).toInt();
+      final end = (hit.line + 20).clamp(1, lines.length).toInt();
+      final snippet = [
+        for (var i = start; i <= end && i <= lines.length; i++)
+          '$i: ${lines[i - 1]}',
+      ].join('\n');
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          backgroundColor: AgColors.surface,
+          title: Text(
+            hit.path,
+            style: TextStyle(fontSize: 13, color: AgColors.text),
+          ),
+          content: SizedBox(
+            width: 720,
+            height: 360,
+            child: SingleChildScrollView(
+              child: SelectableText(
+                snippet,
+                style: const TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialog).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     Navigator.of(context).pop();
-    widget.state.openInEditor(hit.path, line: hit.line);
+    widget.state.openInEditor(hit.relative, line: hit.line);
   }
 
   @override
@@ -375,6 +558,39 @@ class _SearchPanelState extends State<SearchPanel> {
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
               child: Row(
                 children: [
+                  if (_roots.length > 1) ...[
+                    SizedBox(
+                      width: 128,
+                      child: DropdownButton<String>(
+                        value: _scope.isEmpty ? 'all' : _scope,
+                        isExpanded: true,
+                        isDense: true,
+                        dropdownColor: AgColors.surface,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AgColors.textDim,
+                        ),
+                        items: [
+                          const DropdownMenuItem(
+                            value: 'all',
+                            child: Text('All roots'),
+                          ),
+                          for (final root in _roots)
+                            DropdownMenuItem(
+                              value: root.id,
+                              child: Text(
+                                root.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) => setState(
+                          () => _scope = value == 'all' ? '' : (value ?? ''),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: TextField(
                       controller: _include,

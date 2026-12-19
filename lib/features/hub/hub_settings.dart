@@ -89,6 +89,7 @@ class HubSettingsModal extends StatefulWidget {
     (1, 'Restore terminal tabs', 'shell session cwd profiles'),
     (1, 'Terminal bypasses sandbox', 'shell approval security'),
     (1, 'Workspace health', 'folder write git shell'),
+    (1, 'Workspace roots', 'multi-root monorepo extra folders search scope'),
     (1, 'Credential storage', 'keyring vault rotate migrate'),
     (1, 'Gateway retry attempts', 'backoff network model'),
     (1, 'Request timeout', 'gateway seconds network'),
@@ -1042,6 +1043,23 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         ),
         _divider(),
         HubSettingRow(
+          label: 'Workspace roots',
+          description: widget.state.extraWorkspaceRoots.isEmpty
+              ? 'Add folders beside this workspace for monorepo or multi-root '
+                    'work. Rules in each root are injected with a root label '
+                    'and search can target one root or all of them.'
+              : '${widget.state.extraWorkspaceRoots.length} extra root'
+                    '${widget.state.extraWorkspaceRoots.length == 1 ? '' : 's'}: '
+                    '${widget.state.extraWorkspaceRoots.map((r) => r.name).join(', ')}. '
+                    'Rules load per root and search spans them unless scoped.',
+          descriptionMaxLines: 4,
+          trailing: HubGhostButton(
+            label: 'Manage',
+            onTap: _manageWorkspaceRoots,
+          ),
+        ),
+        _divider(),
+        HubSettingRow(
           label: 'Credential storage',
           description: widget.state.secretsDescription,
           trailing: Row(
@@ -1792,6 +1810,146 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       widget.state.setGatewayTimeoutSeconds(seconds);
       if (mounted) setState(() {});
     }
+  }
+
+  Future<void> _manageWorkspaceRoots() async {
+    final roots = widget.state.extraWorkspaceRoots;
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: HubColors.panel,
+          title: Text('Workspace roots', style: hubText(15)),
+          content: SizedBox(
+            width: 560,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Primary: ${widget.state.settings.workspacePath}',
+                  style: hubText(11.5, color: HubColors.textDim),
+                ),
+                const SizedBox(height: 10),
+                if (widget.state.extraWorkspaceRoots.isEmpty)
+                  Text(
+                    'No extra roots yet. Add another folder from this '
+                    'monorepo; it gets its own rules and is searchable.',
+                    style: hubText(11.5, color: HubColors.textFaint),
+                  )
+                else
+                  for (final root in widget.state.extraWorkspaceRoots)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(root.name, style: hubText(12.5)),
+                                Text(
+                                  root.path,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: hubText(
+                                    11,
+                                    color: HubColors.textFaint,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          HubGhostButton(
+                            label: 'Remove',
+                            onTap: () {
+                              widget.state.removeWorkspaceRoot(root.id);
+                              setDialogState(() {});
+                              setState(() {});
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                const SizedBox(height: 10),
+                HubPrimaryButton(
+                  label: 'Add root',
+                  onTap: () async {
+                    final added = await _addWorkspaceRootDialog();
+                    if (!added) return;
+                    setDialogState(() {});
+                    setState(() {});
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            HubGhostButton(
+              label: 'Done',
+              onTap: () => Navigator.of(dialog).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<bool> _addWorkspaceRootDialog() async {
+    final path = TextEditingController();
+    final name = TextEditingController();
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: HubColors.panel,
+        title: Text('Add workspace root', style: hubText(15)),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: path,
+                autofocus: true,
+                style: hubText(10.5),
+                decoration: _fieldDecoration('/path/to/another/folder'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: name,
+                style: hubText(10.5),
+                decoration: _fieldDecoration('Name (optional)'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          HubGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(context).pop(false),
+          ),
+          HubPrimaryButton(
+            label: 'Add',
+            onTap: () {
+              final error = widget.state.addWorkspaceRoot(
+                path.text,
+                name: name.text,
+              );
+              if (error.isNotEmpty) {
+                ScaffoldMessenger.maybeOf(
+                  context,
+                )?.showSnackBar(SnackBar(content: Text(error)));
+                return;
+              }
+              Navigator.of(context).pop(true);
+            },
+          ),
+        ],
+      ),
+    );
+    path.dispose();
+    name.dispose();
+    return result == true;
   }
 
   Future<void> _migrateSecrets() async {
