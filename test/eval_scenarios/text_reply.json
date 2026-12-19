@@ -1,0 +1,9 @@
+{
+  "name": "text reply",
+  "prompt": "say hello",
+  "turns": [
+    [{"type": "text", "text": "All done."}, {"type": "done"}]
+  ],
+  "approvals": [],
+  "expect": {"lastAssistant": "All done.", "status": "Ready", "jobs": 1}
+}
