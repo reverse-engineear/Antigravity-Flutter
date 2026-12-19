@@ -632,6 +632,18 @@ const List<ToolSpec> kToolSpecs = [
     },
   ),
   ToolSpec(
+    'repo_map',
+    'Show the workspace repository map of top-level symbols, or rank symbols '
+        'relevant to a query for context selection. Omit query for an overview.',
+    {
+      'type': 'object',
+      'properties': {
+        'query': {'type': 'string'},
+        'limit': {'type': 'integer'},
+      },
+    },
+  ),
+  ToolSpec(
     'semantic_search',
     'Search the workspace using the opt-in local embedding index (requires '
         'enabling Semantic search index and an embedding model in Settings).',

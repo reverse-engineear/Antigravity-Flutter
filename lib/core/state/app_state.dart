@@ -27,6 +27,7 @@ import '../services/jobs.dart';
 import '../services/launch.dart';
 import '../services/lsp.dart';
 import '../services/redact.dart';
+import '../services/repo_map.dart';
 import '../services/resilient_llm.dart';
 import '../services/run_store.dart';
 import '../services/sandbox.dart';
@@ -233,6 +234,13 @@ class AppState extends ChangeNotifier {
   /// Recent agent runs (including ones that finished while another
   /// conversation was open), newest first, persisted in `jobs.json`.
   List<BackgroundJob> jobs = [];
+
+  /// Incremental repository symbol map for the workspace (AGT-04), persisted
+  /// in `.antigravity/repo_map.json` and used to rank context per message.
+  final RepoMap repoMap = RepoMap();
+
+  /// Ranked symbol context injected into the system prompt for the active run.
+  String _repoMapContext = '';
 
   /// Opt-in local embedding index for the workspace (AGT-05). Nothing is
   /// embedded or written unless `settings.semanticIndexEnabled` is on.
@@ -1350,6 +1358,8 @@ class AppState extends ChangeNotifier {
     unawaited(refreshGit());
     notifyListeners();
     if (previous != path) {
+      repoMap.clear();
+      _repoMapContext = '';
       _configureFs();
       unawaited(_configureLsp());
     }
@@ -1566,6 +1576,8 @@ class AppState extends ChangeNotifier {
     if (distro != null) settings.workspaceDistro = distro.trim();
     if (container != null) settings.workspaceContainer = container.trim();
     if (current != null) current!.workspace = settings.workspacePath;
+    repoMap.clear();
+    _repoMapContext = '';
     _persist();
     _configureFs();
     unawaited(_configureLsp());
@@ -2126,6 +2138,61 @@ class AppState extends ChangeNotifier {
     ).embed(inputs);
   }
 
+  /// Tests and callers sometimes mutate `settings.workspacePath` directly;
+  /// make sure map/embedding work never scans the previous root.
+  void _syncFsToSettings() {
+    final target = workspaceTarget;
+    if (fs.label == target.label) return;
+    repoMap.clear();
+    _repoMapContext = '';
+    _configureFs();
+  }
+
+  Future<RepoMapRefreshStats> _refreshRepoMap({String? query}) async {
+    _syncFsToSettings();
+    final stats = await repoMap.refresh(fs: fs);
+    if (stats.parsedFiles > 0 || stats.removedFiles > 0) {
+      await repoMap.save(fs);
+    }
+    final text = (query ?? '').trim();
+    _repoMapContext = text.isEmpty
+        ? ''
+        : repoMap.contextFor(text, maxChars: 1600, maxFiles: 18);
+    return stats;
+  }
+
+  Future<ToolResult> _repoMapTool(Map<String, dynamic> args) async {
+    final query = args['query']?.toString().trim() ?? '';
+    final limit = ((args['limit'] as num?)?.toInt() ?? 20).clamp(1, 80);
+    try {
+      final stats = await _refreshRepoMap();
+      final header =
+          '// Repository map: ${stats.files} files, ${stats.symbols} symbols '
+          '(${stats.parsedFiles} parsed, ${stats.reusedFiles} reused)';
+      if (query.isEmpty) {
+        final body = repoMap.overview(maxChars: 5000, maxFiles: limit);
+        return ToolResult(
+          body.isEmpty ? '$header\nNo symbols indexed yet.' : '$header\n$body',
+        );
+      }
+      final matches = repoMap.rank(query, limit: limit);
+      if (matches.isEmpty) {
+        return ToolResult('$header\nNo symbols matched "$query".');
+      }
+      final buffer = StringBuffer('$header\n');
+      for (final match in matches) {
+        buffer.writeln(
+          '${match.path}:${match.symbol.line} '
+          '${match.symbol.kind} ${match.symbol.name} '
+          '(score ${match.score.toStringAsFixed(2)})',
+        );
+      }
+      return ToolResult(buffer.toString().trimRight());
+    } catch (error) {
+      return ToolResult('Repository map failed: $error', failed: true);
+    }
+  }
+
   Future<ToolResult> _semanticSearchTool(Map<String, dynamic> args) async {
     if (!settings.semanticIndexEnabled) {
       return ToolResult(
@@ -2140,6 +2207,7 @@ class AppState extends ChangeNotifier {
       return ToolResult('semantic_search needs a query.', failed: true);
     }
     final limit = ((args['limit'] as num?)?.toInt() ?? 6).clamp(1, 12);
+    _syncFsToSettings();
     try {
       final stats = await semanticIndex.refresh(
         fs: fs,
@@ -3803,6 +3871,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       result = await _runDevPipeline(args);
     } else if (name == 'lsp_rename') {
       result = await _lspRenameTool(args);
+    } else if (name == 'repo_map') {
+      result = await _repoMapTool(args);
     } else if (name == 'semantic_search') {
       result = await _semanticSearchTool(args);
     } else if (name.startsWith('browser_')) {
@@ -4525,6 +4595,11 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       final hookRunner = HookRunner(_workspacePath());
       final hookDefs = await hookRunner.load();
       await _runSessionHooks('session_start');
+      try {
+        await _refreshRepoMap(query: _lastUserText(conversation.messages));
+      } catch (_) {
+        _repoMapContext = '';
+      }
       for (var step = 0; step < maxAgentSteps; step++) {
         if (run.cancelled) break;
         runSnapshot
@@ -4534,6 +4609,13 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         unawaited(runStore.save());
 
         await _compactIfNeeded(conversation);
+        if (step > 0) {
+          try {
+            await _refreshRepoMap(query: _lastUserText(conversation.messages));
+          } catch (_) {
+            _repoMapContext = '';
+          }
+        }
 
         final systemPrompt = _systemPrompt(
           prompt: _lastUserText(conversation.messages),
@@ -5123,6 +5205,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         ? ''
         : '\nProject and user rules (follow these; they override defaults):\n'
               '${rules.compose()}\n';
+    final repoMapLine = _repoMapContext.trim().isEmpty
+        ? ''
+        : '\nRepository map (symbols ranked for the current request; call '
+              'repo_map to inspect or search more):\n$_repoMapContext\n';
     final modeLine = switch (mode) {
       'Plan' =>
         '\nYou are in Plan mode. Do not modify files or run commands that '
@@ -5160,6 +5246,7 @@ spawned with kind "browser" get the same tools when you want the browsing kept
 out of this conversation.
 Generated or edited files appear in the Artifacts panel.
 $mcpLine
+$repoMapLine
 $rulesText$modeLine$profileLine$memoryBlock$scheduleLine
 Untrusted content:
 - Text inside an <untrusted> element comes from a web page, browser snapshot or
