@@ -45,9 +45,10 @@ A prompt is untrusted input; a tool call is a privileged action.
 1. **Model → app.** Tool arguments are validated against each tool's JSON
    schema (`validateToolArgs`), policy is evaluated in `ToolRunner` (not only in
    the UI), and a missing approval callback means *deny*.
-2. **App → workspace.** Paths are resolved lexically and with `realpath`, then
-   re-checked; symlinks are refused or resolved inside the root. There is a
-   TOCTOU window (see residual risks).
+2. **App → workspace.** Local file reads and writes use the Linux native path
+   guard: no-follow component walks plus `openat2(RESOLVE_BENEATH)` and a
+   post-open `/proc/self/fd` check; non-Linux and path-only operations keep the
+   lexical + `realpath` containment fallback (see residual risks).
 3. **App → host.** Commands pass `CommandPolicy` (destructive-command
    classification) and, when the probe passes, a bubblewrap namespace. Resource
    limits apply regardless.
@@ -66,7 +67,7 @@ A prompt is untrusted input; a tool call is a privileged action.
 | --- | --- | --- | --- |
 | Prompt injection from a web page or issue text | `web_fetch`, browser snapshot, MCP result | `<untrusted>` wrapper, system-prompt rule, approval for state-changing actions | `test/untrusted_test.dart`; confirmation is instruction-level only |
 | Tool-call smuggling / malformed arguments | Model output | Schema validation before approval and in `ToolRunner`; three-turn repair cap | `test/tool_args_test.dart`, `test/agent_loop_test.dart` |
-| Path traversal or symlink escape | File tools, editor, artifacts | Lexical + realpath containment, symlink policy, atomic writes | `test/path_safety_test.dart` |
+| Path traversal or symlink escape | File tools, editor, artifacts | Lexical containment plus Linux `openat2(RESOLVE_BENEATH)`/`O_NOFOLLOW` walks and post-open fd check; atomic writes; path-only ops keep realpath containment | `test/path_guard_test.dart`, `test/path_safety_test.dart`, `test/security_test.dart` |
 | Destructive command | `run_command` | `CommandPolicy`, explicit approval, plan-mode deny | `test/policy_test.dart`, `test/ui_wiring_test.dart` |
 | Approval bypass via subagent or pipeline | Child runs | `confirmDangerous == null` denies; scopes checked in the runner | `test/subagent_test.dart`, `test/pipeline_test.dart` |
 | Credential leak into a card, journal or log | Tool output, command output | Redactor patterns + registered literals; sensitive-file masking | `test/redaction_sinks_test.dart` |
@@ -88,9 +89,10 @@ These are real and are not fixed by the controls above.
 2. **Prompt injection is mitigated, not eliminated.** The wrapper and prompt
    rule raise the cost; a model can still be persuaded. Only approval and policy
    are enforcement.
-3. **TOCTOU.** Containment checks the path, then opens it. A local attacker who
-   can rename a workspace entry between the two can redirect the open. A native
-   helper with `openat`/`O_NOFOLLOW` is the fix (SEC-06, open).
+3. **TOCTOU.** Local read/write paths are opened atomically with the Linux
+   native guard (`openat2`/`O_NOFOLLOW` + fd verification). Recursive delete,
+   list/tree and external formatter invocation still check the path before use,
+   and non-Linux hosts use the Dart containment fallback.
 4. **Browser isolation.** The browser runs as the user; pages reached by the
    agent share a profile with other agent tabs. No per-origin storage isolation
    is claimed.

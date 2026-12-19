@@ -12,14 +12,14 @@
 
 **Linux: releasable as a preview/beta, not as a "sandboxed agent" release.**
 The desktop app builds, packages, installs, upgrades without losing user data,
-verifies update artifacts cryptographically, and passes 752 tests. It does **not**
+verifies update artifacts cryptographically, and passes 756 tests. It does **not**
 have a proven command sandbox or keyring on this host, has no successful browser
 rendering evidence, and has no Windows/macOS artifacts. See the blocker list at
 the end.
 
 ## Test suite
 
-- 752 tests pass: `flutter test`, exit 0. Two opt-in live network tests
+- 756 tests pass: `flutter test`, exit 0. Two opt-in live network tests
   (`test/live_pack_test.dart` and `test/live_uncensored_test.dart`) are skipped
   unless their env flags are set.
 - Baseline before this pass: 189. Added: `security_test.dart` (31),
@@ -214,9 +214,13 @@ Ordered by "would this hurt a real user on day one".
 
 **P1 — should fix before a public beta**
 
-6. **Path containment has a TOCTOU window** between the realpath check and the
-   open; needs `openat2(RESOLVE_BENEATH)` or equivalent native helper if symlink
-   races are in scope.
+6. **Path containment has a narrower TOCTOU surface.** Local workspace file
+   reads/writes (read_file, write_file, edit_file, sed, editor, artifacts) now
+   open through the Linux native guard (`openat2(RESOLVE_BENEATH)` with an
+   `O_NOFOLLOW` component-walk fallback plus post-open `/proc/self/fd`
+   verification). Path-only operations (recursive delete, list/tree, external
+   formatter invocation) and non-Linux hosts still rely on the lexical/realPath
+   containment fallback.
 7. **Terminal tabs bypass the sandbox and the approval gate.** This is now
    stated in the terminal panel, Settings and Help, but the bypass itself
    remains by design: use `run_command` when isolation matters.
@@ -291,7 +295,7 @@ section; the code under test is `25c363e`.
 
 ## Sign-off
 
-- Tests: **752 / 752 pass**, 2 opt-in live checks skipped.
+- Tests: **756 / 756 pass**, 2 opt-in live checks skipped.
 - Linux release build: **verified**.
 - Packaging + fresh install + 0.9.0→0.10.0 upgrade: **verified**.
 - Checksum + signature verification: **verified**.

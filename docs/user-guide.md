@@ -119,6 +119,11 @@ to its model and checks the `expect` words. Details: `docs/rule-packs.md`.
 - Mutating tools prompt unless auto-approved; dangerous commands always require
   explicit approval when that setting is on. Approvals and denials happen in
   the execution layer (`ToolRunner`), not only the UI.
+- Local workspace file reads/writes go through an atomic Linux path guard
+  (`openat2(RESOLVE_BENEATH)` or an `O_NOFOLLOW` component walk) so a symlink
+  swapped in during an operation cannot redirect read/write tools, the editor
+  or artifacts outside the workspace. Non-Linux and path-only operations keep
+  the lexical realpath check.
 - Web, browser, MCP and file outputs are wrapped as untrusted `<untrusted>`
   data. After any untrusted output appears in a run, a later state-changing
   tool call always asks for fresh confirmation (even with auto-approve on) and

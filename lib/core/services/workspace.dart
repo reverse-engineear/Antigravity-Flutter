@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'path_guard.dart';
+
 /// A node in the editor's workspace tree. Paths are forward-slash relative to
 /// the workspace root so they can be stored and sent across platforms.
 class WorkspaceEntry {
@@ -109,6 +111,16 @@ Future<({String? text, String? error})> readWorkspaceText(
   String relative, {
   int maxBytes = 2 * 1024 * 1024,
 }) async {
+  // Linux opens the file atomically relative to the root fd (openat2 with
+  // RESOLVE_BENEATH, or an O_NOFOLLOW component walk), so a symlink swapped
+  // in after a path check cannot redirect the read outside the workspace.
+  if (pathGuardSupported) {
+    final guarded = pathGuardReadBytes(root, relative, maxBytes: maxBytes);
+    if (guarded.error != null) return (text: null, error: guarded.error);
+    final bytes = guarded.bytes!;
+    if (_looksBinary(bytes)) return (text: null, error: 'Binary file.');
+    return (text: utf8.decode(bytes, allowMalformed: true), error: null);
+  }
   final path = resolveInsideWorkspace(root, relative);
   if (path == null) {
     return (text: null, error: 'Path is outside the workspace.');
@@ -119,7 +131,8 @@ Future<({String? text, String? error})> readWorkspaceText(
   if (stat.size > maxBytes) {
     return (
       text: null,
-      error: 'File is ${(stat.size / 1024 / 1024).toStringAsFixed(1)} MB; too '
+      error:
+          'File is ${(stat.size / 1024 / 1024).toStringAsFixed(1)} MB; too '
           'large to open.',
     );
   }
@@ -127,10 +140,7 @@ Future<({String? text, String? error})> readWorkspaceText(
   if (_looksBinary(bytes)) {
     return (text: null, error: 'Binary file.');
   }
-  return (
-    text: utf8.decode(bytes, allowMalformed: true),
-    error: null,
-  );
+  return (text: utf8.decode(bytes, allowMalformed: true), error: null);
 }
 
 bool _looksBinary(List<int> bytes) {
@@ -148,6 +158,9 @@ Future<String?> writeWorkspaceText(
   String relative,
   String content,
 ) async {
+  if (pathGuardSupported) {
+    return pathGuardWriteText(root, relative, content);
+  }
   final path = resolveInsideWorkspace(root, relative);
   if (path == null) return 'Path is outside the workspace.';
   try {
@@ -171,7 +184,10 @@ Future<WorkspaceEntry> buildWorkspaceTree(
   var seen = 0;
 
   Future<WorkspaceEntry> walk(
-      String absolute, String relative, int depth) async {
+    String absolute,
+    String relative,
+    int depth,
+  ) async {
     final directory = Directory(absolute);
     List<FileSystemEntity> entries;
     try {
@@ -179,21 +195,21 @@ Future<WorkspaceEntry> buildWorkspaceTree(
     } catch (_) {
       entries = [];
     }
-    final visible = entries.where((entry) {
-      final name = _basename(entry.path);
-      if (entry is Directory && kWorkspaceSkipDirectories.contains(name)) {
-        return false;
-      }
-      return true;
-    }).toList()
-      ..sort((a, b) {
-        final aDir = a is Directory;
-        final bDir = b is Directory;
-        if (aDir != bDir) return aDir ? -1 : 1;
-        return _basename(a.path)
-            .toLowerCase()
-            .compareTo(_basename(b.path).toLowerCase());
-      });
+    final visible =
+        entries.where((entry) {
+          final name = _basename(entry.path);
+          if (entry is Directory && kWorkspaceSkipDirectories.contains(name)) {
+            return false;
+          }
+          return true;
+        }).toList()..sort((a, b) {
+          final aDir = a is Directory;
+          final bDir = b is Directory;
+          if (aDir != bDir) return aDir ? -1 : 1;
+          return _basename(
+            a.path,
+          ).toLowerCase().compareTo(_basename(b.path).toLowerCase());
+        });
 
     final children = <WorkspaceEntry>[];
     for (final entry in visible) {
@@ -204,11 +220,7 @@ Future<WorkspaceEntry> buildWorkspaceTree(
       if (entry is Directory) {
         if (depth >= maxDepth) {
           children.add(
-            WorkspaceEntry(
-              name: name,
-              path: childRelative,
-              isDirectory: true,
-            ),
+            WorkspaceEntry(name: name, path: childRelative, isDirectory: true),
           );
         } else {
           children.add(await walk(entry.path, childRelative, depth + 1));
