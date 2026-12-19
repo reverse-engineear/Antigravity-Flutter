@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/services/diagnostics.dart';
 import '../../core/services/search.dart';
 import '../../core/state/app_state.dart';
+import '../../core/services/locale.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
 
@@ -115,19 +116,16 @@ class _SearchPanelState extends State<SearchPanel> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: AgColors.surface,
-        title: const Text('Ignore rules'),
+        title: Text(appL10n(context).ignoreRulesTitle),
         content: SizedBox(
           width: 460,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'One name or glob per line (comma also works). A bare name '
-                'skips that folder anywhere; globs match the path or file '
-                'name. Built-in skips (.git, build, node_modules, binaries, '
-                'oversized files) always apply.',
-                style: TextStyle(fontSize: 11.5, height: 1.45),
+              Text(
+                appL10n(context).ignoreRulesHelp,
+                style: const TextStyle(fontSize: 11.5, height: 1.45),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -147,11 +145,11 @@ class _SearchPanelState extends State<SearchPanel> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(appL10n(context).cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Save rules'),
+            child: Text(appL10n(context).saveRules),
           ),
         ],
       ),
@@ -327,15 +325,13 @@ class _SearchPanelState extends State<SearchPanel> {
               const SizedBox(height: 10),
               if (preview == null)
                 Text(
-                  'Remote workspace: the host performs the replacement; a '
-                  'line preview is not available here.',
+                  appL10n(context).remoteReplaceNote,
                   style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
                 )
               else ...[
                 if (preview.entries.isEmpty)
                   Text(
-                    'No selected occurrence still matches; nothing will be '
-                    'written.',
+                    appL10n(context).noSelectedMatches,
                     style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
                   )
                 else
@@ -363,8 +359,9 @@ class _SearchPanelState extends State<SearchPanel> {
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      'Preview capped at ${preview.entries.length} lines; '
-                      'the counts above cover every selected occurrence.',
+                      appL10n(
+                        context,
+                      ).previewTruncated('${preview.entries.length}'),
                       style: TextStyle(fontSize: 11, color: AgColors.amber),
                     ),
                   ),
@@ -375,12 +372,12 @@ class _SearchPanelState extends State<SearchPanel> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(appL10n(context).cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
             style: FilledButton.styleFrom(backgroundColor: AgColors.red),
-            child: Text('Replace $replacements'),
+            child: Text(appL10n(context).replaceCount('$replacements')),
           ),
         ],
       ),
@@ -511,10 +508,10 @@ class _SearchPanelState extends State<SearchPanel> {
                         focusNode: _focus,
                         autofocus: true,
                         style: const TextStyle(fontSize: 13),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           border: InputBorder.none,
                           isDense: true,
-                          hintText: 'Search the workspace…',
+                          hintText: appL10n(context).searchWorkspaceHint,
                         ),
                         onSubmitted: (_) => _run(),
                       ),
@@ -522,32 +519,32 @@ class _SearchPanelState extends State<SearchPanel> {
                     _Toggle(
                       label: 'Aa',
                       active: _caseSensitive,
-                      tooltip: 'Match case',
+                      tooltip: appL10n(context).matchCase,
                       onPressed: () =>
                           setState(() => _caseSensitive = !_caseSensitive),
                     ),
                     _Toggle(
                       label: '.*',
                       active: _regex,
-                      tooltip: 'Use a regular expression',
+                      tooltip: appL10n(context).useRegex,
                       onPressed: () => setState(() => _regex = !_regex),
                     ),
                     _Toggle(
                       label: 'R',
                       active: _showReplace,
-                      tooltip: 'Show replace',
+                      tooltip: appL10n(context).showReplace,
                       onPressed: () =>
                           setState(() => _showReplace = !_showReplace),
                     ),
                     _Toggle(
                       label: 'I',
                       active: _ignore.isNotEmpty,
-                      tooltip: 'Ignore rules',
+                      tooltip: appL10n(context).ignoreRulesTitle,
                       onPressed: _editIgnore,
                     ),
                     IconSquareButton(
                       icon: Icons.close,
-                      tooltip: 'Close',
+                      tooltip: appL10n(context).close,
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
@@ -571,9 +568,9 @@ class _SearchPanelState extends State<SearchPanel> {
                           color: AgColors.textDim,
                         ),
                         items: [
-                          const DropdownMenuItem(
+                          DropdownMenuItem(
                             value: 'all',
-                            child: Text('All roots'),
+                            child: Text(appL10n(context).allRoots),
                           ),
                           for (final root in _roots)
                             DropdownMenuItem(
@@ -595,11 +592,11 @@ class _SearchPanelState extends State<SearchPanel> {
                     child: TextField(
                       controller: _include,
                       style: const TextStyle(fontSize: 11.5),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         isDense: true,
-                        hintText: 'files to include, e.g. *.dart, *.ts',
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(
+                        hintText: appL10n(context).filesIncludeHint,
+                        border: const OutlineInputBorder(),
+                        contentPadding: const EdgeInsets.symmetric(
                           horizontal: 8,
                           vertical: 8,
                         ),
@@ -615,7 +612,9 @@ class _SearchPanelState extends State<SearchPanel> {
                       visualDensity: VisualDensity.compact,
                     ),
                     child: Text(
-                      _searching ? 'Searching…' : 'Search',
+                      _searching
+                          ? appL10n(context).searchingLabel
+                          : appL10n(context).search,
                       style: const TextStyle(fontSize: 12),
                     ),
                   ),
@@ -631,11 +630,11 @@ class _SearchPanelState extends State<SearchPanel> {
                       child: TextField(
                         controller: _replace,
                         style: const TextStyle(fontSize: 12),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           isDense: true,
-                          hintText: 'Replace with…',
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(
+                          hintText: appL10n(context).replaceWithHint,
+                          border: const OutlineInputBorder(),
+                          contentPadding: const EdgeInsets.symmetric(
                             horizontal: 8,
                             vertical: 8,
                           ),
@@ -650,7 +649,7 @@ class _SearchPanelState extends State<SearchPanel> {
                         foregroundColor: AgColors.red,
                       ),
                       child: Text(
-                        'Replace ${_selected.length}',
+                        appL10n(context).replaceCount('${_selected.length}'),
                         style: const TextStyle(fontSize: 12),
                       ),
                     ),
@@ -686,7 +685,7 @@ class _SearchPanelState extends State<SearchPanel> {
                   children: [
                     Text(
                       result.isEmpty
-                          ? 'No results.'
+                          ? appL10n(context).noResults
                           : '${result.hits.length} match'
                                 '${result.hits.length == 1 ? '' : 'es'} in '
                                 '${result.filesMatched} file'
@@ -696,7 +695,7 @@ class _SearchPanelState extends State<SearchPanel> {
                     if (result.truncated) ...[
                       const SizedBox(width: 8),
                       Text(
-                        '· truncated',
+                        appL10n(context).truncatedLabel,
                         style: TextStyle(fontSize: 11, color: AgColors.amber),
                       ),
                     ],
@@ -713,13 +712,13 @@ class _SearchPanelState extends State<SearchPanel> {
                       ),
                       child: Text(
                         _selected.length == result.hits.length
-                            ? 'Select none'
-                            : 'Select all',
+                            ? appL10n(context).selectNone
+                            : appL10n(context).selectAll,
                         style: const TextStyle(fontSize: 11),
                       ),
                     ),
                     Text(
-                      '${result.filesScanned} files scanned',
+                      appL10n(context).filesScanned('${result.filesScanned}'),
                       style: TextStyle(fontSize: 11, color: AgColors.textFaint),
                     ),
                   ],
@@ -785,10 +784,8 @@ class _SearchPanelState extends State<SearchPanel> {
     if (result == null) {
       return _stateView(
         icon: Icons.search,
-        title: 'Search this workspace',
-        message:
-            'Type a query and press Enter. Directories such as .git, '
-            'build and node_modules are skipped.',
+        title: appL10n(context).searchThisWorkspace,
+        message: appL10n(context).searchEmptyMessage,
       );
     }
     if (result.error != null) return const SizedBox(height: 8);
@@ -796,11 +793,11 @@ class _SearchPanelState extends State<SearchPanel> {
     if (hits.isEmpty) {
       return _stateView(
         icon: Icons.search_off,
-        title: 'No matches',
-        message:
-            'Nothing here matches “${_query.text.trim()}”. '
-            '${_caseSensitive ? 'Case-sensitive search is on; ' : ''}'
-            'widen the include filter or edit the ignore rules.',
+        title: appL10n(context).noMatches,
+        message: appL10n(context).noMatchesMessage(
+          _query.text.trim(),
+          _caseSensitive ? appL10n(context).caseSensitiveOn : '',
+        ),
       );
     }
     return ListView.builder(

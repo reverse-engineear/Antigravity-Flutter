@@ -59,5 +59,181 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingTitle": "Configurar Antigravity",
+  "onboardingSubtitle": "Tres pasos y tu primera tarea.",
+  "onboardingLater": "Configurar más tarde",
+  "back": "Atrás",
+  "skipForNow": "Omitir por ahora",
+  "startWithTask": "Empezar con esta tarea",
+  "continueLabel": "Continuar",
+  "chooseWorkspace": "Elige un espacio de trabajo",
+  "chooseWorkspaceBody": "Antigravity lee, edita y ejecuta comandos dentro de esta carpeta. Usa un proyecto en el que puedas hacer commits, no toda tu carpeta personal, salvo que ese sea el proyecto.",
+  "workspacePathHint": "Ruta a una carpeta",
+  "workspaceStoredNote": "Se guarda en los ajustes; el agente solo tiene herramientas dentro de esta carpeta salvo que añadas otra raíz.",
+  "createFolder": "Crear carpeta",
+  "currentWorkspace": "Espacio de trabajo actual: {path}",
+  "@currentWorkspace": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "connectProvider": "Conecta un proveedor de modelos",
+  "connectProviderBody": "La clave se guarda en la bóveda local de secretos y en el archivo de ajustes. Puedes cambiarla en cualquier momento en Ajustes > Modelos. Probar la conexión es opcional; hace una pequeña solicitud.",
+  "providerGemini": "Gemini",
+  "providerOpenAi": "Compatible con OpenAI",
+  "providerLocal": "Modelo local",
+  "localBaseNote": "Por defecto es un servidor compatible con OpenAI en esta máquina. No se requiere clave API salvo que tu servidor la pida.",
+  "geminiApiKeyHint": "Clave API de Gemini",
+  "apiKeyHint": "Clave API",
+  "geminiKeyPrivacy": "La clave solo se envía a generativelanguage.googleapis.com.",
+  "keyPrivacyBase": "La clave solo se envía a la URL base anterior.",
+  "testingLabel": "Probando…",
+  "testConnection": "Probar conexión",
+  "noKeyYet": "Aún no hay clave; puedes añadirla después.",
+  "startSample": "Empieza con una tarea de ejemplo",
+  "startSampleBody": "El mensaje se coloca en el redactor como borrador. No se envía nada hasta que pulsas Intro, así que puedes editarlo primero.",
+  "sampleFirstHint": "¿Qué debería hacer primero el agente?",
+  "summaryWorkspace": "Espacio de trabajo",
+  "summaryWorkspaceNotSet": "Sin configurar: elige uno en Ajustes",
+  "summaryProvider": "Proveedor",
+  "summaryConnection": "Conexión",
+  "summaryTestedOk": "Conexión probada",
+  "summaryTestFailed": "Prueba fallida: corrígela en Ajustes",
+  "summaryNotTested": "Sin probar",
+  "summarySafety": "Seguridad",
+  "summarySafetyValue": "Las aprobaciones siguen activas; las herramientas peligrosas preguntan primero.",
+  "providerLabelGemini": "Gemini ({model})",
+  "@providerLabelGemini": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "providerLabelOpenAi": "Compatible con OpenAI ({model})",
+  "@providerLabelOpenAi": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "providerLabelLocal": "Modelo local ({url})",
+  "@providerLabelLocal": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "sampleExplainLabel": "Explica este espacio de trabajo",
+  "sampleExplainPrompt": "Explica la estructura de este espacio de trabajo, nombra los puntos de entrada principales y sugiere una pequeña mejora.",
+  "sampleTestsLabel": "Ejecutar las pruebas",
+  "sampleTestsPrompt": "Encuentra el comando de pruebas de este proyecto, ejecútalo y resume cualquier fallo con los archivos implicados.",
+  "sampleReadmeLabel": "Escribir un README",
+  "sampleReadmePrompt": "Escribe un README para este proyecto: qué hace, cómo instalarlo y cómo ejecutar las pruebas.",
+  "sampleBugLabel": "Encontrar un error pequeño",
+  "sampleBugPrompt": "Revisa este espacio de trabajo buscando un error pequeño y seguro de corregir. Explícalo antes de cambiar nada.",
+  "ignoreRulesTitle": "Reglas de exclusión",
+  "ignoreRulesHelp": "Un nombre o glob por línea (también vale coma). Un nombre simple omite esa carpeta en cualquier lugar; los globs coinciden con la ruta o el nombre de archivo. Las omisiones integradas (.git, build, node_modules, binarios, archivos grandes) siempre se aplican.",
+  "saveRules": "Guardar reglas",
+  "searchWorkspaceHint": "Buscar en el espacio de trabajo…",
+  "matchCase": "Distinguir mayúsculas",
+  "useRegex": "Usar expresión regular",
+  "showReplace": "Mostrar reemplazo",
+  "allRoots": "Todas las raíces",
+  "filesIncludeHint": "archivos a incluir, p. ej. *.dart, *.ts",
+  "searchingLabel": "Buscando…",
+  "replaceWithHint": "Reemplazar por…",
+  "replaceCount": "Reemplazar {count}",
+  "@replaceCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "noResults": "Sin resultados.",
+  "truncatedLabel": "· truncado",
+  "selectNone": "No seleccionar ninguno",
+  "selectAll": "Seleccionar todo",
+  "filesScanned": "{count} archivos analizados",
+  "@filesScanned": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "searchThisWorkspace": "Buscar en este espacio de trabajo",
+  "searchEmptyMessage": "Escribe una consulta y pulsa Intro. Se omiten carpetas como .git, build y node_modules.",
+  "noMatches": "Sin coincidencias",
+  "noMatchesMessage": "Aquí nada coincide con «{query}». {caseNote}amplía el filtro de inclusión o edita las reglas de exclusión.",
+  "@noMatchesMessage": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      },
+      "caseNote": {
+        "type": "String"
+      }
+    }
+  },
+  "caseSensitiveOn": "La búsqueda distingue mayúsculas; ",
+  "remoteReplaceNote": "Espacio remoto: el host realiza el reemplazo; aquí no hay vista previa por líneas.",
+  "noSelectedMatches": "Ninguna coincidencia seleccionada sigue coincidiendo; no se escribirá nada.",
+  "previewTruncated": "Vista previa limitada a {count} líneas; los recuentos superiores cubren todas las coincidencias seleccionadas.",
+  "@previewTruncated": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "messageToAgent": "Mensaje al agente",
+  "askAboutAttached": "Pregunta sobre {name}",
+  "@askAboutAttached": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addContextMenu": "Añadir contexto",
+  "filesLabel": "Archivos",
+  "folderLabel": "Carpeta",
+  "mentionsLabel": "Menciones",
+  "actionsLabel": "Acciones",
+  "modelLabel": "Modelo",
+  "viewUsage": "Ver uso",
+  "setApiKey": "Configurar clave API…",
+  "missingLabel": "falta",
+  "projectLabel": "Proyecto",
+  "thisComputer": "Este equipo",
+  "openFolderEllipsis": "Abrir carpeta…",
+  "openFolderTitle": "Abrir carpeta",
+  "openFolderSubtitle": "El agente lee y escribe dentro de esta carpeta.",
+  "openLabel": "Abrir",
+  "addLabel": "Añadir",
+  "pathToFileHint": "ruta/al/archivo",
+  "projectSemantics": "Proyecto: {name}",
+  "@projectSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "modelSemantics": "Modelo: {name}",
+  "@modelSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addContextDialogSubtitle": "Haz referencia a un archivo dentro de la carpeta de trabajo."
 }

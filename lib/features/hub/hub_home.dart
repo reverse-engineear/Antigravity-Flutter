@@ -1398,7 +1398,7 @@ class _HubComposerState extends State<HubComposer> {
                 ),
               },
               child: Semantics(
-                label: 'Message to agent',
+                label: appL10n(context).messageToAgent,
                 child: TextField(
                   controller: _controller,
                   focusNode: _focus,
@@ -1414,7 +1414,7 @@ class _HubComposerState extends State<HubComposer> {
                     filled: false,
                     hintText: _attached.isEmpty
                         ? appL10n(context).composerHint
-                        : 'Ask about $_attached',
+                        : appL10n(context).askAboutAttached(_attached),
                     hintStyle: hubText(14, color: HubColors.textFaint),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
@@ -1433,7 +1433,7 @@ class _HubComposerState extends State<HubComposer> {
                 box: 24,
                 size: 16,
                 color: HubColors.textDim,
-                tooltip: 'Add context',
+                tooltip: appL10n(context).addContext,
                 onTap: () {
                   final open = !_plusOpen;
                   _closeMenus();
@@ -1509,7 +1509,7 @@ class _HubComposerState extends State<HubComposer> {
       },
       child: Semantics(
         button: true,
-        label: 'Project: $label',
+        label: appL10n(context).projectSemantics(label),
         child: GestureDetector(
           onTap: onTap,
           child: MouseRegion(
@@ -1565,7 +1565,7 @@ class _HubComposerState extends State<HubComposer> {
       },
       child: Semantics(
         button: true,
-        label: 'Model: ${state.selectedModel.label}',
+        label: appL10n(context).modelSemantics(state.selectedModel.label),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
@@ -1705,16 +1705,30 @@ class _HubComposerState extends State<HubComposer> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const HubMenuHeader('Add Context'),
-            _menuItem(Icons.attach_file, 'Files', _pickFiles),
-            _menuItem(Icons.folder_outlined, 'Folder', _pickFiles),
-            _menuItem(Icons.alternate_email, 'Mentions', () {
-              _controller.text = '@';
-              _controller.selection = const TextSelection.collapsed(offset: 1);
-              _focus.requestFocus();
-              setState(() => _plusOpen = false);
-            }),
-            _menuItem(Icons.bolt_outlined, 'Actions', () {
+            HubMenuHeader(appL10n(context).addContextMenu),
+            _menuItem(
+              Icons.attach_file,
+              appL10n(context).filesLabel,
+              _pickFiles,
+            ),
+            _menuItem(
+              Icons.folder_outlined,
+              appL10n(context).folderLabel,
+              _pickFiles,
+            ),
+            _menuItem(
+              Icons.alternate_email,
+              appL10n(context).mentionsLabel,
+              () {
+                _controller.text = '@';
+                _controller.selection = const TextSelection.collapsed(
+                  offset: 1,
+                );
+                _focus.requestFocus();
+                setState(() => _plusOpen = false);
+              },
+            ),
+            _menuItem(Icons.bolt_outlined, appL10n(context).actionsLabel, () {
               _controller.text = '/';
               _controller.selection = const TextSelection.collapsed(offset: 1);
               _focus.requestFocus();
@@ -1739,7 +1753,7 @@ class _HubComposerState extends State<HubComposer> {
             mainAxisSize: MainAxisSize.min,
             children: [
               HubMenuHeader(
-                'Model',
+                appL10n(context).modelLabel,
                 trailing: HubIconButton(
                   icon: Icons.refresh,
                   size: 13,
@@ -1778,7 +1792,7 @@ class _HubComposerState extends State<HubComposer> {
               const HubMenuDivider(),
               _menuItem(
                 Icons.open_in_new,
-                'View Usage',
+                appL10n(context).viewUsage,
                 () {
                   setState(() => _modelOpen = false);
                   widget.onOpenSettings?.call(3);
@@ -1791,13 +1805,16 @@ class _HubComposerState extends State<HubComposer> {
               ),
               _menuItem(
                 Icons.key_outlined,
-                'Set API key…',
+                appL10n(context).setApiKey,
                 () {
                   setState(() => _modelOpen = false);
                   unawaited(_setApiKey());
                 },
                 trailing: _apiKeyMissing(state)
-                    ? Text('missing', style: hubText(11, color: HubColors.red))
+                    ? Text(
+                        appL10n(context).missingLabel,
+                        style: hubText(11, color: HubColors.red),
+                      )
                     : null,
               ),
             ],
@@ -1840,10 +1857,10 @@ class _HubComposerState extends State<HubComposer> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const HubMenuHeader('Project'),
+            HubMenuHeader(appL10n(context).projectLabel),
             _menuItem(
               Icons.computer,
-              'This Computer',
+              appL10n(context).thisComputer,
               () {
                 state.clearActiveProject();
                 setState(() => _projectOpen = false);
@@ -1863,7 +1880,7 @@ class _HubComposerState extends State<HubComposer> {
                 selected: item.id == state.settings.activeProjectId,
               ),
             const HubMenuDivider(),
-            _menuItem(Icons.add, 'Open folder…', () async {
+            _menuItem(Icons.add, appL10n(context).openFolderEllipsis, () async {
               setState(() => _projectOpen = false);
               final folder = await showDialog<String>(
                 context: context,
@@ -1917,15 +1934,15 @@ class _AttachDialogState extends State<_AttachDialog> {
   @override
   Widget build(BuildContext context) {
     return HubDialog(
-      title: 'Add context',
-      subtitle: 'Reference a file inside the working folder.',
+      title: appL10n(context).addContext,
+      subtitle: appL10n(context).addContextDialogSubtitle,
       children: [
         TextField(
           controller: _controller,
           autofocus: true,
           style: hubText(13),
           decoration: InputDecoration(
-            hintText: 'path/to/file',
+            hintText: appL10n(context).pathToFileHint,
             hintStyle: hubText(12.5, color: HubColors.textFaint),
             filled: true,
             fillColor: HubColors.input,
@@ -1939,11 +1956,11 @@ class _AttachDialogState extends State<_AttachDialog> {
       ],
       actions: [
         HubGhostButton(
-          label: 'Cancel',
+          label: appL10n(context).cancel,
           onTap: () => Navigator.of(context).pop(),
         ),
         HubPrimaryButton(
-          label: 'Add',
+          label: appL10n(context).addLabel,
           onTap: () => Navigator.of(context).pop(_controller.text),
         ),
       ],
@@ -2013,8 +2030,8 @@ class _FolderDialogState extends State<_FolderDialog> {
   @override
   Widget build(BuildContext context) {
     return HubDialog(
-      title: 'Open folder',
-      subtitle: 'The agent reads and writes inside this folder.',
+      title: appL10n(context).openFolderTitle,
+      subtitle: appL10n(context).openFolderSubtitle,
       width: 620,
       children: [
         TextField(
@@ -2053,11 +2070,11 @@ class _FolderDialogState extends State<_FolderDialog> {
       ],
       actions: [
         HubGhostButton(
-          label: 'Cancel',
+          label: appL10n(context).cancel,
           onTap: () => Navigator.of(context).pop(),
         ),
         HubPrimaryButton(
-          label: 'Open',
+          label: appL10n(context).openLabel,
           onTap: () => Navigator.of(context).pop(_controller.text.trim()),
         ),
       ],

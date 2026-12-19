@@ -73,5 +73,181 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingTitle": "Set up Antigravity",
+  "onboardingSubtitle": "Three steps, then your first task.",
+  "onboardingLater": "Set up later",
+  "back": "Back",
+  "skipForNow": "Skip for now",
+  "startWithTask": "Start with this task",
+  "continueLabel": "Continue",
+  "chooseWorkspace": "Choose a workspace",
+  "chooseWorkspaceBody": "Antigravity reads, edits and runs commands inside this folder. Use a project you can commit to, not your whole home directory, unless that is the project.",
+  "workspacePathHint": "Path to a folder",
+  "workspaceStoredNote": "Stored in settings; the agent gets tools only inside this folder unless you add another root.",
+  "createFolder": "Create folder",
+  "currentWorkspace": "Current workspace: {path}",
+  "@currentWorkspace": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "connectProvider": "Connect a model provider",
+  "connectProviderBody": "A key is stored in the local secret vault and the settings file. You can change it any time in Settings > Models. Testing the connection is optional; it makes one small request.",
+  "providerGemini": "Gemini",
+  "providerOpenAi": "OpenAI-compatible",
+  "providerLocal": "Local model",
+  "localBaseNote": "The default is an OpenAI-compatible server on this machine. No API key is required unless your server asks for one.",
+  "geminiApiKeyHint": "Gemini API key",
+  "apiKeyHint": "API key",
+  "geminiKeyPrivacy": "The key is sent only to generativelanguage.googleapis.com.",
+  "keyPrivacyBase": "The key is sent only to the base URL above.",
+  "testingLabel": "Testing…",
+  "testConnection": "Test connection",
+  "noKeyYet": "No key yet — you can add one later.",
+  "startSample": "Start with a sample task",
+  "startSampleBody": "The prompt is placed in the composer as a draft. Nothing is sent until you press Enter, so you can edit it first.",
+  "sampleFirstHint": "What should the agent do first?",
+  "summaryWorkspace": "Workspace",
+  "summaryWorkspaceNotSet": "Not set — choose one in Settings",
+  "summaryProvider": "Provider",
+  "summaryConnection": "Connection",
+  "summaryTestedOk": "Tested successfully",
+  "summaryTestFailed": "Test failed — fix it in Settings",
+  "summaryNotTested": "Not tested",
+  "summarySafety": "Safety",
+  "summarySafetyValue": "Tool approvals stay on; dangerous tools ask first.",
+  "providerLabelGemini": "Gemini ({model})",
+  "@providerLabelGemini": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "providerLabelOpenAi": "OpenAI-compatible ({model})",
+  "@providerLabelOpenAi": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "providerLabelLocal": "Local model ({url})",
+  "@providerLabelLocal": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "sampleExplainLabel": "Explain this workspace",
+  "sampleExplainPrompt": "Explain the structure of this workspace, name the main entry points, and suggest one small improvement.",
+  "sampleTestsLabel": "Run the tests",
+  "sampleTestsPrompt": "Find the test command for this project, run it, and summarize any failures with the files involved.",
+  "sampleReadmeLabel": "Write a README",
+  "sampleReadmePrompt": "Write a README for this project: what it does, how to install it, and how to run the tests.",
+  "sampleBugLabel": "Find a small bug",
+  "sampleBugPrompt": "Look through this workspace for one small, safe bug to fix. Explain it before changing anything.",
+  "ignoreRulesTitle": "Ignore rules",
+  "ignoreRulesHelp": "One name or glob per line (comma also works). A bare name skips that folder anywhere; globs match the path or file name. Built-in skips (.git, build, node_modules, binaries, oversized files) always apply.",
+  "saveRules": "Save rules",
+  "searchWorkspaceHint": "Search the workspace…",
+  "matchCase": "Match case",
+  "useRegex": "Use a regular expression",
+  "showReplace": "Show replace",
+  "allRoots": "All roots",
+  "filesIncludeHint": "files to include, e.g. *.dart, *.ts",
+  "searchingLabel": "Searching…",
+  "replaceWithHint": "Replace with…",
+  "replaceCount": "Replace {count}",
+  "@replaceCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "noResults": "No results.",
+  "truncatedLabel": "· truncated",
+  "selectNone": "Select none",
+  "selectAll": "Select all",
+  "filesScanned": "{count} files scanned",
+  "@filesScanned": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "searchThisWorkspace": "Search this workspace",
+  "searchEmptyMessage": "Type a query and press Enter. Directories such as .git, build and node_modules are skipped.",
+  "noMatches": "No matches",
+  "noMatchesMessage": "Nothing here matches “{query}”. {caseNote}widen the include filter or edit the ignore rules.",
+  "@noMatchesMessage": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      },
+      "caseNote": {
+        "type": "String"
+      }
+    }
+  },
+  "caseSensitiveOn": "Case-sensitive search is on; ",
+  "remoteReplaceNote": "Remote workspace: the host performs the replacement; a line preview is not available here.",
+  "noSelectedMatches": "No selected occurrence still matches; nothing will be written.",
+  "previewTruncated": "Preview capped at {count} lines; the counts above cover every selected occurrence.",
+  "@previewTruncated": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "messageToAgent": "Message to agent",
+  "askAboutAttached": "Ask about {name}",
+  "@askAboutAttached": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addContextMenu": "Add Context",
+  "filesLabel": "Files",
+  "folderLabel": "Folder",
+  "mentionsLabel": "Mentions",
+  "actionsLabel": "Actions",
+  "modelLabel": "Model",
+  "viewUsage": "View Usage",
+  "setApiKey": "Set API key…",
+  "missingLabel": "missing",
+  "projectLabel": "Project",
+  "thisComputer": "This Computer",
+  "openFolderEllipsis": "Open folder…",
+  "openFolderTitle": "Open folder",
+  "openFolderSubtitle": "The agent reads and writes inside this folder.",
+  "openLabel": "Open",
+  "addLabel": "Add",
+  "pathToFileHint": "path/to/file",
+  "projectSemantics": "Project: {name}",
+  "@projectSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "modelSemantics": "Model: {name}",
+  "@modelSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addContextDialogSubtitle": "Reference a file inside the working folder."
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/services/diagnostics.dart';
 import '../../core/state/app_state.dart';
+import '../../core/services/locale.dart';
 import '../hub/hub_ui.dart';
 
 /// First-run setup: choose a workspace, connect a provider, pick a sample task.
@@ -44,25 +45,6 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
   String _testDetail = '';
   int _modelCount = 0;
 
-  static const _samples = <(String, String)>[
-    (
-      'Explain this workspace',
-      'Explain the structure of this workspace, name the main entry points, and suggest one small improvement.',
-    ),
-    (
-      'Run the tests',
-      'Find the test command for this project, run it, and summarize any failures with the files involved.',
-    ),
-    (
-      'Write a README',
-      'Write a README for this project: what it does, how to install it, and how to run the tests.',
-    ),
-    (
-      'Find a small bug',
-      'Look through this workspace for one small, safe bug to fix. Explain it before changing anything.',
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -75,7 +57,28 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           : widget.state.settings.geminiApiKey,
     );
     _baseUrl = TextEditingController(text: widget.state.settings.openaiBaseUrl);
-    _sample = TextEditingController(text: _samples.first.$2);
+    _sample = TextEditingController();
+  }
+
+  List<(String, String)> _samplesFor(BuildContext context) {
+    final l10n = appL10n(context);
+    return [
+      (l10n.sampleExplainLabel, l10n.sampleExplainPrompt),
+      (l10n.sampleTestsLabel, l10n.sampleTestsPrompt),
+      (l10n.sampleReadmeLabel, l10n.sampleReadmePrompt),
+      (l10n.sampleBugLabel, l10n.sampleBugPrompt),
+    ];
+  }
+
+  bool _sampleSeeded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_sampleSeeded) {
+      _sampleSeeded = true;
+      _sample.text = appL10n(context).sampleExplainPrompt;
+    }
   }
 
   @override
@@ -282,11 +285,11 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Set up Antigravity',
+              appL10n(context).onboardingTitle,
               style: hubText(18, weight: FontWeight.w600),
             ),
             Text(
-              'Three steps, then your first task.',
+              appL10n(context).onboardingSubtitle,
               style: hubText(12, color: HubColors.textDim),
             ),
           ],
@@ -305,10 +308,10 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
     return Row(
       children: [
         if (_step == 0)
-          HubGhostButton(label: 'Set up later', onTap: _skip)
+          HubGhostButton(label: appL10n(context).onboardingLater, onTap: _skip)
         else
           HubGhostButton(
-            label: 'Back',
+            label: appL10n(context).back,
             onTap: () => setState(() {
               _error = null;
               _test = _TestState.idle;
@@ -318,7 +321,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         const Spacer(),
         if (_step == 1)
           HubGhostButton(
-            label: 'Skip for now',
+            label: appL10n(context).skipForNow,
             onTap: () => setState(() {
               _error = null;
               _step = 2;
@@ -326,7 +329,9 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           ),
         if (_step == 1) const SizedBox(width: 8),
         HubPrimaryButton(
-          label: isLast ? 'Start with this task' : 'Continue',
+          label: isLast
+              ? appL10n(context).startWithTask
+              : appL10n(context).continueLabel,
           onTap: switch (_step) {
             0 => () => _applyWorkspace(),
             1 => () => _saveProvider(),
@@ -341,18 +346,14 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _title('Choose a workspace'),
-        _body(
-          'Antigravity reads, edits and runs commands inside this folder. '
-          'Use a project you can commit to, not your whole home directory, '
-          'unless that is the project.',
-        ),
+        _title(appL10n(context).chooseWorkspace),
+        _body(appL10n(context).chooseWorkspaceBody),
         const SizedBox(height: 16),
         TextField(
           key: const Key('onboarding-workspace'),
           controller: _workspace,
           style: hubText(13),
-          decoration: _decoration('Path to a folder'),
+          decoration: _decoration(appL10n(context).workspacePathHint),
           onSubmitted: (_) => _applyWorkspace(),
         ),
         const SizedBox(height: 8),
@@ -362,14 +363,13 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
             const SizedBox(width: 5),
             Expanded(
               child: Text(
-                'Stored in settings; the agent gets tools only inside this '
-                'folder unless you add another root.',
+                appL10n(context).workspaceStoredNote,
                 style: hubText(11.5, color: HubColors.textFaint, height: 1.45),
               ),
             ),
             if (_missingFolder)
               HubGhostButton(
-                label: 'Create folder',
+                label: appL10n(context).createFolder,
                 onTap: () => _applyWorkspace(create: true),
               ),
           ],
@@ -377,7 +377,9 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         if (widget.state.settings.workspacePath.trim().isNotEmpty) ...[
           const SizedBox(height: 14),
           Text(
-            'Current workspace: ${widget.state.settings.workspacePath}',
+            appL10n(
+              context,
+            ).currentWorkspace(widget.state.settings.workspacePath),
             style: hubText(11.5, color: HubColors.textDim),
           ),
         ],
@@ -390,20 +392,28 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _title('Connect a model provider'),
-        _body(
-          'A key is stored in the local secret vault and the settings file. '
-          'You can change it any time in Settings > Models. Testing the '
-          'connection is optional; it makes one small request.',
-        ),
+        _title(appL10n(context).connectProvider),
+        _body(appL10n(context).connectProviderBody),
         const SizedBox(height: 14),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            _providerChip('gemini', 'Gemini', Icons.auto_awesome),
-            _providerChip('openai', 'OpenAI-compatible', Icons.cloud_outlined),
-            _providerChip('local', 'Local model', Icons.computer),
+            _providerChip(
+              'gemini',
+              appL10n(context).providerGemini,
+              Icons.auto_awesome,
+            ),
+            _providerChip(
+              'openai',
+              appL10n(context).providerOpenAi,
+              Icons.cloud_outlined,
+            ),
+            _providerChip(
+              'local',
+              appL10n(context).providerLocal,
+              Icons.computer,
+            ),
           ],
         ),
         const SizedBox(height: 16),
@@ -417,8 +427,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           ),
           const SizedBox(height: 8),
           Text(
-            'The default is an OpenAI-compatible server on this machine. No '
-            'API key is required unless your server asks for one.',
+            appL10n(context).localBaseNote,
             style: hubText(11.5, color: HubColors.textFaint, height: 1.45),
           ),
         ] else ...[
@@ -440,15 +449,17 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
             autocorrect: false,
             style: hubText(13),
             decoration: _decoration(
-              _provider == 'gemini' ? 'Gemini API key' : 'API key',
+              _provider == 'gemini'
+                  ? appL10n(context).geminiApiKeyHint
+                  : appL10n(context).apiKeyHint,
             ),
             onChanged: (_) => setState(() => _test = _TestState.idle),
           ),
           const SizedBox(height: 8),
           Text(
             _provider == 'gemini'
-                ? 'The key is sent only to generativelanguage.googleapis.com.'
-                : 'The key is sent only to the base URL above.',
+                ? appL10n(context).geminiKeyPrivacy
+                : appL10n(context).keyPrivacyBase,
             style: hubText(11.5, color: HubColors.textFaint, height: 1.45),
           ),
         ],
@@ -457,15 +468,15 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           children: [
             HubGhostButton(
               label: _test == _TestState.testing
-                  ? 'Testing…'
-                  : 'Test connection',
+                  ? appL10n(context).testingLabel
+                  : appL10n(context).testConnection,
               onTap: _test == _TestState.testing ? null : _testConnection,
             ),
             if (_needsKey && _key.text.trim().isEmpty && _provider != 'openai')
               Padding(
                 padding: const EdgeInsets.only(left: 10),
                 child: Text(
-                  'No key yet — you can add one later.',
+                  appL10n(context).noKeyYet,
                   style: hubText(11.5, color: HubColors.textFaint),
                 ),
               ),
@@ -516,17 +527,15 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _title('Start with a sample task'),
-        _body(
-          'The prompt is placed in the composer as a draft. Nothing is '
-          'sent until you press Enter, so you can edit it first.',
-        ),
+        _title(appL10n(context).startSample),
+        _body(appL10n(context).startSampleBody),
         const SizedBox(height: 14),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final sample in _samples) _sampleChip(sample.$1, sample.$2),
+            for (final sample in _samplesFor(context))
+              _sampleChip(sample.$1, sample.$2),
           ],
         ),
         const SizedBox(height: 14),
@@ -536,7 +545,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           minLines: 4,
           maxLines: 8,
           style: hubText(13, height: 1.5),
-          decoration: _decoration('What should the agent do first?'),
+          decoration: _decoration(appL10n(context).sampleFirstHint),
         ),
         const SizedBox(height: 16),
         Container(
@@ -550,20 +559,23 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _summaryRow(
-                'Workspace',
+                appL10n(context).summaryWorkspace,
                 widget.state.settings.workspacePath.trim().isEmpty
-                    ? 'Not set — choose one in Settings'
+                    ? appL10n(context).summaryWorkspaceNotSet
                     : widget.state.settings.workspacePath,
               ),
-              _summaryRow('Provider', _providerLabel(_provider)),
-              _summaryRow('Connection', switch (_test) {
-                _TestState.success => 'Tested successfully',
-                _TestState.failure => 'Test failed — fix it in Settings',
-                _ => 'Not tested',
+              _summaryRow(
+                appL10n(context).summaryProvider,
+                _providerLabel(_provider),
+              ),
+              _summaryRow(appL10n(context).summaryConnection, switch (_test) {
+                _TestState.success => appL10n(context).summaryTestedOk,
+                _TestState.failure => appL10n(context).summaryTestFailed,
+                _ => appL10n(context).summaryNotTested,
               }),
               _summaryRow(
-                'Safety',
-                'Tool approvals stay on; dangerous tools ask first.',
+                appL10n(context).summarySafety,
+                appL10n(context).summarySafetyValue,
               ),
             ],
           ),
@@ -573,9 +585,9 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
   }
 
   String _providerLabel(String id) => switch (id) {
-    'gemini' => 'Gemini (${_model.label})',
-    'local' => 'Local model (${_baseUrl.text.trim()})',
-    _ => 'OpenAI-compatible (${_model.label})',
+    'gemini' => appL10n(context).providerLabelGemini(_model.label),
+    'local' => appL10n(context).providerLabelLocal(_baseUrl.text.trim()),
+    _ => appL10n(context).providerLabelOpenAi(_model.label),
   };
 
   Widget _summaryRow(String label, String value) {
