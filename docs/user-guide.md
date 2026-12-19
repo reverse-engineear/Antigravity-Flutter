@@ -110,8 +110,10 @@ to its model and checks the `expect` words. Details: `docs/rule-packs.md`.
   the final response speed when the call completes and uses the provider's
   reported output token count when available. Preview mockups:
   [`docs/preview/token_speed_meter.html`](preview/token_speed_meter.html)
-  (interactive) and
-  [`docs/preview/token_speed_meter.svg`](preview/token_speed_meter.svg).
+  (interactive),
+  [`docs/preview/token_speed_meter.svg`](preview/token_speed_meter.svg), and
+  [`docs/preview/app_token_speed_idle.png`](preview/app_token_speed_idle.png)
+  (live app capture at 1440×900).
 - Repository map: the agent keeps an incremental symbol map of the workspace
   at `.antigravity/repo_map.json` (top-level classes/functions/types in common
   languages), injects the symbols ranked for your message into context, and can
