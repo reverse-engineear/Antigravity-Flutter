@@ -8,6 +8,10 @@ set(BINARY_NAME "antigravity_flutter")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
 set(APPLICATION_ID "com.example.antigravity_flutter")
+if(DEFINED ENV{ANTIGRAVITY_CHANNEL} AND "$ENV{ANTIGRAVITY_CHANNEL}" STREQUAL "beta")
+  # Beta builds get their own GTK application id and data directory.
+  set(APPLICATION_ID "com.example.antigravity_flutter.beta")
+endif()
 
 # By default, "installing" just makes a relocatable bundle in the build
 # directory. This must be done before anything that can fail, otherwise the

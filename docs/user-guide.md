@@ -162,6 +162,15 @@ JSON-RPC; import `mcpServers` JSON. Per-server `allowedTools` hides unwanted
 tools, tool schemas cache in `mcp_schema_cache.json`, the health button pings
 and reconnects, and stored `mcp:<server>` grants apply to calls.
 
+## Beta channel
+
+Beta builds use a separate GTK app id (`com.example.antigravity_flutter.beta`),
+data folder (`antigravity_flutter_beta`), install prefix
+(`~/.local/opt/antigravity-beta`), launcher (`antigravity-beta`) and desktop
+entry (`antigravity-beta.desktop`), so beta and stable can be installed side by
+side. Package with `UPDATE_CHANNEL=beta tool/package_linux.sh`; the launcher
+exports `ANTIGRAVITY_CHANNEL=beta` and the app stores its data separately.
+
 ## Updates
 
 Settings → Application → Updates. Channels `stable`/`beta`; manifest and

@@ -53,10 +53,20 @@ case "${host_arch}" in
     ;;
 esac
 
+channel="${UPDATE_CHANNEL:-stable}"
+case "${channel}" in
+  stable|beta) ;;
+  *)
+    echo "package_linux.sh: UPDATE_CHANNEL must be stable or beta" >&2
+    exit 69
+    ;;
+esac
+
 bundle="${root}/build/linux/${bundle_arch}/release/bundle"
 if [ "${skip_build}" = "0" ]; then
-  echo "==> flutter build linux --release"
-  "${flutter_bin}" build linux --release --no-pub
+  echo "==> flutter build linux --release (${channel})"
+  ANTIGRAVITY_CHANNEL="${channel}" "${flutter_bin}" build linux --release \
+    --no-pub --dart-define=ANTIGRAVITY_CHANNEL="${channel}"
 fi
 
 if [ ! -x "${bundle}/antigravity_flutter" ]; then
@@ -78,7 +88,23 @@ dist="${root}/dist"
 rm -rf "${dist}"
 mkdir -p "${dist}"
 
-name="antigravity-${version}-linux-${bundle_arch}"
+if [ "${channel}" = "beta" ]; then
+  name="antigravity-beta-${version}-linux-${bundle_arch}"
+  desktop_name="antigravity-beta.desktop"
+  desktop_source="packaging/antigravity-beta.desktop"
+  icon_name="antigravity-beta.svg"
+  deb_package="antigravity-beta-flutter"
+  deb_opt="antigravity-beta"
+  deb_bin="antigravity-beta"
+else
+  name="antigravity-${version}-linux-${bundle_arch}"
+  desktop_name="antigravity.desktop"
+  desktop_source="packaging/antigravity.desktop"
+  icon_name="antigravity.svg"
+  deb_package="antigravity-flutter"
+  deb_opt="antigravity"
+  deb_bin="antigravity"
+fi
 stage="$(mktemp -d)"
 deb_root=""
 cleanup() {
@@ -94,11 +120,12 @@ install -m 755 packaging/install.sh "${stage}/${name}/install.sh"
 install -m 755 tool/uninstall.sh "${stage}/${name}/uninstall.sh"
 install -m 644 LICENSE "${stage}/${name}/LICENSE"
 install -m 644 THIRD_PARTY_NOTICES.md "${stage}/${name}/THIRD_PARTY_NOTICES.md"
-install -m 644 packaging/antigravity.desktop \
-  "${stage}/${name}/share/applications/antigravity.desktop"
+install -m 644 "${desktop_source}" \
+  "${stage}/${name}/share/applications/${desktop_name}"
 install -m 644 packaging/antigravity.svg \
-  "${stage}/${name}/share/icons/hicolor/scalable/apps/antigravity.svg"
+  "${stage}/${name}/share/icons/hicolor/scalable/apps/${icon_name}"
 printf '%s\n' "${version}" > "${stage}/${name}/VERSION"
+printf '%s\n' "${channel}" > "${stage}/${name}/CHANNEL"
 
 # Deterministic tarball: fixed mtimes, sorted names, owned by root and gzip
 # without a name/timestamp header, so rebuilding the same tree yields the same
@@ -121,20 +148,20 @@ if [ "${make_deb}" = "1" ]; then
   else
     deb_root="$(mktemp -d)"
     mkdir -p "${deb_root}/DEBIAN" \
-      "${deb_root}/opt/antigravity" \
+      "${deb_root}/opt/${deb_opt}" \
       "${deb_root}/usr/bin" \
       "${deb_root}/usr/share/applications" \
       "${deb_root}/usr/share/icons/hicolor/scalable/apps"
-    cp -a "${bundle}/." "${deb_root}/opt/antigravity/"
-    ln -s /opt/antigravity/antigravity_flutter "${deb_root}/usr/bin/antigravity"
-    install -m 644 packaging/antigravity.desktop \
-      "${deb_root}/usr/share/applications/antigravity.desktop"
+    cp -a "${bundle}/." "${deb_root}/opt/${deb_opt}/"
+    ln -s "/opt/${deb_opt}/antigravity_flutter" "${deb_root}/usr/bin/${deb_bin}"
+    install -m 644 "${desktop_source}" \
+      "${deb_root}/usr/share/applications/${desktop_name}"
     install -m 644 packaging/antigravity.svg \
-      "${deb_root}/usr/share/icons/hicolor/scalable/apps/antigravity.svg"
+      "${deb_root}/usr/share/icons/hicolor/scalable/apps/${icon_name}"
 
     installed_kb="$(du -sk "${deb_root}/opt" | awk '{print $1}')"
     cat > "${deb_root}/DEBIAN/control" <<EOF
-Package: antigravity-flutter
+Package: ${deb_package}
 Version: ${version}
 Section: devel
 Priority: optional
@@ -149,7 +176,11 @@ Description: Agentic coding workspace
  checkpoints, a code editor, a terminal and git integration.
 EOF
 
-    deb="${dist}/antigravity_${version}_${deb_arch}.deb"
+    if [ "${channel}" = "beta" ]; then
+      deb="${dist}/antigravity-beta_${version}_${deb_arch}.deb"
+    else
+      deb="${dist}/antigravity_${version}_${deb_arch}.deb"
+    fi
     dpkg-deb --build --root-owner-group "${deb_root}" "${deb}" >/dev/null
     echo "==> ${deb}"
     rm -rf "${deb_root}"
@@ -184,15 +215,6 @@ if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' 2>/dev/null; t
 else
   echo "NOTE: PyYAML is missing; dist/sbom.json was not generated." >&2
 fi
-
-channel="${UPDATE_CHANNEL:-stable}"
-case "${channel}" in
-  stable|beta) ;;
-  *)
-    echo "package_linux.sh: UPDATE_CHANNEL must be stable or beta" >&2
-    exit 69
-    ;;
-esac
 
 cat > "${dist}/update-manifest.json" <<EOF
 {

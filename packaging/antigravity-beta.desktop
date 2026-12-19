@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Antigravity Beta
+GenericName=Agentic Code Editor (Beta)
+Comment=Workspace shell, streaming agent chat and developer tools (beta channel)
+Exec=antigravity-beta %U
+Icon=antigravity-beta
+Terminal=false
+StartupNotify=true
+StartupWMClass=com.example.antigravity_flutter.beta
+Categories=Development;IDE;TextEditor;
+Keywords=code;editor;agent;ai;git;
+MimeType=inode/directory;text/plain;text/markdown;text/x-dart;application/json;x-scheme-handler/http;x-scheme-handler/https;

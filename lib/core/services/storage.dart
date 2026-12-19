@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/models.dart';
+import 'channel.dart';
 
 /// JSON-file persistence with an in-memory fallback (web, tests).
 ///
@@ -31,7 +32,8 @@ class Storage {
         _dir = _override;
       } else {
         final support = await getApplicationSupportDirectory();
-        _dir = Directory('${support.path}/antigravity_flutter');
+        // Stable and beta use different folders (and apps) so they coexist.
+        _dir = Directory('${support.path}/${appDataFolderName()}');
       }
       if (!await _dir!.exists()) {
         await _dir!.create(recursive: true);
