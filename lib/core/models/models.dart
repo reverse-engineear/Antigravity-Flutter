@@ -614,6 +614,23 @@ const List<ToolSpec> kToolSpecs = [
       'required': ['path', 'action'],
     },
   ),
+  ToolSpec(
+    'lsp_rename',
+    'Rename a symbol across the workspace through the language server. Pass '
+        'apply: false (default) for a diff preview; apply: true writes the '
+        'edits and records a checkpoint first. line and column are 1-based.',
+    {
+      'type': 'object',
+      'properties': {
+        'path': {'type': 'string'},
+        'line': {'type': 'integer'},
+        'column': {'type': 'integer'},
+        'new_name': {'type': 'string'},
+        'apply': {'type': 'boolean'},
+      },
+      'required': ['path', 'line', 'column', 'new_name'],
+    },
+  ),
   ToolSpec('write_file', 'Create or overwrite a file with the given content.', {
     'type': 'object',
     'properties': {

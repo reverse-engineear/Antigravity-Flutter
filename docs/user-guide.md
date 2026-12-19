@@ -136,6 +136,9 @@ to its model and checks the `expect` words. Details: `docs/rule-packs.md`.
 - Git: status/diff/stage/commit/branch/history/blame/push/pull, merge/rebase
   controls, stash/tags/worktrees/submodules, conflict resolution, checkpoints
   before mutating batches.
+- LSP workspace rename: the agent's `lsp_rename` tool previews multi-file edits
+  as a unified diff (`apply: false`) and only writes them with `apply: true`,
+  with a workspace checkpoint taken before the mutating batch.
 
 ## Subagents and worktrees
 

@@ -12,6 +12,7 @@ import '../services/browser_policy.dart';
 import '../services/checkpoints.dart';
 import '../services/command_policy.dart';
 import '../services/context.dart';
+import '../services/diff.dart';
 import '../services/continuation.dart';
 import '../services/editor_recovery.dart';
 import '../services/cost.dart';
@@ -3537,6 +3538,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       call.name == 'run_command' ||
       call.name == 'spawn_subagent' ||
       call.name == 'run_dev_pipeline' ||
+      call.name == 'lsp_rename' ||
       call.name.startsWith('mcp__');
 
   Future<ToolResult> _askQuestion(Map<String, dynamic> args) async {
@@ -3690,6 +3692,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       result = await _spawnSubagents(args, depth);
     } else if (name == 'run_dev_pipeline') {
       result = await _runDevPipeline(args);
+    } else if (name == 'lsp_rename') {
+      result = await _lspRenameTool(args);
     } else if (name.startsWith('browser_')) {
       final raw = await _browserTool(name, args);
       result = ToolResult(
@@ -3772,6 +3776,102 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     }
     await _noteArtifact(name, args, finalResult);
     return finalResult;
+  }
+
+  /// LSP-backed workspace-wide rename with an explicit preview/apply split.
+  /// Preview returns a unified diff per affected file without touching disk;
+  /// apply writes every edit (the loop takes a workspace checkpoint before the
+  /// mutating batch) and reports the same diff.
+  Future<ToolResult> _lspRenameTool(Map<String, dynamic> args) async {
+    final rawPath = args['path']?.toString().trim() ?? '';
+    final newName = args['new_name']?.toString().trim() ?? '';
+    final line = (args['line'] as num?)?.toInt() ?? 0;
+    final column = (args['column'] as num?)?.toInt() ?? 0;
+    final apply = args['apply'] == true;
+    if (rawPath.isEmpty || newName.isEmpty) {
+      return ToolResult('lsp_rename needs path and new_name.', failed: true);
+    }
+    if (line < 1 || column < 1) {
+      return ToolResult(
+        'lsp_rename needs 1-based line and column.',
+        failed: true,
+      );
+    }
+    final workspace = _workspacePath();
+    final absolute = resolveInsideWorkspace(workspace, rawPath);
+    final relative = absolute == null
+        ? null
+        : workspaceRelativePath(workspace, absolute);
+    if (relative == null) {
+      return ToolResult(
+        'lsp_rename path escapes the workspace: $rawPath',
+        failed: true,
+      );
+    }
+    final read = await fs.read(relative);
+    if (read.text == null) {
+      return ToolResult(
+        'Cannot read $relative: ${read.error ?? 'not found'}',
+        failed: true,
+      );
+    }
+    final text = read.text!;
+    final lines = text.split('\n');
+    var offset = 0;
+    for (var i = 0; i < line - 1 && i < lines.length; i++) {
+      offset += lines[i].length + 1;
+    }
+    offset += (column - 1).clamp(
+      0,
+      lines.length >= line ? lines[line - 1].length : 0,
+    );
+    final result = await lspRename(relative, offset, text, newName);
+    if (result.error.isNotEmpty) {
+      return ToolResult('LSP rename failed: ${result.error}', failed: true);
+    }
+    if (result.edit.isEmpty) {
+      return ToolResult(
+        'The language server returned no rename edits for '
+        '$relative:$line:$column (is the cursor on a renameable symbol and '
+        'is a server configured?).',
+        failed: true,
+      );
+    }
+    final previews = <String>[];
+    final writes = <String, String>{};
+    for (final path in result.edit.paths) {
+      final target = await fs.read(path);
+      if (target.text == null) continue;
+      final updated = result.edit.applyTo(path, target.text!);
+      if (updated == null) continue;
+      writes[path] = updated;
+      previews.add(unifiedDiff(target.text!, updated, label: path));
+    }
+    if (writes.isEmpty) {
+      return ToolResult('No applicable rename edits.', failed: true);
+    }
+    final diffText = previews.join('\n');
+    if (!apply) {
+      return ToolResult(
+        'Rename preview for "$newName" (${writes.length} file'
+        '${writes.length == 1 ? '' : 's'}). Nothing was written; call '
+        'lsp_rename again with apply: true to apply it.\n\n$diffText',
+      );
+    }
+    for (final entry in writes.entries) {
+      final error = await fs.write(entry.key, entry.value);
+      if (error != null) {
+        return ToolResult(
+          'Rename failed writing ${entry.key}: $error',
+          failed: true,
+        );
+      }
+    }
+    return ToolResult(
+      'Renamed to "$newName" in ${writes.length} file'
+      '${writes.length == 1 ? '' : 's'} '
+      '(${result.server.isEmpty ? 'lsp' : result.server}).\n\n$diffText',
+    );
   }
 
   /// Runs the language server over a file the agent just wrote and returns a
