@@ -7,10 +7,71 @@
   "composerHint": "Ask anything, @ to mention, / for actions",
   "emptyGreeting": "Hey {name}, what should we build today?",
   "@emptyGreeting": {
-    "placeholders": { "name": { "type": "String" } }
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "emptyGreetingReturning": "Welcome back, {name}. Where should we pick up?",
   "@emptyGreetingReturning": {
-    "placeholders": { "name": { "type": "String" } }
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "newConversationTitle": "New Conversation",
+  "hideSidebar": "Hide sidebar",
+  "showSidebar": "Show sidebar",
+  "automations": "Automations",
+  "plugins": "Plugins",
+  "projects": "Projects",
+  "conversations": "Conversations",
+  "noConversations": "No conversations yet. Send a prompt, or use New conversation to start one you can come back to.",
+  "projectActions": "Project actions",
+  "sortAndFilter": "Sort and filter",
+  "autoPin": "Auto Pin",
+  "archivedOnly": "Archived Only",
+  "markAllAsRead": "Mark All as Read",
+  "newProject": "New project",
+  "conversationActions": "Conversation actions",
+  "rename": "Rename",
+  "duplicate": "Duplicate",
+  "delete": "Delete",
+  "renameConversation": "Rename conversation",
+  "cancel": "Cancel",
+  "title": "Title",
+  "retry": "Retry",
+  "discard": "Discard",
+  "review": "Review",
+  "copyReport": "Copy report",
+  "saveBundle": "Save bundle",
+  "close": "Close",
+  "toggleSidePanel": "Toggle side panel",
+  "compactWindow": "Compact window",
+  "refreshChanges": "Refresh changes",
+  "reloadFolder": "Reload folder",
+  "backToChanges": "Back to changes",
+  "working": "Working",
+  "goodResponse": "Good response",
+  "badResponse": "Bad response",
+  "copy": "Copy",
+  "refreshModels": "Refresh models",
+  "addContext": "Add context",
+  "copyCode": "Copy code",
+  "copyArguments": "Copy arguments",
+  "copyOutput": "Copy output",
+  "crashReport": "Crash report",
+  "crashReportCopied": "Crash report copied.",
+  "approve": "Approve",
+  "deny": "Deny",
+  "waitingApproval": "{tool} is waiting for approval.",
+  "@waitingApproval": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
+import '../../core/services/locale.dart';
 import '../../core/services/diagnostics.dart';
 import '../../core/services/git.dart';
 import '../../core/services/shortcuts.dart';
@@ -259,7 +260,7 @@ class _Sidebar extends StatelessWidget {
               children: [
                 const SizedBox(width: 20),
                 Text(
-                  'Antigravity',
+                  appL10n(context).appTitle,
                   style: hubText(
                     13.5,
                     color: HubColors.textBody,
@@ -271,7 +272,7 @@ class _Sidebar extends StatelessWidget {
                   icon: Icons.vertical_split_outlined,
                   size: 15,
                   box: 24,
-                  tooltip: 'Hide sidebar',
+                  tooltip: appL10n(context).hideSidebar,
                   onTap: onToggleSidebar,
                 ),
                 const Spacer(),
@@ -295,7 +296,7 @@ class _Sidebar extends StatelessWidget {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        'New Conversation',
+                        appL10n(context).newConversationTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: hubText(13.5, color: HubColors.textBody),
@@ -311,7 +312,7 @@ class _Sidebar extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: HubRow(
               leading: Icon(Icons.schedule, size: 16, color: HubColors.textDim),
-              label: 'Automations',
+              label: appL10n(context).automations,
               selected: automationsOpen,
               onTap: onAutomations,
             ),
@@ -324,7 +325,7 @@ class _Sidebar extends StatelessWidget {
                 size: 16,
                 color: HubColors.textDim,
               ),
-              label: 'Plugins',
+              label: appL10n(context).plugins,
               onTap: onPlugins,
             ),
           ),
@@ -334,7 +335,7 @@ class _Sidebar extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  'Projects',
+                  appL10n(context).projects,
                   style: hubText(12.5, color: HubColors.textDim),
                 ),
                 const Spacer(),
@@ -368,7 +369,7 @@ class _Sidebar extends StatelessWidget {
               child: Row(
                 children: [
                   Text(
-                    'Conversations',
+                    appL10n(context).conversations,
                     style: hubText(12.5, color: HubColors.textDim),
                   ),
                   const Spacer(),
@@ -376,7 +377,7 @@ class _Sidebar extends StatelessWidget {
                     icon: Icons.add,
                     size: 14,
                     box: 24,
-                    tooltip: 'New conversation',
+                    tooltip: appL10n(context).newConversation,
                     onTap: onNewConversation,
                   ),
                 ],
@@ -401,8 +402,7 @@ class _Sidebar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Text(
-                'No conversations yet. Send a prompt, or use New conversation '
-                'to start one you can come back to.',
+                appL10n(context).noConversations,
                 style: hubText(11.5, color: HubColors.textDim, height: 1.5),
               ),
             ),
@@ -416,7 +416,7 @@ class _Sidebar extends StatelessWidget {
                 size: 16,
                 color: HubColors.textDim,
               ),
-              label: 'Settings',
+              label: appL10n(context).settings,
               onTap: onSettings,
             ),
           ),
@@ -475,11 +475,11 @@ class _ProjectRowState extends State<_ProjectRow> {
         ],
         actions: [
           HubGhostButton(
-            label: 'Cancel',
+            label: appL10n(context).cancel,
             onTap: () => Navigator.of(context).pop(),
           ),
           HubPrimaryButton(
-            label: 'Rename',
+            label: appL10n(context).rename,
             onTap: () => Navigator.of(context).pop(controller.text),
           ),
         ],
@@ -503,7 +503,7 @@ class _ProjectRowState extends State<_ProjectRow> {
         ],
         actions: [
           HubGhostButton(
-            label: 'Cancel',
+            label: appL10n(context).cancel,
             onTap: () => Navigator.of(context).pop(false),
           ),
           HubPrimaryButton(
@@ -586,7 +586,7 @@ class _ProjectRowState extends State<_ProjectRow> {
               opacity: _hover ? 1 : 0,
               duration: const Duration(milliseconds: 100),
               child: PopupMenuButton<String>(
-                tooltip: 'Project actions',
+                tooltip: appL10n(context).projectActions,
                 padding: EdgeInsets.zero,
                 icon: Icon(Icons.more_vert, size: 14, color: HubColors.textDim),
                 iconSize: 14,
@@ -630,7 +630,10 @@ class _ProjectRowState extends State<_ProjectRow> {
                   PopupMenuItem(
                     value: 'duplicate',
                     height: 34,
-                    child: Text('Duplicate', style: TextStyle(fontSize: 12.5)),
+                    child: Text(
+                      appL10n(context).duplicate,
+                      style: TextStyle(fontSize: 12.5),
+                    ),
                   ),
                   PopupMenuItem(
                     value: 'archive',
@@ -670,7 +673,7 @@ class _ProjectsMenu extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         PopupMenuButton<String>(
-          tooltip: 'Sort and filter',
+          tooltip: appL10n(context).sortAndFilter,
           padding: EdgeInsets.zero,
           splashRadius: 12,
           icon: Icon(Icons.filter_list, size: 15, color: HubColors.textDim),
@@ -715,7 +718,10 @@ class _ProjectsMenu extends StatelessWidget {
             ),
             PopupMenuItem(
               height: 34,
-              child: Text('Auto Pin', style: TextStyle(fontSize: 12.5)),
+              child: Text(
+                appL10n(context).autoPin,
+                style: TextStyle(fontSize: 12.5),
+              ),
             ),
             PopupMenuItem(
               value: 'archived',
@@ -731,13 +737,19 @@ class _ProjectsMenu extends StatelessWidget {
                         color: HubColors.textBody,
                       ),
                     ),
-                  Text('Archived Only', style: TextStyle(fontSize: 12.5)),
+                  Text(
+                    appL10n(context).archivedOnly,
+                    style: TextStyle(fontSize: 12.5),
+                  ),
                 ],
               ),
             ),
             PopupMenuItem(
               height: 34,
-              child: Text('Mark All as Read', style: TextStyle(fontSize: 12.5)),
+              child: Text(
+                appL10n(context).markAllAsRead,
+                style: TextStyle(fontSize: 12.5),
+              ),
             ),
           ],
         ),
@@ -745,7 +757,7 @@ class _ProjectsMenu extends StatelessWidget {
           icon: Icons.create_new_folder_outlined,
           size: 15,
           box: 26,
-          tooltip: 'New project',
+          tooltip: appL10n(context).newProject,
           onTap: () => _newProject(context),
         ),
       ],
@@ -780,11 +792,11 @@ class _ProjectsMenu extends StatelessWidget {
         ],
         actions: [
           HubGhostButton(
-            label: 'Cancel',
+            label: appL10n(context).cancel,
             onTap: () => Navigator.of(context).pop(),
           ),
           HubPrimaryButton(
-            label: 'Create',
+            label: appL10n(context).newConversationTitle,
             onTap: () => Navigator.of(context).pop(controller.text),
           ),
         ],
@@ -824,7 +836,7 @@ class _TitleBar extends StatelessWidget {
               icon: Icons.view_sidebar_outlined,
               size: 16,
               box: 26,
-              tooltip: 'Show sidebar',
+              tooltip: appL10n(context).showSidebar,
               onTap: onToggleSidebar,
             ),
             const SizedBox(width: 6),
@@ -840,7 +852,7 @@ class _TitleBar extends StatelessWidget {
           ),
           if (title.isNotEmpty)
             PopupMenuButton<String>(
-              tooltip: 'Conversation actions',
+              tooltip: appL10n(context).conversationActions,
               icon: Icon(Icons.more_vert, size: 16, color: HubColors.textDim),
               color: HubColors.menu,
               shape: RoundedRectangleBorder(
@@ -863,18 +875,24 @@ class _TitleBar extends StatelessWidget {
                 PopupMenuItem(
                   value: 'rename',
                   height: 34,
-                  child: Text('Rename', style: TextStyle(fontSize: 12.5)),
+                  child: Text(
+                    appL10n(context).rename,
+                    style: TextStyle(fontSize: 12.5),
+                  ),
                 ),
                 PopupMenuItem(
                   value: 'duplicate',
                   height: 34,
-                  child: Text('Duplicate', style: TextStyle(fontSize: 12.5)),
+                  child: Text(
+                    appL10n(context).duplicate,
+                    style: TextStyle(fontSize: 12.5),
+                  ),
                 ),
                 PopupMenuItem(
                   value: 'delete',
                   height: 34,
                   child: Text(
-                    'Delete',
+                    appL10n(context).delete,
                     style: TextStyle(fontSize: 12.5, color: HubColors.red),
                   ),
                 ),
@@ -884,14 +902,14 @@ class _TitleBar extends StatelessWidget {
             icon: Icons.vertical_split_outlined,
             size: 16,
             box: 26,
-            tooltip: 'Toggle side panel',
+            tooltip: appL10n(context).toggleSidePanel,
             onTap: onTogglePanel,
           ),
           HubIconButton(
             icon: Icons.crop_square,
             size: 14,
             box: 26,
-            tooltip: 'Compact window',
+            tooltip: appL10n(context).compactWindow,
           ),
           const SizedBox(width: 4),
         ],
@@ -904,14 +922,14 @@ class _TitleBar extends StatelessWidget {
     final title = await showDialog<String>(
       context: context,
       builder: (context) => HubDialog(
-        title: 'Rename conversation',
+        title: appL10n(context).renameConversation,
         children: [
           TextField(
             controller: controller,
             autofocus: true,
             style: hubText(13),
-            decoration: const InputDecoration(
-              hintText: 'Title',
+            decoration: InputDecoration(
+              hintText: appL10n(context).title,
               border: OutlineInputBorder(),
             ),
             onSubmitted: (value) => Navigator.of(context).pop(value),
@@ -919,11 +937,11 @@ class _TitleBar extends StatelessWidget {
         ],
         actions: [
           HubGhostButton(
-            label: 'Cancel',
+            label: appL10n(context).cancel,
             onTap: () => Navigator.of(context).pop(),
           ),
           HubPrimaryButton(
-            label: 'Rename',
+            label: appL10n(context).rename,
             onTap: () => Navigator.of(context).pop(controller.text),
           ),
         ],
@@ -1222,7 +1240,7 @@ class _ReviewPaneState extends State<_ReviewPane> {
               ),
               HubIconButton(
                 icon: Icons.refresh,
-                tooltip: 'Refresh changes',
+                tooltip: appL10n(context).refreshChanges,
                 onTap: () => widget.state.refreshGit(),
               ),
             ],
@@ -1411,7 +1429,7 @@ class _ReviewPaneState extends State<_ReviewPane> {
             children: [
               HubIconButton(
                 icon: Icons.arrow_back,
-                tooltip: 'Back to changes',
+                tooltip: appL10n(context).backToChanges,
                 onTap: () => setState(() {
                   _selected = null;
                   _diff = null;
@@ -1545,7 +1563,7 @@ class _FilesPaneState extends State<_FilesPane> {
               ),
               HubIconButton(
                 icon: Icons.refresh,
-                tooltip: 'Reload folder',
+                tooltip: appL10n(context).reloadFolder,
                 onTap: () => setState(_load),
               ),
             ],

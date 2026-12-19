@@ -149,11 +149,11 @@ class _RecoveryBar extends StatelessWidget {
                     ),
                     TextButton(
                       onPressed: state.retryInterruptedRun,
-                      child: const Text('Retry'),
+                      child: Text(appL10n(context).retry),
                     ),
                     TextButton(
                       onPressed: state.discardInterruptedRun,
-                      child: const Text('Discard'),
+                      child: Text(appL10n(context).discard),
                     ),
                   ],
                 ),
@@ -222,19 +222,19 @@ class _CrashBar extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, 'discard'),
-            child: const Text('Discard'),
+            child: Text(appL10n(context).discard),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, 'copy'),
-            child: const Text('Copy report'),
+            child: Text(appL10n(context).copyReport),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, 'bundle'),
-            child: const Text('Save bundle'),
+            child: Text(appL10n(context).saveBundle),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(appL10n(context).close),
           ),
         ],
       ),
@@ -250,9 +250,9 @@ class _CrashBar extends StatelessWidget {
       case 'copy':
         await Clipboard.setData(ClipboardData(text: state.crashPreview()));
         if (!context.mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Crash report copied.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(appL10n(context).crashReportCopied)),
+        );
         state.discardCrash();
       case 'bundle':
         final result = await state.createSupportBundle();
@@ -318,11 +318,11 @@ class _CrashBar extends StatelessWidget {
                   children: [
                     TextButton(
                       onPressed: () => _open(context),
-                      child: const Text('Review'),
+                      child: Text(appL10n(context).review),
                     ),
                     TextButton(
                       onPressed: () => state.discardCrash(),
-                      child: const Text('Discard'),
+                      child: Text(appL10n(context).discard),
                     ),
                   ],
                 ),
@@ -378,17 +378,17 @@ class _ApprovalBar extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '${_toolName()} is waiting for approval.',
+                    appL10n(context).waitingApproval(_toolName()),
                     style: hubText(12.5, color: HubColors.amber),
                   ),
                 ),
                 HubGhostButton(
-                  label: 'Deny',
+                  label: appL10n(context).deny,
                   onTap: () => state.resolveApproval(false),
                 ),
                 const SizedBox(width: 6),
                 HubPrimaryButton(
-                  label: 'Approve',
+                  label: appL10n(context).approve,
                   onTap: () => state.resolveApproval(true),
                 ),
               ],
@@ -570,7 +570,10 @@ class _ThinkingRowState extends State<_ThinkingRow> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('Working', style: hubText(13.5, color: HubColors.textDim)),
+        Text(
+          appL10n(context).working,
+          style: hubText(13.5, color: HubColors.textDim),
+        ),
         Text('.' * (_dot + 1), style: hubText(13.5, color: HubColors.textDim)),
       ],
     );
@@ -681,7 +684,7 @@ class _MessageViewState extends State<_MessageView> {
                     icon: Icons.content_copy,
                     size: 13,
                     box: 24,
-                    tooltip: 'Copy',
+                    tooltip: appL10n(context).copy,
                     onTap: () {
                       Clipboard.setData(ClipboardData(text: bodyText));
                     },
@@ -690,13 +693,13 @@ class _MessageViewState extends State<_MessageView> {
                     icon: Icons.thumb_up_alt_outlined,
                     size: 13,
                     box: 24,
-                    tooltip: 'Good response',
+                    tooltip: appL10n(context).goodResponse,
                   ),
                   HubIconButton(
                     icon: Icons.thumb_down_alt_outlined,
                     size: 13,
                     box: 24,
-                    tooltip: 'Bad response',
+                    tooltip: appL10n(context).badResponse,
                   ),
                 ],
               ),
@@ -1050,7 +1053,9 @@ class _ToolChipState extends State<_ToolChip> {
                   icon: Icons.content_copy,
                   size: 12,
                   box: 22,
-                  tooltip: output.isEmpty ? 'Copy arguments' : 'Copy output',
+                  tooltip: output.isEmpty
+                      ? appL10n(context).copyArguments
+                      : appL10n(context).copyOutput,
                   onTap: () {
                     final text = output.isEmpty
                         ? call.args.entries
@@ -1739,7 +1744,7 @@ class _HubComposerState extends State<HubComposer> {
                   icon: Icons.refresh,
                   size: 13,
                   box: 22,
-                  tooltip: 'Refresh models',
+                  tooltip: appL10n(context).refreshModels,
                   onTap: () => state.refreshModels(),
                 ),
               ),
@@ -2148,7 +2153,7 @@ class _CodeFence extends StatelessWidget {
                   icon: Icons.content_copy,
                   size: 12,
                   box: 22,
-                  tooltip: 'Copy code',
+                  tooltip: appL10n(context).copyCode,
                   onTap: () => Clipboard.setData(ClipboardData(text: code)),
                 ),
               ],
