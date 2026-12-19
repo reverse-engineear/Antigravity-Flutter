@@ -145,57 +145,70 @@ Future<WorkspaceSearchResult> searchWorkspace(
   var scanned = 0;
   var matchedFiles = 0;
   var truncated = false;
-
-  await for (final entity in rootDir.list(
-    recursive: true,
-    followLinks: false,
-  )) {
-    if (hits.length >= maxResults || scanned >= maxFiles) {
-      truncated = true;
-      break;
-    }
-    if (entity is! File) continue;
-    final relative = _relative(root, entity.path);
-    if (relative.isEmpty) continue;
-    if (_skipped(relative, ignore)) continue;
-    if (includeMatchers.isNotEmpty &&
-        !includeMatchers.any((m) => m.hasMatch(_basename(relative)))) {
-      continue;
-    }
-    scanned++;
-    String text;
+  // Iterative bounded walk with synchronous per-directory listings and file
+  // reads: opening a 100k-file tree must stop at maxFiles/maxResults instead
+  // of scheduling thousands of tiny async operations (PERF-03).
+  final stack = <Directory>[rootDir];
+  while (stack.isNotEmpty && !truncated) {
+    final dir = stack.removeLast();
+    List<FileSystemEntity> entries;
     try {
-      final size = await entity.length();
-      if (size > maxFileBytes) continue;
-      final bytes = await entity.readAsBytes();
-      if (_looksBinary(bytes)) continue;
-      text = utf8.decode(bytes, allowMalformed: true);
+      entries = dir.listSync(followLinks: false);
     } catch (_) {
       continue;
     }
-    var fileMatched = false;
-    final lines = const LineSplitter().convert(text);
-    for (var i = 0; i < lines.length; i++) {
-      final line = lines[i];
-      for (final match in pattern.allMatches(line)) {
-        fileMatched = true;
-        hits.add(
-          SearchHit(
-            path: relative,
-            line: i + 1,
-            column: match.start + 1,
-            preview: line.trimRight(),
-            length: match.end - match.start,
-          ),
-        );
-        if (hits.length >= maxResults) {
-          truncated = true;
-          break;
-        }
+    for (final entity in entries) {
+      if (hits.length >= maxResults || scanned >= maxFiles) {
+        truncated = true;
+        break;
       }
-      if (truncated) break;
+      final relative = _relative(root, entity.path);
+      if (relative.isEmpty) continue;
+      if (_skipped(relative, ignore)) continue;
+      if (entity is Directory) {
+        stack.add(entity);
+        continue;
+      }
+      if (entity is! File) continue;
+      if (includeMatchers.isNotEmpty &&
+          !includeMatchers.any((m) => m.hasMatch(_basename(relative)))) {
+        continue;
+      }
+      scanned++;
+      String text;
+      try {
+        final size = entity.lengthSync();
+        if (size > maxFileBytes) continue;
+        final bytes = entity.readAsBytesSync();
+        if (_looksBinary(bytes)) continue;
+        text = utf8.decode(bytes, allowMalformed: true);
+      } catch (_) {
+        continue;
+      }
+      var fileMatched = false;
+      final lines = const LineSplitter().convert(text);
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i];
+        for (final match in pattern.allMatches(line)) {
+          fileMatched = true;
+          hits.add(
+            SearchHit(
+              path: relative,
+              line: i + 1,
+              column: match.start + 1,
+              preview: line.trimRight(),
+              length: match.end - match.start,
+            ),
+          );
+          if (hits.length >= maxResults) {
+            truncated = true;
+            break;
+          }
+        }
+        if (truncated) break;
+      }
+      if (fileMatched) matchedFiles++;
     }
-    if (fileMatched) matchedFiles++;
   }
 
   return WorkspaceSearchResult(

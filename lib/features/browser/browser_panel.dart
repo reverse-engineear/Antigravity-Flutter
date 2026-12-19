@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/services/browser.dart';
 import '../../core/services/diagnostics.dart';
 import '../../core/state/app_state.dart';
+import '../../core/services/startup.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
 import '../hub/hub_error.dart';
@@ -58,6 +59,7 @@ class _BrowserPanelState extends State<BrowserPanel> {
   }
 
   Future<void> _tick() async {
+    if (!AppActivity.active) return;
     if (!mounted || _busy) return;
     final session = state.browserSession;
     if (session == null || !_live) return;
@@ -595,6 +597,7 @@ class _BrowserInlineState extends State<BrowserInline> {
   }
 
   Future<void> _tick() async {
+    if (!AppActivity.active) return;
     final live = session;
     if (!mounted || _busy || live == null) return;
     try {

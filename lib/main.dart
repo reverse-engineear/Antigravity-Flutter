@@ -13,11 +13,13 @@ import 'core/models/models.dart';
 import 'core/services/crash_reporter.dart';
 import 'core/services/launch.dart';
 import 'core/services/storage.dart';
+import 'core/services/startup.dart';
 import 'core/state/app_state.dart';
 import 'core/state/providers.dart';
 import 'core/theme.dart';
 
 Future<void> main(List<String> args) async {
+  StartupTrace.start();
   final request = parseLaunchArgs(args);
   if (args.contains('--help') || args.contains('-h')) {
     stdout.writeln(LaunchRequest.usage);
@@ -83,6 +85,9 @@ class _AntigravityAppState extends ConsumerState<AntigravityApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      StartupTrace.recordFirstFrame();
+    });
   }
 
   @override
@@ -93,6 +98,17 @@ class _AntigravityAppState extends ConsumerState<AntigravityApp>
 
   @override
   void didChangePlatformBrightness() => setState(() {});
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    AppActivity.set(active);
+    try {
+      ref.read(appStateProvider).setAppActive(active);
+    } catch (_) {
+      // The provider may not have been read yet during startup.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

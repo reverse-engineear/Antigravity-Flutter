@@ -46,6 +46,7 @@ import '../services/pack_probe.dart';
 import '../services/pipeline.dart';
 import '../services/rules.dart';
 import '../services/storage.dart';
+import '../services/startup.dart';
 import '../services/support_bundle.dart';
 import '../services/subagent.dart';
 import '../services/terminal.dart';
@@ -271,6 +272,7 @@ class AppState extends ChangeNotifier {
   int _lastNotify = 0;
   Timer? _scheduleTimer;
   bool _finishRequested = false;
+  bool appActive = true;
 
   /// Messages typed while the agent is working. They are injected at the next
   /// safe boundary (between a finished tool batch and the next model call), so
@@ -884,10 +886,9 @@ class AppState extends ChangeNotifier {
         settings.updateManifestUrl.trim().isNotEmpty) {
       unawaited(checkForUpdates());
     }
-    _scheduleTimer ??= Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => fireDueSchedules(),
-    );
+    _scheduleTimer ??= Timer.periodic(const Duration(seconds: 30), (_) {
+      if (appActive) unawaited(fireDueSchedules());
+    });
     applyLaunchRequest(launchRequest);
     notifyListeners();
   }
@@ -2344,6 +2345,16 @@ class AppState extends ChangeNotifier {
     } catch (error) {
       return ToolResult('Semantic search failed: $error', failed: true);
     }
+  }
+
+  /// Called from the app lifecycle observer. While inactive (hidden,
+  /// minimized, or unfocused) background polling timers skip their work.
+  void setAppActive(bool value) {
+    if (appActive == value) return;
+    appActive = value;
+    AppActivity.set(value);
+    if (value) unawaited(fireDueSchedules());
+    notifyListeners();
   }
 
   void setReduceMotion(bool value) {

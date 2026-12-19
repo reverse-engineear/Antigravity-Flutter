@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../../core/models/models.dart';
 import '../../core/services/diagnostics.dart';
 import '../../core/state/app_state.dart';
+import '../../core/services/startup.dart';
 import 'hub_error.dart';
 import 'hub_ui.dart';
 import 'syntax.dart';
@@ -550,7 +551,9 @@ class _ThinkingRowState extends State<_ThinkingRow> {
   void initState() {
     super.initState();
     _timer = Timer.periodic(const Duration(milliseconds: 420), (_) {
-      if (mounted) setState(() => _dot = (_dot + 1) % 3);
+      if (mounted && AppActivity.active) {
+        setState(() => _dot = (_dot + 1) % 3);
+      }
     });
   }
 

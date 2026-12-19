@@ -183,17 +183,13 @@ Future<WorkspaceEntry> buildWorkspaceTree(
   final normalizedRoot = Directory(root).absolute.path;
   var seen = 0;
 
-  Future<WorkspaceEntry> walk(
-    String absolute,
-    String relative,
-    int depth,
-  ) async {
+  WorkspaceEntry walk(String absolute, String relative, int depth) {
     final directory = Directory(absolute);
     List<FileSystemEntity> entries;
     try {
-      entries = await directory.list(followLinks: false).toList();
+      entries = directory.listSync(followLinks: false);
     } catch (_) {
-      entries = [];
+      entries = const [];
     }
     final visible =
         entries.where((entry) {
@@ -223,12 +219,12 @@ Future<WorkspaceEntry> buildWorkspaceTree(
             WorkspaceEntry(name: name, path: childRelative, isDirectory: true),
           );
         } else {
-          children.add(await walk(entry.path, childRelative, depth + 1));
+          children.add(walk(entry.path, childRelative, depth + 1));
         }
       } else {
         var size = 0;
         try {
-          size = (await entry.stat()).size;
+          size = entry.statSync().size;
         } catch (_) {}
         children.add(
           WorkspaceEntry(
@@ -251,8 +247,6 @@ Future<WorkspaceEntry> buildWorkspaceTree(
   return walk(normalizedRoot, '', 0);
 }
 
-/// Flattens the bounded tree into workspace-relative file paths, used by the
-/// composer's `@` mention picker. Directories are expanded in tree order.
 Future<List<String>> listWorkspaceFiles(
   String root, {
   int maxDepth = 6,

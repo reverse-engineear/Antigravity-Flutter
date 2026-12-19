@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/computer.dart';
 import '../../core/state/app_state.dart';
+import '../../core/services/startup.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
 
@@ -65,6 +66,7 @@ class _ComputerPanelState extends State<ComputerPanel> {
       '${Directory.systemTemp.path}/agy-desktop-preview.png';
 
   Future<void> _tick() async {
+    if (!AppActivity.active) return;
     if (!mounted || _busy || !_live) return;
     await _capture(quiet: true);
   }
@@ -75,7 +77,8 @@ class _ComputerPanelState extends State<ComputerPanel> {
     if (!available) {
       setState(() {
         _loading = false;
-        _error = 'Computer use is unavailable. On Linux install xdotool and '
+        _error =
+            'Computer use is unavailable. On Linux install xdotool and '
             'scrot; on macOS grant accessibility permission.';
       });
       return;
@@ -176,9 +179,9 @@ class _ComputerPanelState extends State<ComputerPanel> {
         child: Column(
           children: [
             _header(),
-             Divider(height: 1, color: AgColors.border),
+            Divider(height: 1, color: AgColors.border),
             Expanded(child: _body()),
-             Divider(height: 1, color: AgColors.border),
+            Divider(height: 1, color: AgColors.border),
             _controls(),
           ],
         ),
@@ -192,7 +195,7 @@ class _ComputerPanelState extends State<ComputerPanel> {
       padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
       child: Row(
         children: [
-           Icon(Icons.mouse_outlined, size: 16, color: AgColors.accent),
+          Icon(Icons.mouse_outlined, size: 16, color: AgColors.accent),
           const SizedBox(width: 8),
           const Text(
             'Computer use',
@@ -201,11 +204,13 @@ class _ComputerPanelState extends State<ComputerPanel> {
           const SizedBox(width: 10),
           Text(
             '${state.hub.computer.platformName} · $size',
-            style:  TextStyle(fontSize: 11, color: AgColors.textFaint),
+            style: TextStyle(fontSize: 11, color: AgColors.textFaint),
           ),
           const Spacer(),
           IconSquareButton(
-            icon: _live ? Icons.pause_circle_outline : Icons.play_circle_outline,
+            icon: _live
+                ? Icons.pause_circle_outline
+                : Icons.play_circle_outline,
             tooltip: _live ? 'Pause live view' : 'Resume live view',
             onPressed: () => setState(() => _live = !_live),
           ),
@@ -237,7 +242,7 @@ class _ComputerPanelState extends State<ComputerPanel> {
           child: Text(
             _error!,
             textAlign: TextAlign.center,
-            style:  TextStyle(fontSize: 12, color: AgColors.textDim),
+            style: TextStyle(fontSize: 12, color: AgColors.textDim),
           ),
         ),
       );
@@ -266,12 +271,15 @@ class _ComputerPanelState extends State<ComputerPanel> {
               width: box.width,
               height: box.height,
               child: GestureDetector(
-                onTapDown: (details) =>
-                    _clickAt(details.localPosition, box),
+                onTapDown: (details) => _clickAt(details.localPosition, box),
                 child: Stack(
                   children: [
                     Positioned.fill(
-                      child: Image.memory(preview, fit: BoxFit.fill, gaplessPlayback: true),
+                      child: Image.memory(
+                        preview,
+                        fit: BoxFit.fill,
+                        gaplessPlayback: true,
+                      ),
                     ),
                     if (cursor != null && _screen.width > 0)
                       _cursorMarker(cursor, box),
@@ -301,7 +309,8 @@ class _ComputerPanelState extends State<ComputerPanel> {
   Widget _cursorMarker(({int x, int y}) cursor, Size box) {
     final left = cursor.x / _screen.width * box.width;
     final top = cursor.y / _screen.height * box.height;
-    final recent = state.hub.lastCursorAt != null &&
+    final recent =
+        state.hub.lastCursorAt != null &&
         DateTime.now().difference(state.hub.lastCursorAt!).inSeconds < 6;
     return Positioned(
       left: left - 11,
@@ -322,7 +331,7 @@ class _ComputerPanelState extends State<ComputerPanel> {
             child: Container(
               width: 4,
               height: 4,
-              decoration:  BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: AgColors.accent,
               ),
@@ -375,9 +384,7 @@ class _ComputerPanelState extends State<ComputerPanel> {
           FilledButton.icon(
             onPressed: _busy
                 ? null
-                : () => _run(
-                      () => state.hub.computer.key(_keys.text.trim()),
-                    ),
+                : () => _run(() => state.hub.computer.key(_keys.text.trim())),
             style: FilledButton.styleFrom(
               backgroundColor: AgColors.accent,
               visualDensity: VisualDensity.compact,
