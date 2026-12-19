@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'egress.dart';
+
 /// Minimal Chrome DevTools Protocol transport. The browser subagent talks to a
 /// real Chromium instance over this; tests supply a fake transport so the
 /// command/event plumbing can be exercised without a browser.
@@ -70,6 +72,9 @@ class BrowserConfig {
   final bool persistentProfile;
   final String profileDir;
 
+  /// `host:port` proxy for Chromium's network stack, empty for direct access.
+  final String proxy;
+
   const BrowserConfig({
     this.workspace = '',
     this.executable = '',
@@ -79,6 +84,7 @@ class BrowserConfig {
     this.launchTimeout = const Duration(seconds: 25),
     this.persistentProfile = false,
     this.profileDir = '',
+    this.proxy = '',
   });
 
   BrowserConfig copyWith({
@@ -87,6 +93,7 @@ class BrowserConfig {
     bool? headless,
     bool? persistentProfile,
     String? profileDir,
+    String? proxy,
   }) => BrowserConfig(
     workspace: workspace ?? this.workspace,
     executable: executable ?? this.executable,
@@ -96,6 +103,7 @@ class BrowserConfig {
     launchTimeout: launchTimeout,
     persistentProfile: persistentProfile ?? this.persistentProfile,
     profileDir: profileDir ?? this.profileDir,
+    proxy: proxy ?? this.proxy,
   );
 }
 
@@ -294,6 +302,14 @@ class BrowserSession {
   final Directory? userDataDir;
   final bool ownsUserDataDir;
 
+  /// Per-request egress policy for every in-page request (navigation,
+  /// subresources, XHR/fetch). When set, `attach` enables CDP Fetch intercept
+  /// and each request is continued or failed with BlockedByClient.
+  final EgressDecision Function(Uri uri)? requestPolicy;
+  final void Function(Uri uri, EgressDecision decision)? onRequestDecision;
+  int blockedRequests = 0;
+  final List<String> blockedUrls = [];
+
   /// Download staging: Chromium saves into [stagingDownloadDir] (usually a
   /// temp dir). An approved download is moved into [approvedDownloadDir]
   /// (the workspace downloads folder) when it completes. [approveDownload] is
@@ -322,6 +338,8 @@ class BrowserSession {
     this.process,
     this.userDataDir,
     this.ownsUserDataDir = true,
+    this.requestPolicy,
+    this.onRequestDecision,
   }) {
     _subscription = transport.messages.listen(_onMessage);
   }
@@ -342,7 +360,11 @@ class BrowserSession {
   }
 
   /// Launches Chromium with a loopback DevTools port and attaches to a page.
-  static Future<BrowserSession> launch(BrowserConfig config) async {
+  static Future<BrowserSession> launch(
+    BrowserConfig config, {
+    EgressDecision Function(Uri uri)? requestPolicy,
+    void Function(Uri uri, EgressDecision decision)? onRequestDecision,
+  }) async {
     final executable =
         await findBrowserExecutable(config.executable) ??
         (throw const BrowserException(
@@ -370,6 +392,8 @@ class BrowserSession {
       // Chrome refuses to start as root without this; containers and CI run as
       // root, where the sandbox cannot be set up anyway.
       if (await _needsNoSandbox()) '--no-sandbox',
+      if (config.proxy.trim().isNotEmpty)
+        '--proxy-server=http://${config.proxy.trim()}',
       if (config.headless) '--headless=new',
       if (config.headless) '--hide-scrollbars',
       if (config.headless) '--mute-audio',
@@ -458,6 +482,8 @@ class BrowserSession {
       process: process,
       userDataDir: userData,
       ownsUserDataDir: !persistent,
+      requestPolicy: requestPolicy,
+      onRequestDecision: onRequestDecision,
     );
     try {
       await session.attach();
@@ -489,6 +515,13 @@ class BrowserSession {
     await _send('Log.enable');
     await _send('DOM.enable');
     await _send('Network.enable');
+    if (requestPolicy != null) {
+      await _send('Fetch.enable', {
+        'patterns': [
+          {'urlPattern': '*', 'requestStage': 'Request'},
+        ],
+      });
+    }
   }
 
   /// Browser-level commands (`Target.*`, `Browser.*`) must not carry the
@@ -935,6 +968,41 @@ class BrowserSession {
     }
 
     switch (message['method']) {
+      case 'Fetch.requestPaused':
+        final params = message['params'];
+        if (params is Map) {
+          final requestId = params['requestId']?.toString() ?? '';
+          final request = params['request'];
+          final rawUrl = request is Map
+              ? (request['url']?.toString() ?? '')
+              : '';
+          final uri = Uri.tryParse(rawUrl);
+          EgressDecision decision;
+          if (uri == null) {
+            decision = EgressDecision.deny('Invalid request URL: $rawUrl');
+          } else if (uri.scheme != 'http' && uri.scheme != 'https') {
+            decision = const EgressDecision.allow();
+          } else {
+            decision = requestPolicy!(uri);
+          }
+          if (decision.allowed) {
+            unawaited(
+              _send('Fetch.continueRequest', {
+                'requestId': requestId,
+              }).catchError((_) => <String, dynamic>{}),
+            );
+          } else {
+            blockedRequests++;
+            blockedUrls.add(rawUrl);
+            if (uri != null) onRequestDecision?.call(uri, decision);
+            unawaited(
+              _send('Fetch.failRequest', {
+                'requestId': requestId,
+                'errorReason': 'BlockedByClient',
+              }).catchError((_) => <String, dynamic>{}),
+            );
+          }
+        }
       case 'Page.loadEventFired':
         _load?.complete();
         _load = null;

@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../models/models.dart';
+import './egress.dart';
 import './tools.dart';
 
 /// Splits a command line into arguments, honouring single and double quotes so
@@ -654,6 +656,13 @@ class McpManager {
   /// Supplies OAuth headers for a remote server URL.
   Future<Map<String, String>> Function(Uri url)? authorization;
 
+  /// Optional network egress policy for HTTP MCP servers (SEC-03). When it
+  /// denies the server URL the connection fails before any socket is opened.
+  EgressDecision Function(Uri uri)? egressCheck;
+
+  /// Optional `PROXY host:port` value for HTTP MCP clients.
+  String? Function(Uri uri)? proxyFor;
+
   /// Called with the server name when a remote server answers 401.
   void Function(String name)? onUnauthorized;
 
@@ -855,14 +864,32 @@ class McpManager {
     try {
       if (config.isHttp) {
         final url = Uri.parse(config.url.trim());
-        final http = HttpMcpConnection(
+        final policy = egressCheck;
+        if (policy != null) {
+          final decision = policy(url);
+          if (!decision.allowed) {
+            state
+              ..status = 'error'
+              ..error = decision.reason;
+            onChanged?.call();
+            return;
+          }
+        }
+        http.Client? client;
+        final proxy = proxyFor?.call(url);
+        if (proxy != null && proxy.isNotEmpty) {
+          final io = HttpClient()..findProxy = (uri) => proxy;
+          client = IOClient(io);
+        }
+        final remote = HttpMcpConnection(
           url: url,
           headers: config.headers,
           timeout: timeout,
+          client: client,
           authHeaders: authorization == null ? null : () => authorization!(url),
         );
-        http.onUnauthorized = () => onUnauthorized?.call(config.name);
-        connection = http;
+        remote.onUnauthorized = () => onUnauthorized?.call(config.name);
+        connection = remote;
       } else {
         connection = await StdioMcpConnection.start(config, timeout);
       }

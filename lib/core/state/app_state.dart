@@ -845,6 +845,8 @@ class AppState extends ChangeNotifier {
       );
       notifyListeners();
     };
+    mcp.egressCheck = (uri) => egressPolicy.check(uri, tool: 'mcp');
+    mcp.proxyFor = (uri) => egressPolicy.findProxy(uri);
     unawaited(mcp.sync(settings.mcpServers));
     await _loadWorktrees();
     await _loadJobs();
@@ -2847,7 +2849,20 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           headless: settings.browserHeadless,
           persistentProfile: settings.browserPersistentProfile,
           profileDir: profileDir,
+          proxy: egressPolicy.proxy,
         ),
+        requestPolicy: (uri) => egressPolicy.check(uri, tool: 'browser'),
+        onRequestDecision: (uri, decision) {
+          hub.permissions.record(
+            tool: 'browser_request',
+            scope: 'browser:${uri.host}',
+            action: 'denied',
+            source: 'egress',
+            reason: decision.reason,
+            conversationId: current?.id ?? '',
+          );
+          automationChanged();
+        },
       );
       // Downloads always stage in a temp directory; approved ones are moved
       // into the workspace when they complete.

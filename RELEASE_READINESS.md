@@ -12,14 +12,14 @@
 
 **Linux: releasable as a preview/beta, not as a "sandboxed agent" release.**
 The desktop app builds, packages, installs, upgrades without losing user data,
-verifies update artifacts cryptographically, and passes 725 tests. It does **not**
+verifies update artifacts cryptographically, and passes 727 tests. It does **not**
 have a proven command sandbox or keyring on this host, has no successful browser
 rendering evidence, and has no Windows/macOS artifacts. See the blocker list at
 the end.
 
 ## Test suite
 
-- 725 tests pass: `flutter test`, exit 0. Two opt-in live network tests
+- 727 tests pass: `flutter test`, exit 0. Two opt-in live network tests
   (`test/live_pack_test.dart` and `test/live_uncensored_test.dart`) are skipped
   unless their env flags are set.
 - Baseline before this pass: 189. Added: `security_test.dart` (31),
@@ -236,8 +236,10 @@ Ordered by "would this hurt a real user on day one".
 14. MCP and browser tools are outside `CommandPolicy`.
 15. No global turn retry budget or circuit breaker.
 16. No package-manager integrations. `uninstall.sh --purge` and the
-    local, explicitly shared crash report exist; egress, MCP and browser
-    in-page network paths remain outside the command policy.
+    local, explicitly shared crash report exist; the egress policy now covers
+    web_fetch, browser in-page requests and HTTP MCP servers, while arbitrary
+    processes started inside the command sandbox rely on the sandbox's network
+    switch rather than per-host rules.
 
 ## Reproducible build (2026-12-19)
 
@@ -289,7 +291,7 @@ section; the code under test is `25c363e`.
 
 ## Sign-off
 
-- Tests: **725 / 725 pass**, 2 opt-in live checks skipped.
+- Tests: **727 / 727 pass**, 2 opt-in live checks skipped.
 - Linux release build: **verified**.
 - Packaging + fresh install + 0.9.0→0.10.0 upgrade: **verified**.
 - Checksum + signature verification: **verified**.
