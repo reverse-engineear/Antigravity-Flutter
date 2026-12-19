@@ -104,6 +104,10 @@ to its model and checks the `expect` words. Details: `docs/rule-packs.md`.
 - Mutating tools prompt unless auto-approved; dangerous commands always require
   explicit approval when that setting is on. Approvals and denials happen in
   the execution layer (`ToolRunner`), not only the UI.
+- Web, browser, MCP and file outputs are wrapped as untrusted `<untrusted>`
+  data. After any untrusted output appears in a run, a later state-changing
+  tool call always asks for fresh confirmation (even with auto-approve on) and
+  a denial is logged to the audit trail and inbox.
 - Stored grants (`mcp:<server>`, `command:<bin>`, `fs.write:<path>`, …) skip
   repeated prompts; deny grants refuse before execution. The permission dialog
   lets you allow **Once**, **This session**, **This project** (bound to the

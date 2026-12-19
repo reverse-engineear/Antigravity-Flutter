@@ -628,7 +628,7 @@ class AppState extends ChangeNotifier {
           if (hub.permissions.audit.length > 200) {
             hub.permissions.audit.removeLast();
           }
-          // Nothing is stored: the next call asks again.
+        // Nothing is stored: the next call asks again.
         case 'session':
           hub.permissions.remember(
             request.scope,
@@ -3459,7 +3459,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
   /// Executes a batch of independent read-only calls concurrently, then writes
   /// their results into the transcript in the original call order even when a
   /// later call finishes first.
-  Future<void> _runParallelReads(
+  Future<bool> _runParallelReads(
     List<ToolCallRecord> batch,
     ToolRunner runner,
     RunSnapshot runSnapshot,
@@ -3484,9 +3484,11 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           dangerousApproved: false,
         ).whenComplete(() => watches[i].stop()),
     ]);
+    var sawUntrusted = false;
     for (var i = 0; i < batch.length; i++) {
       final call = batch[i];
       final result = await _budgetToolOutput(raw[i], call.name);
+      if (result.output.contains('<untrusted ')) sawUntrusted = true;
       runStore.noteToolEnd(
         runSnapshot,
         call.id,
@@ -3511,6 +3513,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     }
     unawaited(runStore.save());
     notifyListeners();
+    return sawUntrusted;
   }
 
   /// Commands and MCP tools can write anywhere, so their checkpoint needs a
@@ -3729,6 +3732,18 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       );
     }
     var finalResult = result;
+    if (!result.failed && (name == 'read_file' || name == 'view_file')) {
+      // File contents are untrusted input too: a repository file or a fetched
+      // dependency can carry injected instructions. The wrapper tells the
+      // model (and the loop) that later state-changing actions derived from it
+      // need fresh confirmation.
+      finalResult = ToolResult(
+        wrapUntrusted('file', result.output),
+        exitCode: result.exitCode,
+        diff: result.diff,
+        failed: result.failed,
+      );
+    }
     if (!result.failed &&
         (name == 'write_file' || name == 'edit_file' || name == 'sed')) {
       final report = await _diagnosticsForEditedFile(args);
@@ -4275,6 +4290,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final triedModels = <String>{selectedModel.label};
     var malformedTurns = 0;
     var mutatedThisRun = false;
+    // Set once a tool returns untrusted web/browser/MCP content in this run.
+    // Any later state-changing tool needs an explicit fresh confirmation even
+    // when auto-approve or a stored grant would otherwise skip the prompt.
+    var sawUntrustedOutput = false;
 
     try {
       final hookRunner = HookRunner(_workspacePath());
@@ -4480,12 +4499,14 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
                 job
                   ..lastTool = '${batch.length} reads in parallel'
                   ..steps = job.steps < step + 1 ? step + 1 : job.steps;
-                await _runParallelReads(
-                  batch,
-                  runner,
-                  runSnapshot,
-                  conversation,
-                );
+                sawUntrustedOutput =
+                    await _runParallelReads(
+                      batch,
+                      runner,
+                      runSnapshot,
+                      conversation,
+                    ) ||
+                    sawUntrustedOutput;
                 executedAny = true;
                 callIndex = end;
                 continue;
@@ -4556,8 +4577,10 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
                 : null;
             final dangerous = assessment?.needsExplicitApproval ?? false;
             var dangerousApproved = !settings.requireApprovalForDangerous;
+            final untrustedRisk = sawUntrustedOutput && _isMutating(call);
             if (_needsApproval(call) ||
-                (dangerous && settings.requireApprovalForDangerous)) {
+                (dangerous && settings.requireApprovalForDangerous) ||
+                untrustedRisk) {
               final scope = scopeForTool(call.name, call.args);
               final storedDecision = hub.permissions.preauthorized(
                 scope,
@@ -4592,14 +4615,25 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
               // earlier prompt) skips the prompt for ordinary calls, but never
               // for a command that needs explicit dangerous approval.
               final bypass =
+                  !untrustedRisk &&
                   storedDecision?.allowed == true &&
                   !(dangerous && settings.requireApprovalForDangerous);
               if (!bypass) {
-                runStatus = dangerous
+                runStatus = untrustedRisk
+                    ? 'Approval: action after untrusted content'
+                    : dangerous
                     ? 'Approval: ${assessment!.reasons.first}'
                     : 'Waiting for approval';
                 final completer = Completer<bool>();
-                pendingApproval = PendingApproval(call.id, completer);
+                pendingApproval = PendingApproval(
+                  call.id,
+                  completer,
+                  label: untrustedRisk
+                      ? 'Untrusted page/file/MCP output appeared in this run. '
+                            'Confirm ${call.name} ($scope) before it changes '
+                            'state.'
+                      : '',
+                );
                 notifyListeners();
                 final approved = await completer.future;
                 pendingApproval = null;
@@ -4610,12 +4644,26 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
                     tool: call.name,
                     scope: scope,
                     action: 'denied',
-                    source: 'approval',
-                    reason: dangerous
+                    source: untrustedRisk ? 'untrusted' : 'approval',
+                    reason: untrustedRisk
+                        ? 'state-changing action after untrusted content: '
+                              '${call.name} ($scope)'
+                        : dangerous
                         ? assessment!.describe()
                         : 'user denied the tool call',
                     conversationId: conversation.id,
                   );
+                  if (untrustedRisk) {
+                    hub.inbox.add(
+                      title: 'Blocked action after untrusted content',
+                      body:
+                          '${call.name} ($scope) was refused after a page, '
+                          'file or MCP result marked untrusted appeared in the '
+                          'run.',
+                      kind: 'security',
+                      source: 'untrusted',
+                    );
+                  }
                   automationChanged();
                   conversation.messages.add(
                     ChatMessage(
@@ -4688,6 +4736,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
               dangerousApproved: dangerousApproved,
             );
             final result = await _budgetToolOutput(raw, call.name);
+            if (result.output.contains('<untrusted ')) {
+              sawUntrustedOutput = true;
+            }
             runStore.noteToolEnd(
               runSnapshot,
               call.id,
