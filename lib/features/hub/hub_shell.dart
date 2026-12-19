@@ -19,6 +19,7 @@ import 'hub_state.dart';
 import 'hub_home.dart';
 import 'hub_settings.dart';
 import 'hub_ui.dart';
+import 'token_speed_badge.dart';
 
 class HubShell extends StatefulWidget {
   final AppState state;
@@ -898,6 +899,9 @@ class _TitleBar extends StatelessWidget {
                 ),
               ],
             ),
+          const SizedBox(width: 4),
+          TokenSpeedBadge(state: state),
+          const SizedBox(width: 2),
           HubIconButton(
             icon: Icons.vertical_split_outlined,
             size: 16,

@@ -235,5 +235,37 @@
       }
     }
   },
-  "addContextDialogSubtitle": "Haz referencia a un archivo dentro de la carpeta de trabajo."
+  "addContextDialogSubtitle": "Haz referencia a un archivo dentro de la carpeta de trabajo.",
+  "tokenSpeedReading": "{speed} tok/s",
+  "@tokenSpeedReading": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "tokenSpeedLiveTooltip": "Velocidad de salida en vivo: {speed} tok/s",
+  "@tokenSpeedLiveTooltip": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "tokenSpeedLastTooltip": "Velocidad de la última respuesta: {speed} tok/s",
+  "@tokenSpeedLastTooltip": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "tokenSpeedSemantics": "Velocidad de tokens {speed} tokens por segundo",
+  "@tokenSpeedSemantics": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  }
 }

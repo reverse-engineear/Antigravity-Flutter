@@ -118,7 +118,7 @@ and map numbers; the budgets are loose container ratchets, not laptop claims.
 
 - Build artifacts: Linux release tarball 11.8 MB, `.deb` 11.5 MB, SBOM ~36 KB
   (see `RELEASE_READINESS.md`).
-- Test suite: 763 tests; `flutter test` completes on the host in a few minutes
+- Test suite: 767 tests; `flutter test` completes on the host in a few minutes
   (most time is widget-test warm-up, not assertions).
 
 ## Not measured yet

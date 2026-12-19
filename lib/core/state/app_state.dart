@@ -51,6 +51,7 @@ import '../services/support_bundle.dart';
 import '../services/subagent.dart';
 import '../services/terminal.dart';
 import '../services/tools.dart';
+import '../services/token_speed.dart';
 import '../services/update_installer.dart';
 import '../services/updates.dart';
 import '../services/tool_order.dart';
@@ -292,6 +293,12 @@ class AppState extends ChangeNotifier {
   /// restart really does start a new session.
   int sessionTokens = 0;
   double sessionCost = 0;
+
+  /// Live output-token throughput for the title-bar badge and sparkline.
+  final TokenSpeedTracker tokenSpeed = TokenSpeedTracker();
+
+  double get tokensPerSecond => tokenSpeed.tokensPerSecond;
+  List<double> get tokenSpeedHistory => tokenSpeed.history;
 
   /// Unsaved editor buffers, written after an idle pause and restored as dirty
   /// tabs on the next launch.
@@ -4867,41 +4874,49 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         var failed = false;
 
         notifyListeners();
-        await for (final event in client.stream(
-          model: selectedModel,
-          history: history,
-          systemPrompt: systemPrompt,
-          tools: profileFor(selectedModel).toolCalls
-              ? _toolSpecs(0)
-              : const <ToolSpec>[],
-        )) {
-          if (run.cancelled) break;
-          switch (event) {
-            case LlmText(:final text):
-              textBuffer.write(text);
-              assistant.text = textBuffer.toString();
-              runStatus = 'Streaming';
-              _notifyThrottled();
-            case LlmThinking(:final text):
-              thinkingBuffer.write(text);
-              assistant.thinking = thinkingBuffer.toString();
-              _notifyThrottled();
-            case LlmToolCall(:final id, :final name, :final args):
-              calls.add(ToolCallRecord(id: id, name: name, args: args));
-              _notifyThrottled();
-            case LlmUsage(:final input, :final output, :final cached):
-              _recordUsage(selectedModel.modelId, input, output, cached);
-            case LlmDone():
-              break;
-            case LlmFailure(:final message):
-              failed = true;
-              assistant.isError = true;
-              assistant.text = textBuffer.isEmpty
-                  ? message
-                  : '$textBuffer\n\n$message';
-              runStatus = 'Error';
-              break;
+        tokenSpeed.begin();
+        try {
+          await for (final event in client.stream(
+            model: selectedModel,
+            history: history,
+            systemPrompt: systemPrompt,
+            tools: profileFor(selectedModel).toolCalls
+                ? _toolSpecs(0)
+                : const <ToolSpec>[],
+          )) {
+            if (run.cancelled) break;
+            switch (event) {
+              case LlmText(:final text):
+                textBuffer.write(text);
+                assistant.text = textBuffer.toString();
+                runStatus = 'Streaming';
+                tokenSpeed.addTokens(estimateTokens(text));
+                _notifyThrottled();
+              case LlmThinking(:final text):
+                thinkingBuffer.write(text);
+                assistant.thinking = thinkingBuffer.toString();
+                tokenSpeed.addTokens(estimateTokens(text));
+                _notifyThrottled();
+              case LlmToolCall(:final id, :final name, :final args):
+                calls.add(ToolCallRecord(id: id, name: name, args: args));
+                _notifyThrottled();
+              case LlmUsage(:final input, :final output, :final cached):
+                tokenSpeed.setReportedOutput(output);
+                _recordUsage(selectedModel.modelId, input, output, cached);
+              case LlmDone():
+                break;
+              case LlmFailure(:final message):
+                failed = true;
+                assistant.isError = true;
+                assistant.text = textBuffer.isEmpty
+                    ? message
+                    : '$textBuffer\n\n$message';
+                runStatus = 'Error';
+                break;
+            }
           }
+        } finally {
+          tokenSpeed.finish();
         }
 
         assistant.toolCalls = calls;

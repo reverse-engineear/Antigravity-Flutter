@@ -501,4 +501,24 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get addContextDialogSubtitle =>
       'Haz referencia a un archivo dentro de la carpeta de trabajo.';
+
+  @override
+  String tokenSpeedReading(String speed) {
+    return '$speed tok/s';
+  }
+
+  @override
+  String tokenSpeedLiveTooltip(String speed) {
+    return 'Velocidad de salida en vivo: $speed tok/s';
+  }
+
+  @override
+  String tokenSpeedLastTooltip(String speed) {
+    return 'Velocidad de la última respuesta: $speed tok/s';
+  }
+
+  @override
+  String tokenSpeedSemantics(String speed) {
+    return 'Velocidad de tokens $speed tokens por segundo';
+  }
 }

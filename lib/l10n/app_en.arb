@@ -249,5 +249,37 @@
       }
     }
   },
-  "addContextDialogSubtitle": "Reference a file inside the working folder."
+  "addContextDialogSubtitle": "Reference a file inside the working folder.",
+  "tokenSpeedReading": "{speed} tok/s",
+  "@tokenSpeedReading": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "tokenSpeedLiveTooltip": "Live output speed: {speed} tok/s",
+  "@tokenSpeedLiveTooltip": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "tokenSpeedLastTooltip": "Last response speed: {speed} tok/s",
+  "@tokenSpeedLastTooltip": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "tokenSpeedSemantics": "Token speed {speed} tokens per second",
+  "@tokenSpeedSemantics": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  }
 }

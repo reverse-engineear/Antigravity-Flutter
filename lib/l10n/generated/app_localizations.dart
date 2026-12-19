@@ -988,6 +988,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reference a file inside the working folder.'**
   String get addContextDialogSubtitle;
+
+  /// No description provided for @tokenSpeedReading.
+  ///
+  /// In en, this message translates to:
+  /// **'{speed} tok/s'**
+  String tokenSpeedReading(String speed);
+
+  /// No description provided for @tokenSpeedLiveTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Live output speed: {speed} tok/s'**
+  String tokenSpeedLiveTooltip(String speed);
+
+  /// No description provided for @tokenSpeedLastTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Last response speed: {speed} tok/s'**
+  String tokenSpeedLastTooltip(String speed);
+
+  /// No description provided for @tokenSpeedSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Token speed {speed} tokens per second'**
+  String tokenSpeedSemantics(String speed);
 }
 
 class _AppLocalizationsDelegate
