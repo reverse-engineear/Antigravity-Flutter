@@ -54,6 +54,12 @@ Only what a feature needs:
   (SSE/HTTP) servers receive the tool calls you approve.
 - **Image generation.** The prompt and requested size go to the configured
   image provider.
+- **Semantic search index (off by default).** Only if you explicitly enable
+  *Semantic search index* in Settings → Models and run a semantic search, the
+  workspace text chunks and your query are sent to the OpenAI-compatible
+  `/embeddings` endpoint configured there, and vectors are stored locally in
+  `.antigravity/embeddings.json` in that workspace. With the toggle off, no
+  embedding request is made and no index file is written.
 
 There is no background upload of transcripts, journals or usage.
 

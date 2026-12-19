@@ -631,6 +631,19 @@ const List<ToolSpec> kToolSpecs = [
       'required': ['path', 'line', 'column', 'new_name'],
     },
   ),
+  ToolSpec(
+    'semantic_search',
+    'Search the workspace using the opt-in local embedding index (requires '
+        'enabling Semantic search index and an embedding model in Settings).',
+    {
+      'type': 'object',
+      'properties': {
+        'query': {'type': 'string'},
+        'limit': {'type': 'integer'},
+      },
+      'required': ['query'],
+    },
+  ),
   ToolSpec('write_file', 'Create or overwrite a file with the given content.', {
     'type': 'object',
     'properties': {
@@ -1797,6 +1810,13 @@ class AppSettings {
   /// outside git repositories.
   bool subagentWorktrees;
 
+  /// Opt-in local semantic index (AGT-05). Off by default: no embeddings are
+  /// requested and no index file is written until enabled explicitly.
+  bool semanticIndexEnabled;
+
+  /// Model id used for embeddings (`POST <openaiBaseUrl>/embeddings`).
+  String embeddingModel;
+
   /// Mirrors the OS reduced-motion preference into `MediaQueryData`
   /// `disableAnimations` for the whole app.
   bool reduceMotion;
@@ -1925,6 +1945,8 @@ class AppSettings {
     this.interfaceLayout = 'Software Engineering',
     this.onboardingComplete = false,
     this.subagentWorktrees = true,
+    this.semanticIndexEnabled = false,
+    this.embeddingModel = '',
     this.reduceMotion = false,
     this.telemetryConsent = '',
     List<TerminalProfile>? terminalProfiles,
@@ -2012,6 +2034,8 @@ class AppSettings {
     'interfaceLayout': interfaceLayout,
     'onboardingComplete': onboardingComplete,
     'subagentWorktrees': subagentWorktrees,
+    'semanticIndexEnabled': semanticIndexEnabled,
+    'embeddingModel': embeddingModel,
     'reduceMotion': reduceMotion,
     'telemetryConsent': telemetryConsent,
     'terminalProfiles': terminalProfiles.map((p) => p.toJson()).toList(),
@@ -2127,6 +2151,8 @@ class AppSettings {
         json['interfaceLayout'] as String? ?? 'Software Engineering',
     onboardingComplete: json['onboardingComplete'] as bool? ?? true,
     subagentWorktrees: json['subagentWorktrees'] as bool? ?? true,
+    semanticIndexEnabled: json['semanticIndexEnabled'] as bool? ?? false,
+    embeddingModel: json['embeddingModel'] as String? ?? '',
     reduceMotion: json['reduceMotion'] as bool? ?? false,
     telemetryConsent: json['telemetryConsent'] as String? ?? '',
     terminalProfiles: [

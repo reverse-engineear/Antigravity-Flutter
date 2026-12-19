@@ -98,6 +98,10 @@ to its model and checks the `expect` words. Details: `docs/rule-packs.md`.
 - Budgets (session tokens, session cost, per-turn tokens) are enforced before
   requests; 80%/100% alerts land in the inbox; Usage shows per-day/per-model
   tokens and cost.
+- Semantic search (opt-in): Settings → Models → **Semantic search index** is
+  off by default. Enabling it with an embedding model lets the agent's
+  `semantic_search` tool rank workspace chunks with a local vector index at
+  `.antigravity/embeddings.json`; unchanged files are reused across searches.
 
 ## Permissions, approvals and audit
 

@@ -122,6 +122,7 @@ class HubSettingsModal extends StatefulWidget {
     (5, 'OpenAI-compatible base URL', 'endpoint provider'),
     (5, 'OpenAI-compatible API key', 'provider credential'),
     (5, 'Add model', 'custom provider'),
+    (5, 'Semantic search index', 'embedding privacy local opt-in'),
     (6, 'Build With Google plugins', 'mcp connectors'),
     (7, 'Browser actuation rules', 'allow deny domains'),
     (7, 'Browser tools', 'enabled disable'),
@@ -2663,6 +2664,50 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
             hint: 'sk-…',
             secret: true,
             onSave: (value) => widget.state.updateApiKeys(openai: value.trim()),
+          ),
+        ],
+      ),
+      _section('Semantic search index (opt-in, local store)'),
+      HubCard(
+        children: [
+          HubSettingRow(
+            label: 'Semantic search index',
+            description:
+                'Off by default. When enabled, semantic_search embeds '
+                'workspace chunks through the OpenAI-compatible /embeddings '
+                'endpoint and stores vectors locally in '
+                '.antigravity/embeddings.json. Nothing is sent or written '
+                'while this is off.',
+            trailing: HubSwitch(
+              value: widget.state.settings.semanticIndexEnabled,
+              onChanged: (v) {
+                widget.state.setSemanticIndexEnabled(v);
+                setState(() {});
+              },
+            ),
+          ),
+          _divider(),
+          _ApiField(
+            label: 'Embedding model',
+            value: widget.state.settings.embeddingModel,
+            hint: 'text-embedding-3-small',
+            onSave: (value) => widget.state.setEmbeddingModel(value),
+          ),
+          _divider(),
+          HubSettingRow(
+            label: 'Local index',
+            description: 'Delete vectors from this workspace.',
+            trailing: HubGhostButton(
+              label: 'Clear',
+              onTap: () async {
+                final message = await widget.state.clearSemanticIndex();
+                if (!mounted) return;
+                ScaffoldMessenger.maybeOf(
+                  context,
+                )?.showSnackBar(SnackBar(content: Text(message)));
+                setState(() {});
+              },
+            ),
           ),
         ],
       ),

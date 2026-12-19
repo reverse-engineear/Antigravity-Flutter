@@ -19,6 +19,7 @@ import '../services/cost.dart';
 import '../services/gateway.dart';
 import '../services/llm.dart';
 import '../services/egress.dart';
+import '../services/embeddings.dart';
 import '../services/git.dart';
 import '../services/git_auth.dart';
 import '../services/hooks.dart';
@@ -232,6 +233,13 @@ class AppState extends ChangeNotifier {
   /// Recent agent runs (including ones that finished while another
   /// conversation was open), newest first, persisted in `jobs.json`.
   List<BackgroundJob> jobs = [];
+
+  /// Opt-in local embedding index for the workspace (AGT-05). Nothing is
+  /// embedded or written unless `settings.semanticIndexEnabled` is on.
+  final EmbeddingIndex semanticIndex = EmbeddingIndex();
+
+  /// Test seam: replaces the HTTP embeddings call.
+  Future<List<List<double>>> Function(List<String> inputs)? semanticEmbedder;
 
   /// Source-control snapshot for the Agent panel.
   GitStatus? gitStatus;
@@ -2069,6 +2077,107 @@ class AppState extends ChangeNotifier {
   /// Records the privacy/telemetry choice (`granted` or `denied`). No
   /// telemetry is collected by this build; the setting is the user's standing
   /// answer for any future opt-in diagnostics.
+  void setSemanticIndexEnabled(bool value) {
+    settings.semanticIndexEnabled = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setEmbeddingModel(String value) {
+    settings.embeddingModel = value.trim();
+    _persist();
+    notifyListeners();
+  }
+
+  Future<String> clearSemanticIndex() async {
+    semanticIndex.clear();
+    if (await fs.exists(EmbeddingIndex.indexPath)) {
+      await fs.delete(EmbeddingIndex.indexPath);
+    }
+    notifyListeners();
+    return 'Cleared the local semantic index.';
+  }
+
+  Future<List<List<double>>> _embedTexts(List<String> inputs) async {
+    final override = semanticEmbedder;
+    if (override != null) return override(inputs);
+    final model = settings.embeddingModel.trim();
+    if (model.isEmpty) {
+      throw StateError(
+        'No embedding model configured. Set one in Settings → Models → '
+        'Semantic search index.',
+      );
+    }
+    final base = settings.openaiBaseUrl.trim().isNotEmpty
+        ? settings.openaiBaseUrl.trim()
+        : (selectedModel.baseUrl ?? '');
+    if (base.trim().isEmpty) {
+      throw StateError(
+        'Set an OpenAI-compatible base URL for the embedding endpoint.',
+      );
+    }
+    final key = settings.openaiApiKey.trim().isNotEmpty
+        ? settings.openaiApiKey.trim()
+        : LlmService(settings).keyFor(selectedModel);
+    return EmbeddingClient(
+      baseUrl: base,
+      apiKey: key,
+      model: model,
+    ).embed(inputs);
+  }
+
+  Future<ToolResult> _semanticSearchTool(Map<String, dynamic> args) async {
+    if (!settings.semanticIndexEnabled) {
+      return ToolResult(
+        'Semantic search is off (private by default). Enable it explicitly '
+        'in Settings → Models → Semantic search index and set an embedding '
+        'model.',
+        failed: true,
+      );
+    }
+    final query = args['query']?.toString().trim() ?? '';
+    if (query.isEmpty) {
+      return ToolResult('semantic_search needs a query.', failed: true);
+    }
+    final limit = ((args['limit'] as num?)?.toInt() ?? 6).clamp(1, 12);
+    try {
+      final stats = await semanticIndex.refresh(
+        fs: fs,
+        embed: _embedTexts,
+        model: settings.embeddingModel.trim(),
+      );
+      await semanticIndex.save(fs);
+      final matches = await semanticIndex.search(
+        query: query,
+        embed: _embedTexts,
+        limit: limit,
+      );
+      if (matches.isEmpty) {
+        return ToolResult(
+          'No semantic matches (${stats.files} files, ${stats.chunks} chunks '
+          'indexed).',
+        );
+      }
+      final buffer = StringBuffer(
+        '// Semantic index: ${stats.files} files, ${stats.chunks} chunks '
+        '(${stats.embeddedChunks} embedded now, ${stats.reusedChunks} reused)'
+        '\n',
+      );
+      for (final match in matches) {
+        final snippet = match.text.length > 600
+            ? '${match.text.substring(0, 600)}…'
+            : match.text;
+        buffer.writeln(
+          '## ${match.path}:${match.startLine}-${match.endLine} '
+          '(score ${match.score.toStringAsFixed(3)})\n$snippet\n',
+        );
+      }
+      return ToolResult(buffer.toString().trim());
+    } catch (error) {
+      return ToolResult('Semantic search failed: $error', failed: true);
+    }
+  }
+
   void setReduceMotion(bool value) {
     settings.reduceMotion = value;
     _persist();
@@ -3694,6 +3803,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
       result = await _runDevPipeline(args);
     } else if (name == 'lsp_rename') {
       result = await _lspRenameTool(args);
+    } else if (name == 'semantic_search') {
+      result = await _semanticSearchTool(args);
     } else if (name.startsWith('browser_')) {
       final raw = await _browserTool(name, args);
       result = ToolResult(
