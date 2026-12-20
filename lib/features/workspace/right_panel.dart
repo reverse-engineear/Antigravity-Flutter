@@ -59,14 +59,14 @@ class RightPanel extends StatelessWidget {
               ],
             ),
           ),
-          const Divider(height: 1, thickness: 1, color: AgColors.border),
+          Divider(height: 1, thickness: 1, color: AgColors.border),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.only(bottom: 16),
               children: [
                 const SectionLabel('Activity'),
                 if (calls.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(horizontal: 14),
                     child: Text(
                       'Tool calls and file edits from this conversation appear here.',
@@ -111,7 +111,7 @@ class RightPanel extends StatelessWidget {
                           const SizedBox(width: 8),
                           Text(
                             '${percent.toStringAsFixed(0)}%',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10.5,
                               color: AgColors.textDim,
                             ),
@@ -121,7 +121,7 @@ class RightPanel extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text(
                         '~${state.estimatedTokens} / ${state.selectedModel.contextTokens} tokens',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
                           color: AgColors.textFaint,
                         ),
@@ -130,7 +130,7 @@ class RightPanel extends StatelessWidget {
                         Text(
                           'compacts at ${state.selectedModel.maxTokensUntilCompaction}'
                           '${state.compactedCount > 0 ? " · ${state.compactedCount} compacted" : ""}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10.5,
                             color: AgColors.textFaint,
                           ),
@@ -146,7 +146,7 @@ class RightPanel extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.auto_awesome,
                             size: 13,
                             color: AgColors.violet,
@@ -163,7 +163,7 @@ class RightPanel extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         state.selectedModel.modelId,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 10.5,
                           color: AgColors.textFaint,
@@ -175,13 +175,13 @@ class RightPanel extends StatelessWidget {
                         runSpacing: 4,
                         children: [
                           if (state.selectedModel.features.images)
-                            const StatusPill('images', AgColors.accent),
+                            StatusPill('images', AgColors.accent),
                           if (state.selectedModel.features.toolCalls)
-                            const StatusPill('tools', AgColors.green),
+                            StatusPill('tools', AgColors.green),
                           if (state.selectedModel.features.thinking)
-                            const StatusPill('thinking', AgColors.violet),
+                            StatusPill('thinking', AgColors.violet),
                           if (state.selectedModel.isCustom)
-                            const StatusPill('custom', AgColors.amber),
+                            StatusPill('custom', AgColors.amber),
                         ],
                       ),
                       if (state.settings.autoApproveTools) ...[
@@ -250,7 +250,7 @@ class _ActivityRow extends StatelessWidget {
                   call.summary,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10.5,
                     color: AgColors.textFaint,
                   ),

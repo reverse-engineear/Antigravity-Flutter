@@ -55,4 +55,25 @@ void main() {
     expect(desktop, contains('inode/directory'));
     expect(desktop, contains('StartupWMClass=antigravity_flutter'));
   });
+
+  test('Windows and macOS runners expose taskbar, file and URL metadata', () {
+    final mainCpp = File('windows/runner/main.cpp').readAsStringSync();
+    expect(mainCpp, contains('SetCurrentProcessExplicitAppUserModelID'));
+    expect(mainCpp, contains('com.example.antigravity_flutter'));
+    expect(mainCpp, contains('L"Antigravity"'));
+    final rc = File('windows/runner/Runner.rc').readAsStringSync();
+    expect(rc, contains('Antigravity'));
+    final manifest =
+    File('windows/runner/runner.exe.manifest').readAsStringSync();
+    expect(manifest, contains('longPathAware'));
+    final register =
+    File('packaging/windows_register.ps1').readAsStringSync();
+    expect(register, contains('OpenWithProgids'));
+    expect(register, contains('Directory\\shell\\Antigravity'));
+    expect(register, contains('AppUserModelId'));
+    final plist = File('macos/Runner/Info.plist').readAsStringSync();
+    expect(plist, contains('CFBundleDocumentTypes'));
+    expect(plist, contains('public.folder'));
+    expect(plist, contains('CFBundleURLTypes'));
+  });
 }

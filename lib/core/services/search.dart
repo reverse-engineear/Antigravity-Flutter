@@ -319,8 +319,9 @@ Future<({int files, int replacements, String? error})> replaceInWorkspace(
   int maxFiles = 4000,
 }) async {
   final needle = query.trim();
-  if (root.trim().isEmpty)
+  if (root.trim().isEmpty) {
     return (files: 0, replacements: 0, error: 'No workspace configured.');
+  }
   if (needle.isEmpty) return (files: 0, replacements: 0, error: null);
   RegExp pattern;
   try {

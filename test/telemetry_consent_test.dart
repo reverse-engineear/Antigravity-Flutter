@@ -48,6 +48,8 @@ void main() {
     await tester.tap(find.text('Allow diagnostics'));
     await tester.pump();
     expect(state.settings.telemetryConsent, 'granted');
+    // Let the debounced settings save fire so no timer outlives the test.
+    await tester.pump(const Duration(milliseconds: 500));
   });
 
   testWidgets('the privacy policy dialog shows the policy text', (

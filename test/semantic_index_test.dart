@@ -42,14 +42,6 @@ List<double> _vector(String text) {
   return [0.5, 0.5];
 }
 
-Future<void> _waitFor(bool Function() condition) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
-  while (!condition()) {
-    if (DateTime.now().isAfter(deadline)) throw StateError('timeout');
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-  }
-}
-
 void main() {
   test('settings default semantic index off and round-trip', () {
     expect(AppSettings().semanticIndexEnabled, isFalse);

@@ -983,11 +983,6 @@ class BrowserSession {
         .join('\n');
   }
 
-  Map<String, dynamic> _params(Map<String, dynamic>? params) => {
-    if (params != null) ...params,
-    if (sessionId != null) 'sessionId': sessionId,
-  };
-
   Future<Map<String, dynamic>> _send(
     String method, [
     Map<String, dynamic>? params,
@@ -999,7 +994,15 @@ class BrowserSession {
     final id = _nextId++;
     final completer = Completer<Map<String, dynamic>>();
     _pending[id] = completer;
-    transport.send({'id': id, 'method': method, 'params': _params(params)});
+    // With `flatten: true`, CDP requires `sessionId` as a top-level message
+    // field, not inside `params`; putting it in `params` makes Chrome treat
+    // page commands as browser-level commands ("'Page.enable' wasn't found").
+    transport.send({
+      'id': id,
+      'method': method,
+      if (params != null) 'params': params,
+      if (sessionId != null) 'sessionId': sessionId,
+    });
     return completer.future.timeout(
       timeout,
       onTimeout: () {
@@ -1276,6 +1279,60 @@ class BrowserSession {
     } finally {
       _load = null;
     }
+  }
+
+  Future<bool> goBack() => _goHistory(-1);
+
+  Future<bool> goForward() => _goHistory(1);
+
+  Future<bool> _goHistory(int delta) async {
+    final history = await _send('Page.getNavigationHistory');
+    final rawEntries = history['entries'];
+    final current = (history['currentIndex'] as num?)?.toInt() ?? 0;
+    if (rawEntries is! List || rawEntries.isEmpty) return false;
+    final index = current + delta;
+    if (index < 0 || index >= rawEntries.length) return false;
+    final entry = rawEntries[index];
+    if (entry is! Map) return false;
+    final id = (entry['id'] as num?)?.toInt();
+    if (id == null) return false;
+    _load = Completer<void>();
+    final load = _load!;
+    try {
+      await _send('Page.navigateToHistoryEntry', {'entryId': id});
+      await load.future.timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      // Long-lived requests can keep the load event away; the page is usable.
+    } finally {
+      _load = null;
+    }
+    return true;
+  }
+
+  Future<void> reload() async {
+    _load = Completer<void>();
+    final load = _load!;
+    try {
+      await _send('Page.reload');
+      await load.future.timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      // Same tolerance as navigate.
+    } finally {
+      _load = null;
+    }
+  }
+
+  /// Resizes the emulated page viewport so a screenshot maps 1:1 to the side
+  /// panel at its current width/height.
+  Future<void> setViewport(double width, double height) async {
+    final w = width.round().clamp(240, 4096);
+    final h = height.round().clamp(240, 4096);
+    await _send('Emulation.setDeviceMetricsOverride', {
+      'width': w,
+      'height': h,
+      'deviceScaleFactor': 1,
+      'mobile': false,
+    });
   }
 
   static const String _outlineScript = r'''

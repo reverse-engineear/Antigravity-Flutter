@@ -47,6 +47,7 @@ const Set<String> kWorkspaceSkipDirectories = {
 bool realPathInside(String root, String path) {
   try {
     if (!Directory(root).existsSync()) return true;
+    final sep = Platform.pathSeparator;
     final realRoot = Directory(root).resolveSymbolicLinksSync();
     var probe = path;
     while (true) {
@@ -62,8 +63,18 @@ bool realPathInside(String root, String path) {
       // refused by the catch.
     }
     final resolved = Directory(probe).resolveSymbolicLinksSync();
-    return resolved == realRoot ||
-        resolved.startsWith('$realRoot${Platform.pathSeparator}');
+    final rootClean = realRoot.endsWith(sep)
+        ? realRoot.substring(0, realRoot.length - 1)
+        : realRoot;
+    if (Platform.isWindows) {
+      // Windows volumes and directories are case-insensitive; a user-typed
+      // `g:\repo` must match the canonical `G:\Repo` from the filesystem.
+      final left = resolved.toLowerCase();
+      final base = rootClean.toLowerCase();
+      return left == base || left.startsWith('$base$sep');
+    }
+    return resolved == rootClean ||
+        resolved.startsWith('$rootClean$sep');
   } catch (_) {
     // A dangling link or a permission error: refuse rather than guess.
     return false;
@@ -93,11 +104,15 @@ String? resolveInsideWorkspace(String root, String relative) {
     }
     segments.add(part);
   }
+  final sep = Platform.pathSeparator;
+  final prefix = normalizedRoot.endsWith(sep)
+      ? normalizedRoot
+      : '$normalizedRoot$sep';
   return segments.isEmpty
       ? normalizedRoot
       : _secureCandidate(
           normalizedRoot,
-          '$normalizedRoot${Platform.pathSeparator}${segments.join(Platform.pathSeparator)}',
+    '$prefix${segments.join(sep)}',
         );
 }
 

@@ -122,7 +122,7 @@ void main() {
     // Aborting restores a clean workspace and keeps the worktree for retry.
     await abortSubagentMerge(repo.path, wt);
     expect(wt.conflictFiles, isEmpty);
-    expect(File('${wt.path}').existsSync(), isFalse);
+    expect(File(wt.path).existsSync(), isFalse);
     expect(Directory(wt.path).existsSync(), isTrue);
 
     // Merge again, resolve in the workspace, continue.

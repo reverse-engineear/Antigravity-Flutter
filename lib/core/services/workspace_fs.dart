@@ -450,11 +450,12 @@ class LocalWorkspaceFs implements WorkspaceFs {
       if (matches.length >= limit) break;
       if (entity is! File) continue;
       final path = entity.path;
-      if (path.contains('/.git/') ||
-          path.contains('/node_modules/') ||
-          path.endsWith('.lock') ||
-          path.endsWith('.png') ||
-          path.endsWith('.jpg')) {
+      final normalized = path.replaceAll('\\', '/');
+      if (normalized.contains('/.git/') ||
+          normalized.contains('/node_modules/') ||
+          normalized.endsWith('.lock') ||
+          normalized.endsWith('.png') ||
+          normalized.endsWith('.jpg')) {
         continue;
       }
       try {
@@ -463,9 +464,12 @@ class LocalWorkspaceFs implements WorkspaceFs {
         final lines = await entity.readAsLines();
         for (var i = 0; i < lines.length; i++) {
           if (regex.hasMatch(lines[i])) {
-            final root = _rootPath().replaceAll(RegExp(r'/+$'), '');
-            final relativePath =
-                path.startsWith('$root/') ? path.substring(root.length + 1) : path;
+            final root = _rootPath()
+                .replaceAll('\\', '/')
+                .replaceAll(RegExp(r'/+$'), '');
+            final relativePath = normalized.startsWith('$root/')
+                ? normalized.substring(root.length + 1)
+                : normalized;
             matches.add('$relativePath:${i + 1}: ${lines[i].trim()}');
             if (matches.length >= limit) break;
           }
@@ -493,11 +497,23 @@ class LocalWorkspaceFs implements WorkspaceFs {
       if (matches.length >= limit) break;
       if (entity is! File) continue;
       final path = entity.path;
-      if (path.contains('/.git/') || path.contains('/node_modules/')) continue;
-      final name = path.split(Platform.pathSeparator).last;
+      final normalized = path.replaceAll('\\', '/');
+      if (normalized.contains('/.git/') ||
+          normalized.contains('/node_modules/')) {
+        continue;
+      }
+      final name = normalized
+          .split('/')
+          .last;
       if (!glob.hasMatch(name)) continue;
-      final root = _rootPath().replaceAll(RegExp(r'/+$'), '');
-      matches.add(path.startsWith('$root/') ? path.substring(root.length + 1) : path);
+      final root = _rootPath()
+          .replaceAll('\\', '/')
+          .replaceAll(RegExp(r'/+$'), '');
+      matches.add(
+        normalized.startsWith('$root/')
+            ? normalized.substring(root.length + 1)
+            : normalized,
+      );
     }
     matches.sort();
     return matches;

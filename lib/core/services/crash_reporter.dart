@@ -88,7 +88,10 @@ class CrashReporter {
     final directory = _directory;
     if (directory == null) return;
     try {
-      final home = Platform.environment['HOME'] ?? '';
+      final home =
+          Platform.environment['HOME'] ??
+              Platform.environment['USERPROFILE'] ??
+              '';
       String scrub(String value, int cap) {
         final redacted = _redactor.redact(value);
         final withHome = home.isEmpty
@@ -176,10 +179,21 @@ class CrashReporter {
   static int discard([CrashRecord? record]) {
     final target = record ?? latest;
     if (target == null) return records.length;
-    records = [
-      for (final item in records)
-        if (!identical(item, target) && item.at != target.at) item,
-    ];
+    final next = List<CrashRecord>.from(records);
+    // Prefer object identity: two crashes recorded within one clock tick can
+    // share a timestamp, and discarding one must not remove the other.
+    var index = next.lastIndexWhere((item) => identical(item, target));
+    if (index < 0) {
+      index = next.lastIndexWhere(
+            (item) =>
+        item.at == target.at &&
+            item.kind == target.kind &&
+            item.message == target.message &&
+            item.stack == target.stack,
+      );
+    }
+    if (index >= 0) next.removeAt(index);
+    records = next;
     _write();
     return records.length;
   }

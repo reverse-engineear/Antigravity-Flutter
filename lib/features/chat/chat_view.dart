@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 
-import '../../main.dart';
 import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
+import '../../main.dart';
 
 class ChatView extends StatefulWidget {
   const ChatView({super.key});
@@ -158,7 +158,7 @@ class _EmptyState extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.model_training,
                     size: 16,
                     color: AgColors.textDim,
@@ -168,7 +168,7 @@ class _EmptyState extends StatelessWidget {
                     child: Text(
                       'Model: ${state.selectedModel.label} · '
                       '${state.settings.workspacePath.isEmpty ? "no workspace (tools use the app directory)" : state.settings.workspacePath}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         color: AgColors.textDim,
                       ),
@@ -282,7 +282,7 @@ class _UserAttachment extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.insert_drive_file_outlined,
               size: 12,
               color: AgColors.textDim,
@@ -290,7 +290,7 @@ class _UserAttachment extends StatelessWidget {
             const SizedBox(width: 5),
             Text(
               attachment.name,
-              style: const TextStyle(fontSize: 11, color: AgColors.textDim),
+              style: TextStyle(fontSize: 11, color: AgColors.textDim),
             ),
           ],
         ),
@@ -311,7 +311,7 @@ class _UserAttachment extends StatelessWidget {
           child: Text(
             attachment.name,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 10.5, color: AgColors.textFaint),
+            style: TextStyle(fontSize: 10.5, color: AgColors.textFaint),
           ),
         ),
       ),
@@ -346,7 +346,7 @@ class _TaskBoard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.checklist,
                     size: 13,
                     color: AgColors.textDim,
@@ -362,7 +362,7 @@ class _TaskBoard extends StatelessWidget {
                   const SizedBox(width: 6),
                   Text(
                     '$done/${tasks.length}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       color: AgColors.textFaint,
                     ),
@@ -457,14 +457,14 @@ class _AssistantMessage extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       _formatTime(message.createdAt),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         color: AgColors.textFaint,
                       ),
                     ),
                     if (message.isError) ...[
                       const SizedBox(width: 8),
-                      const StatusPill('error', AgColors.red),
+                      StatusPill('error', AgColors.red),
                     ],
                   ],
                 ),
@@ -509,7 +509,7 @@ class _Markdown extends StatelessWidget {
       data: showCursor ? '$text ▍' : text,
       selectable: true,
       styleSheet: MarkdownStyleSheet(
-        p: const TextStyle(fontSize: 13.5, height: 1.62, color: AgColors.text),
+        p: TextStyle(fontSize: 13.5, height: 1.62, color: AgColors.text),
         h1: const TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.w600,
@@ -527,21 +527,21 @@ class _Markdown extends StatelessWidget {
         ),
         listBullet: const TextStyle(fontSize: 13.5, height: 1.62),
         code: kMono.copyWith(
-          color: HubColors.textBody,
-          backgroundColor: HubColors.input,
+          color: AgColors.text,
+          backgroundColor: AgColors.surface,
           fontSize: 12,
         ),
         codeblockDecoration: BoxDecoration(
-          color: HubColors.input,
+          color: AgColors.surface,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: AgColors.border),
         ),
         codeblockPadding: const EdgeInsets.all(12),
-        blockquoteDecoration: const BoxDecoration(
+        blockquoteDecoration: BoxDecoration(
           border: Border(left: BorderSide(color: AgColors.borderHi, width: 3)),
         ),
         blockquotePadding: const EdgeInsets.only(left: 12),
-        a: const TextStyle(
+        a: TextStyle(
           color: AgColors.accent,
           decoration: TextDecoration.underline,
         ),
@@ -589,7 +589,7 @@ class _ThinkingBlockState extends State<_ThinkingBlock> {
                 const SizedBox(width: 4),
                 Text(
                   widget.live ? 'Thinking…' : 'Thought',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     color: AgColors.textFaint,
                   ),
@@ -652,7 +652,7 @@ class _LiveLineState extends State<_LiveLine>
         final dots = '.' * (1 + (_controller.value * 4).floor() % 3);
         return Text(
           '${widget.text}$dots',
-          style: const TextStyle(fontSize: 12.5, color: AgColors.textDim),
+          style: TextStyle(fontSize: 12.5, color: AgColors.textDim),
         );
       },
     );
@@ -766,7 +766,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                       call.summary,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 11.5,
                         color: AgColors.textDim,
@@ -776,7 +776,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                   if (call.duration != null) ...[
                     Text(
                       '${call.duration!.inMilliseconds}ms',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         color: AgColors.textFaint,
                       ),
@@ -804,7 +804,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                   Expanded(
                     child: Text(
                       'The agent wants to run this tool in your workspace.',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 11.5, color: AgColors.textDim),
                     ),
                   ),
@@ -867,7 +867,7 @@ class _DiffView extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: HubColors.input,
+        color: AgColors.surface,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AgColors.border),
       ),
@@ -881,9 +881,9 @@ class _DiffView extends StatelessWidget {
                 style: kMono.copyWith(
                   fontSize: 11.5,
                   color: line.startsWith('+')
-                      ? HubColors.green
+                      ? AgColors.green
                       : line.startsWith('-')
-                          ? HubColors.red
+                      ? AgColors.red
                           : line.startsWith('@@')
                               ? AgColors.textFaint
                               : AgColors.textDim,

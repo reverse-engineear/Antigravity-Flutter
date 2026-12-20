@@ -236,7 +236,7 @@ Future<ProjectRules> loadProjectRules(
         candidate.relative,
         candidate.label,
         pathPrefix: prefix,
-        rootPath: root,
+        rootPath: extra.path.trim(),
       );
     }
     await _addRuleDirectory(
@@ -245,6 +245,7 @@ Future<ProjectRules> loadProjectRules(
       'rules',
       pathPrefix: prefix,
       labelPrefix: name,
+      rootPath: extra.path.trim(),
     );
   }
   for (final builtin in kBuiltinPacks) {
@@ -320,6 +321,7 @@ Future<void> _addRuleDirectory(
   String relative, {
   String pathPrefix = '',
   String labelPrefix = '',
+  String rootPath = '',
 }) async {
   const int maxPacks = 32;
   try {
@@ -345,7 +347,9 @@ Future<void> _addRuleDirectory(
         child,
         label,
         pathPrefix: pathPrefix,
-        rootPath: pathPrefix.isEmpty ? '' : root,
+        rootPath: pathPrefix.isEmpty
+            ? ''
+            : (rootPath.isEmpty ? root : rootPath),
       );
       if (files.length > before) added++;
     }
@@ -362,5 +366,16 @@ Future<String> _canonical(String path) async {
   }
 }
 
-bool _inside(String root, String path) =>
-    path == root || path.startsWith('$root/');
+bool _inside(String root, String path) {
+  String norm(String value) {
+    var clean = value.replaceAll('\\', '/');
+    while (clean.length > 1 && clean.endsWith('/')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    return Platform.isWindows ? clean.toLowerCase() : clean;
+  }
+
+  final base = norm(root);
+  final target = norm(path);
+  return target == base || target.startsWith('$base/');
+}

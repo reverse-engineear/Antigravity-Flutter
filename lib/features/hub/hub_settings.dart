@@ -4,17 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
+import '../../core/services/diagnostics.dart';
 import '../../core/services/mcp.dart';
 import '../../core/services/model_profile.dart';
 import '../../core/services/shortcuts.dart';
-import '../help/help_dialog.dart';
-import '../help/privacy_dialog.dart';
-import '../../core/services/cost.dart';
-import '../../core/services/diagnostics.dart';
-import '../../core/services/support_bundle.dart';
 import '../../core/services/updates.dart';
 import '../../core/services/workspace_health.dart';
 import '../../core/state/app_state.dart';
+import '../help/help_dialog.dart';
+import '../help/privacy_dialog.dart';
 import 'hub_error.dart';
 import 'hub_ui.dart';
 
@@ -1816,7 +1814,6 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   }
 
   Future<void> _manageWorkspaceRoots() async {
-    final roots = widget.state.extraWorkspaceRoots;
     await showDialog<void>(
       context: context,
       builder: (dialog) => StatefulBuilder(
@@ -3855,8 +3852,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
       }
       setState(() {});
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         await _report('Import MCP servers', e, contextLabel: 'MCP import');
+      }
     }
   }
 

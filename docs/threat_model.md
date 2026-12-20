@@ -100,8 +100,11 @@ These are real and are not fixed by the controls above.
    not policy-checked; that is intentional but should be stated in onboarding.
 6. **Local key file.** File encryption protects backups and casual reads. An
    attacker who can read the home directory can read the key.
-7. **macOS and Windows.** Build, sandbox, keychain, notifications and signing
-   are unverified; no support claim is made.
+7. **macOS and Windows.** Windows build, launch, DPAPI vault, browser runtime,
+   computer-use probe and terminal profiles are verified on Windows 11 x64;
+   Windows signing, installer and sandbox remain unimplemented. macOS build,
+   sandbox, keychain, notifications and signing are unverified; no full-platform
+   security support claim is made (see `docs/platform-support.md`).
 8. **Update host and signing key.** The release uses a placeholder host and a
    throwaway key in this repository. A real deployment must replace both.
 

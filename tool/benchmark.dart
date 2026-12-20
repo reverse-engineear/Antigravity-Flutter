@@ -24,10 +24,9 @@ class _Case {
   final String name;
   final String description;
   final void Function() run;
-  int reps;
   int elapsedMs = 0;
 
-  _Case(this.name, this.description, this.run, {this.reps = 1});
+  _Case(this.name, this.description, this.run);
 }
 
 void main(List<String> argv) {
@@ -198,7 +197,6 @@ void main(List<String> argv) {
     results[c.name] = c.elapsedMs;
   }
 
-  final thresholds = <String, dynamic>{};
   var failed = 0;
   final thresholdFile = File(
     '${File(Platform.script.toFilePath()).parent.path}/benchmark_thresholds.json',

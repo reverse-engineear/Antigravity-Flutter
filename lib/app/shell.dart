@@ -57,16 +57,16 @@ class Shell extends StatelessWidget {
               body: Row(
             children: [
               _NavRail(state: state),
-              const VerticalDivider(
+              VerticalDivider(
                   width: 1, thickness: 1, color: AgColors.border),
               _Sidebar(state: state),
-              const VerticalDivider(
+              VerticalDivider(
                   width: 1, thickness: 1, color: AgColors.border),
               Expanded(
                 child: Column(
                   children: [
                     _TopBar(state: state),
-                    const Divider(
+                    Divider(
                         height: 1, thickness: 1, color: AgColors.border),
                     Expanded(
                       child: Row(
@@ -80,7 +80,7 @@ class Shell extends StatelessWidget {
                             ),
                           ),
                           if (state.editorOpen) ...[
-                            const VerticalDivider(
+                            VerticalDivider(
                               width: 1,
                               thickness: 1,
                               color: AgColors.border,
@@ -88,7 +88,7 @@ class Shell extends StatelessWidget {
                             EditorPane(state: state),
                           ],
                           if (state.terminalOpen) ...[
-                            const VerticalDivider(
+                            VerticalDivider(
                               width: 1,
                               thickness: 1,
                               color: AgColors.border,
@@ -96,7 +96,7 @@ class Shell extends StatelessWidget {
                             TerminalPanel(state: state),
                           ],
                           if (state.rightPanelOpen) ...[
-                            const VerticalDivider(
+                            VerticalDivider(
                               width: 1,
                               thickness: 1,
                               color: AgColors.border,
@@ -307,9 +307,9 @@ class _Sidebar extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.search, size: 14, color: AgColors.textFaint),
+                  Icon(Icons.search, size: 14, color: AgColors.textFaint),
                   const SizedBox(width: 7),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Search conversations',
                       style: TextStyle(fontSize: 12, color: AgColors.textFaint),
@@ -346,7 +346,7 @@ class _Sidebar extends StatelessWidget {
                     ),
                 ],
                 if (groups.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
                       'No conversations yet.',
@@ -356,14 +356,14 @@ class _Sidebar extends StatelessWidget {
               ],
             ),
           ),
-          const Divider(height: 1, thickness: 1, color: AgColors.border),
+          Divider(height: 1, thickness: 1, color: AgColors.border),
           InkWell(
             onTap: () => showSettingsDialog(context, state),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.folder_outlined,
                     size: 15,
                     color: AgColors.textDim,
@@ -375,13 +375,13 @@ class _Sidebar extends StatelessWidget {
                           ? 'No workspace selected'
                           : state.settings.workspacePath,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         color: AgColors.textDim,
                       ),
                     ),
                   ),
-                  const Icon(
+                  Icon(
                     Icons.keyboard_arrow_up,
                     size: 16,
                     color: AgColors.textFaint,
@@ -485,7 +485,7 @@ class _ConversationRow extends StatelessWidget {
                 tooltip: 'Conversation actions',
                 padding: EdgeInsets.zero,
                 iconSize: 14,
-                icon: const Icon(
+                icon: Icon(
                   Icons.more_horiz,
                   size: 14,
                   color: AgColors.textFaint,
@@ -501,13 +501,14 @@ class _ConversationRow extends StatelessWidget {
                       onDelete();
                   }
                 },
-                itemBuilder: (context) => const [
-                  PopupMenuItem(
+                itemBuilder: (context) =>
+                [
+                  const PopupMenuItem(
                     value: 'rename',
                     height: 34,
                     child: Text('Rename', style: TextStyle(fontSize: 12)),
                   ),
-                  PopupMenuItem(
+                  const PopupMenuItem(
                     value: 'duplicate',
                     height: 34,
                     child: Text('Duplicate', style: TextStyle(fontSize: 12)),
@@ -543,7 +544,7 @@ class _TopBar extends StatelessWidget {
       color: AgColors.canvas,
       child: Row(
         children: [
-          const Icon(Icons.layers_outlined, size: 15, color: AgColors.textDim),
+          Icon(Icons.layers_outlined, size: 15, color: AgColors.textDim),
           const SizedBox(width: 8),
           Text(
             state.current?.title ?? 'New conversation',
@@ -592,7 +593,7 @@ class _TopBar extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           if (state.settings.autoApproveTools)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(right: 10),
               child: Text(
                 'auto-approve on',

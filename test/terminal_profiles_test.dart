@@ -155,6 +155,8 @@ broken
       expect(find.text('Default shell'), findsOneWidget);
       expect(find.byTooltip('Terminal profile'), findsOneWidget);
       expect(find.byTooltip('Share output with the agent'), findsOneWidget);
+      // Let the debounced settings save fire so no timer outlives the test.
+      await tester.pump(const Duration(milliseconds: 500));
     });
 
     test('restore can be turned off', () async {

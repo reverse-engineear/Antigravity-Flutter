@@ -556,15 +556,17 @@ a local `3.52.0-0.1.pre` checkout built for linux-arm64.
 
 ## Limitations
 
-- Only the Linux target was built and rendered here (aarch64 under PRoot, Xvfb,
-  software GL). The macOS and Windows runners are generated but untested, and
-  the window there uses each platform's decorations rather than the in-app
-  chrome seen in the screenshot.
-- Browser automation needs Chrome/Chromium; the CDP layer was verified against an
-  in-memory transport, and the launch path is the same code a desktop build runs.
-  In this container Chromium exits with SIGTRAP immediately after printing the
-  DevTools URL, so the in-panel browser was runtime-verified for its layout and
-  error path only; a loaded page was not captured here.
+- Only the Linux target and a Windows 11 x64 host have been built and launched
+  here. Windows release build, launch, startup timing, DPAPI vault, computer
+  probe, terminal profiles and Chrome browser runtime are verified (see
+  `docs/platform-support.md`); Windows signing, installer and sandbox remain
+  open, the PowerShell-oriented POSIX test subset still has 47 environment
+  failures, and no macOS host was available to verify its build, Keychain,
+  notifications, sandbox or notarization.
+- Browser automation needs Chrome/Chromium; the CDP layer is verified against an
+  in-memory transport and on Windows with real Chrome 159
+  (`tool/browser_probe.dart --features`: render, tabs, upload, download and
+  headful); the original Linux container's Chromium still exits with SIGTRAP.
 - Computer use needs `xdotool` + `scrot` (Linux), accessibility permission
   (macOS), or PowerShell (Windows). Actions are approval-gated.
 - MCP supports tools, resources and prompts. Server-initiated sampling and

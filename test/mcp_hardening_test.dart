@@ -157,7 +157,6 @@ void main() {
     await first.dispose();
 
     server.delay = const Duration(milliseconds: 400);
-    second:
     {
       final second = McpManager();
       addTearDown(second.dispose);

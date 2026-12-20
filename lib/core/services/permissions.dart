@@ -7,7 +7,8 @@ import 'redact.dart';
 /// Credentials and home paths never reach the persisted audit trail verbatim.
 String sanitizeAuditText(String value) {
   var text = redactSecrets(value);
-  final home = Platform.environment['HOME'] ?? '';
+  final home =
+      Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '';
   if (home.length > 1) text = text.replaceAll(home, '~');
   return text;
 }

@@ -1,10 +1,9 @@
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:antigravity_flutter/core/services/git_auth.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
 import 'package:antigravity_flutter/core/state/app_state.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('remote parsing', () {
@@ -129,7 +128,7 @@ void main() {
     expect(state.gitTokenStored(remote), isTrue);
     expect(state.vault.get('git:github.com'), 'ghp_test_token_value');
 
-    await storage.ensureDirectory();
+    await state.settingsStore.save();
     final settings = File('${dir.path}/settings.json');
     expect(settings.existsSync(), isTrue);
     expect(settings.readAsStringSync(), isNot(contains('ghp_test_token_value')));

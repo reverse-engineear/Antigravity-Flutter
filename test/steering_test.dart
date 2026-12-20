@@ -17,7 +17,7 @@ class _SteeringClient implements LlmClient {
   void Function(int call)? onCall;
   int calls = 0;
 
-  _SteeringClient(this.turns, {this.onCall});
+  _SteeringClient(this.turns);
 
   @override
   Stream<LlmEvent> stream({
@@ -47,7 +47,6 @@ void main() {
   setUp(() {
     dir = Directory.systemTemp.createTempSync('agy-steer-');
     File('${dir.path}/notes.txt').writeAsStringSync('hello\n');
-    final storage = Storage(directory: dir, enforcePermissions: false);
     client = _SteeringClient(
       [
         // Turn 1: one tool call, so the loop has a batch to finish.

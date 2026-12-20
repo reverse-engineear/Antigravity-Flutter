@@ -33,7 +33,7 @@ class SubagentsSection extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 14),
                 child: Text(
                   '${runs.where((r) => r.status == SubagentStatus.running).length} active',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
                     color: AgColors.textFaint,
                   ),
@@ -42,7 +42,7 @@ class SubagentsSection extends StatelessWidget {
           ],
         ),
         if (runs.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 14),
             child: Text(
               'Delegated investigations appear here. The agent spawns them '
@@ -100,7 +100,7 @@ class _SubagentRow extends StatelessWidget {
                   Row(
                     children: [
                       if (run.kind == SubagentKind.browser) ...[
-                        const Icon(
+                        Icon(
                           Icons.language,
                           size: 11,
                           color: AgColors.accent,
@@ -124,7 +124,7 @@ class _SubagentRow extends StatelessWidget {
                     '${run.kind == SubagentKind.browser ? 'browser · ' : ''}'
                     '${run.statusLabel} · ${run.elapsed.inSeconds}s · '
                     '${run.steps} steps',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       color: AgColors.textFaint,
                     ),
@@ -132,7 +132,7 @@ class _SubagentRow extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(
+            Icon(
               Icons.chevron_right,
               size: 14,
               color: AgColors.textFaint,
@@ -152,7 +152,7 @@ Future<void> showSubagentDialog(BuildContext context, SubagentRun run) {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AgColors.border),
+        side: BorderSide(color: AgColors.border),
       ),
       child: SizedBox(
         width: 680,
@@ -181,7 +181,7 @@ Future<void> showSubagentDialog(BuildContext context, SubagentRun run) {
                         Text(
                           '${run.modelLabel} · ${run.statusLabel} · '
                           '${run.steps} steps',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             color: AgColors.textFaint,
                           ),
@@ -197,12 +197,12 @@ Future<void> showSubagentDialog(BuildContext context, SubagentRun run) {
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: AgColors.border),
+            Divider(height: 1, thickness: 1, color: AgColors.border),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.all(18),
                 children: [
-                  const Text(
+                  Text(
                     'Task',
                     style: TextStyle(
                       fontSize: 11,
@@ -219,7 +219,7 @@ Future<void> showSubagentDialog(BuildContext context, SubagentRun run) {
                   if (run.error != null) ...[
                     Text(
                       run.error!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         color: AgColors.red,
                         height: 1.5,
@@ -231,7 +231,7 @@ Future<void> showSubagentDialog(BuildContext context, SubagentRun run) {
                     _TranscriptMessage(message: message),
                   if (run.output.trim().isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'Report',
                       style: TextStyle(
                         fontSize: 11,
@@ -309,7 +309,7 @@ class _TranscriptMessage extends StatelessWidget {
                 '${call.status.name} · ${call.name} ${call.summary}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
                   color: AgColors.textDim,
                   fontFamily: 'monospace',
@@ -339,7 +339,7 @@ class CheckpointsSection extends StatelessWidget {
       children: [
         const SectionLabel('Checkpoints'),
         if (!state.settings.checkpointsEnabled)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 14),
             child: Text(
               'Checkpoints are off. Enable them in Settings to snapshot files '
@@ -352,7 +352,7 @@ class CheckpointsSection extends StatelessWidget {
             ),
           )
         else if (checkpoints.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 14),
             child: Text(
               'A snapshot is taken before file edits and shell commands, so a '
@@ -419,7 +419,7 @@ class _CheckpointRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
       child: Row(
         children: [
-          const Icon(Icons.history, size: 13, color: AgColors.textDim),
+          Icon(Icons.history, size: 13, color: AgColors.textDim),
           const SizedBox(width: 7),
           Expanded(
             child: Column(
@@ -434,7 +434,7 @@ class _CheckpointRow extends StatelessWidget {
                 Text(
                   '$_time · ${checkpoint.files.length} files'
                   '${checkpoint.workspaceSnapshot ? ' · workspace' : ''}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10.5,
                     color: AgColors.textFaint,
                   ),
@@ -485,7 +485,7 @@ class McpSection extends StatelessWidget {
           ],
         ),
         if (servers.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 14),
             child: Text(
               'No MCP servers configured. Add one in Settings to expose its '
@@ -554,7 +554,7 @@ class _McpRow extends StatelessWidget {
                     _detail,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       color: AgColors.textFaint,
                     ),

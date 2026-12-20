@@ -1,17 +1,17 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:markdown/markdown.dart' as md;
-import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/services/diagnostics.dart';
-import '../../core/state/app_state.dart';
 import '../../core/services/locale.dart';
 import '../../core/services/startup.dart';
+import '../../core/state/app_state.dart';
 import 'hub_error.dart';
 import 'hub_ui.dart';
 import 'syntax.dart';
@@ -1325,6 +1325,7 @@ class _HubComposerState extends State<HubComposer> {
                         children: [
                           _projectChip(
                             _projectLabel(state),
+                            icon: Icons.widgets_outlined,
                             onTap: () {
                               final open = !_projectOpen;
                               _closeMenus();
@@ -1335,6 +1336,7 @@ class _HubComposerState extends State<HubComposer> {
                             const SizedBox(width: 10),
                             _projectChip(
                               _attached,
+                              icon: Icons.attach_file,
                               onTap: () {
                                 setState(() => _attached = '');
                               },
@@ -1368,7 +1370,12 @@ class _HubComposerState extends State<HubComposer> {
     final project = state.activeProject;
     if (project != null) return project.name;
     final path = state.settings.workspacePath.trim();
-    return path.isEmpty ? 'No Project' : path.split('/').last;
+    if (path.isEmpty) return 'No Project';
+    final clean = path.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+    final slash = clean.lastIndexOf('/');
+    return slash >= 0 && slash < clean.length - 1
+        ? clean.substring(slash + 1)
+        : clean;
   }
 
   Widget _inputBox(AppState state) {
@@ -1399,28 +1406,46 @@ class _HubComposerState extends State<HubComposer> {
               },
               child: Semantics(
                 label: appL10n(context).messageToAgent,
-                child: TextField(
-                  controller: _controller,
-                  focusNode: _focus,
-                  maxLines: 8,
-                  minLines: 1,
-                  style: hubText(14, color: HubColors.textBody),
-                  cursorColor: HubColors.text,
-                  cursorWidth: 1.5,
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) => _send(),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: false,
-                    hintText: _attached.isEmpty
-                        ? appL10n(context).composerHint
-                        : appL10n(context).askAboutAttached(_attached),
-                    hintStyle: hubText(14, color: HubColors.textFaint),
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 5),
-                  ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 5, left: 2),
+                      child: Icon(
+                        Icons.auto_awesome,
+                        size: 15,
+                        color: HubColors.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        focusNode: _focus,
+                        maxLines: 8,
+                        minLines: 1,
+                        style: hubText(14, color: HubColors.textBody),
+                        cursorColor: HubColors.text,
+                        cursorWidth: 1.5,
+                        onChanged: (_) => setState(() {}),
+                        onSubmitted: (_) => _send(),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: false,
+                          hintText: _attached.isEmpty
+                              ? appL10n(context).composerHint
+                              : appL10n(context).askAboutAttached(_attached),
+                          hintStyle: hubText(14, color: HubColors.textFaint),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1491,7 +1516,11 @@ class _HubComposerState extends State<HubComposer> {
     );
   }
 
-  Widget _projectChip(String label, {required VoidCallback onTap}) {
+  Widget _projectChip(
+    String label, {
+    required VoidCallback onTap,
+    IconData? icon,
+  }) {
     return FocusableActionDetector(
       mouseCursor: SystemMouseCursors.click,
       onShowFocusHighlight: (value) => setState(() => _projectFocused = value),
@@ -1527,6 +1556,10 @@ class _HubComposerState extends State<HubComposer> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 14, color: HubColors.textDim),
+                    const SizedBox(width: 5),
+                  ],
                   Text(label, style: hubText(13, color: HubColors.textBody)),
                   const SizedBox(width: 4),
                   Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
@@ -1581,6 +1614,8 @@ class _HubComposerState extends State<HubComposer> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Icon(Icons.auto_awesome, size: 14, color: HubColors.accent),
+                  const SizedBox(width: 6),
                   Text(
                     state.selectedModel.label,
                     style: hubText(13, color: HubColors.textDim),

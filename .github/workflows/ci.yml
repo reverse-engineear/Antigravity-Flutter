@@ -81,3 +81,80 @@ jobs:
         with:
           name: linux-package
           path: dist/
+
+  windows-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-pub
+      - name: Windows platform tests
+        shell: pwsh
+        run: |
+          flutter test --no-pub `
+            test/path_windows_test.dart `
+            test/secrets_windows_test.dart `
+            test/terminal_windows_test.dart `
+            test/browser_test.dart `
+            test/browser_network_test.dart `
+            test/browser_mcp_egress_test.dart `
+            test/browser_downloads_profile_test.dart `
+            test/workspace_test.dart
+      - name: Release build
+        run: flutter build windows --release --no-pub
+      - name: Launch smoke test
+        shell: pwsh
+        run: |
+          $exe = "build\windows\x64\runner\Release\antigravity_flutter.exe"
+          $marker = Join-Path $env:RUNNER_TEMP "startup.json"
+          $env:ANTIGRAVITY_STARTUP_MARKER = $marker
+          $launchMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+          $p = Start-Process -FilePath $exe -PassThru
+          $deadline = (Get-Date).AddSeconds(15)
+          while (-not (Test-Path $marker) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 10
+          }
+          if ($p.HasExited) {
+            Write-Error "Windows app exited during launch smoke test (code $($p.ExitCode))"
+            exit 1
+          }
+          if (-not (Test-Path $marker)) {
+            Write-Error "Windows app did not write the first-frame marker"
+            Stop-Process -Id $p.Id -Force
+            exit 1
+          }
+          $info = Get-Content $marker -Raw | ConvertFrom-Json
+          $startupMs = $info.firstFrameEpochMs - $launchMs
+          Write-Host "Launch smoke PASS: pid=$($p.Id) startupMs=$startupMs mainMs=$($info.mainElapsedMs)"
+          Stop-Process -Id $p.Id -Force
+          if ($startupMs -gt 2000) {
+            Write-Error "Cold start ${startupMs}ms exceeds the 2000ms PERF-01 budget"
+            exit 1
+          }
+
+  macos-build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-pub
+      - name: Platform-safe tests
+        run: |
+          flutter test --no-pub \
+            test/desktop_integration_test.dart \
+            test/browser_test.dart \
+            test/browser_network_test.dart \
+            test/browser_mcp_egress_test.dart \
+            test/workspace_test.dart
+      - name: Release build
+        run: flutter build macos --release --no-pub

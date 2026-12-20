@@ -62,7 +62,7 @@ class TerminalSession {
     if (!Platform.isWindows && await _hasScript()) {
       try {
         final args = Platform.isMacOS
-            ? <String>['-q', '/dev/null', shellPath, '-i']
+            ? <String>['-q', '/dev/null', shellPath, '-l']
             : <String>['-qfc', shellPath, '/dev/null'];
         final process = await Process.start(
           'script',

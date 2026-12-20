@@ -111,6 +111,39 @@ Not verified: an actual end-to-end auto-update (download → verify → replace 
 restart). The verification logic is unit-tested and the manifest is signed, but
 the app was not pointed at a live channel.
 
+## Windows verification addendum (2026-12-20)
+
+Subsequent to the Linux-only audit above, the 0.10.0 tree was built and run on a
+real Windows 11 x64 host:
+
+- `flutter analyze --no-pub` → `No issues found!`
+- `flutter build windows --release` → succeeded; debug build launched and the
+  window responded.
+- Cold start (release exe → first-frame marker): 1837 / 1683 / 1679 ms.
+- Browser runtime: `tool/browser_probe.dart` with Chrome 159 PASSed render,
+  tab switching, upload, approved download and headful launch.
+- Credential vault: `WindowsDpapiBackend` (per-user DPAPI) verified by
+  `test/secrets_windows_test.dart` and `test/git_auth_test.dart`.
+- Computer use: `tool/windows_probe.dart --notify --input` verified toast send,
+  screen geometry, screenshot, move/click/type/key.
+- Terminal: built-in PowerShell and Command Prompt profiles verified by
+  `test/terminal_windows_test.dart`; default Windows shell is `cmd.exe`.
+- Path handling: `realPathInside` is case-insensitive on Windows and
+  `test/path_windows_test.dart` covers drive/UNC/device paths and long paths;
+  `runner.exe.manifest` declares `longPathAware`.
+- Desktop integration: Windows AppUserModelID/title/version metadata, macOS
+  `CFBundleDocumentTypes`/`CFBundleURLTypes`, Linux `%U`/MIME entry, and
+  `packaging/windows_register.ps1` (per-user Open With associations).
+- CI: `.github/workflows/ci.yml` has Windows and macOS jobs; the Windows job
+  runs platform-safe tests, release build and a launch smoke enforcing the 2 s
+  startup budget. GitHub-hosted execution has not been observed from this
+  workspace; see `docs/platform-support.md`.
+
+The full Windows suite currently reports 720 passed, 2 skipped, 47 failed; those
+failures are POSIX-shell/symlink/openssl/golden assumptions documented in
+`docs/platform-support.md`. The older "no Windows/macOS artifacts" limitation
+above applies only to the original Linux host pass.
+
 ## Remaining limitations (release scope)
 
 - **Linux only.** No Windows or macOS build has been produced in this

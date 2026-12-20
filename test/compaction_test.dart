@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:antigravity_flutter/core/services/context.dart';
 import 'package:antigravity_flutter/core/services/llm.dart';
-import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Serves one scripted SSE body per request, like the real Gemini endpoint.
@@ -190,7 +190,7 @@ void main() {
       call('write_file', {'path': 'lib/a.dart'}),
       call('edit_file', {'path': 'lib/b.dart'}),
       for (var i = 0; i < 10; i++)
-        call('run_command', {'CommandLine': 'step ${i} --flag'}),
+        call('run_command', {'CommandLine': 'step $i --flag'}),
       call('read_file', {'path': 'lib/c.dart'}),
     ];
     final digest = compactionDigest(slice, maxCommands: 3);

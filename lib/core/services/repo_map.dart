@@ -192,8 +192,9 @@ class RepoMap {
       final clean = name.trim();
       if (clean.isEmpty || clean.length > 120) return;
       final key = '$kind:$clean:$line';
-      if (seen.add(key))
+      if (seen.add(key)) {
         symbols.add(RepoSymbol(name: clean, kind: kind, line: line));
+      }
     }
 
     final lines = text.split('\n');
@@ -231,12 +232,13 @@ class RepoMap {
           var m = RegExp(
             r'^(class|def)\s+([A-Za-z_][A-Za-z0-9_]*)',
           ).firstMatch(trimmed);
-          if (m != null)
+          if (m != null) {
             add(
               m.group(2)!,
               m.group(1) == 'class' ? 'class' : 'function',
               lineNo,
             );
+          }
           break;
         case 'javascript':
         case 'typescript':
@@ -261,12 +263,13 @@ class RepoMap {
           var m = RegExp(
             r'^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(fn|struct|enum|trait|type|mod)\s+([A-Za-z_][A-Za-z0-9_]*)',
           ).firstMatch(trimmed);
-          if (m != null)
+          if (m != null) {
             add(
               m.group(2)!,
               m.group(1) == 'fn' ? 'function' : m.group(1)!,
               lineNo,
             );
+          }
           break;
         case 'java':
         case 'kotlin':
@@ -274,8 +277,9 @@ class RepoMap {
           var m = RegExp(
             r'^(?:public|private|protected|internal|static|final|abstract|open|sealed|data|suspend|\s)*(class|interface|enum|record|object|fun|void|fun\s+interface)\s+([A-Za-z_][A-Za-z0-9_]*)',
           ).firstMatch(trimmed);
-          if (m != null)
+          if (m != null) {
             add(m.group(2)!, m.group(1)!.replaceAll(' ', '_'), lineNo);
+          }
           break;
         case 'c':
         case 'cpp':
@@ -292,23 +296,25 @@ class RepoMap {
           var m = RegExp(
             r'^(class|module|def)\s+([A-Za-z_][A-Za-z0-9_?!]*)',
           ).firstMatch(trimmed);
-          if (m != null)
+          if (m != null) {
             add(
               m.group(2)!,
               m.group(1) == 'def' ? 'function' : m.group(1)!,
               lineNo,
             );
+          }
           break;
         case 'swift':
           var m = RegExp(
             r'^(?:public|private|internal|fileprivate|open|final|static|\s)*(class|struct|enum|protocol|func)\s+([A-Za-z_][A-Za-z0-9_]*)',
           ).firstMatch(trimmed);
-          if (m != null)
+          if (m != null) {
             add(
               m.group(2)!,
               m.group(1) == 'func' ? 'function' : m.group(1)!,
               lineNo,
             );
+          }
           break;
         case 'shell':
           var m = RegExp(

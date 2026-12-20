@@ -70,13 +70,20 @@ fixed, never renewed silently.
 
 ## CI
 
-`.github/workflows/ci.yml` runs three jobs on Ubuntu:
+`.github/workflows/ci.yml` runs:
 
-1. **analyze** — `flutter analyze --fatal-infos` (warnings and infos are
-   errors).
-2. **test** — `flutter test --coverage`, coverage floors, lcov upload.
-3. **release-build** — release build, package, install/upgrade test under
+1. **analyze** (Ubuntu) — `flutter analyze --fatal-infos` (warnings and infos are
+   errors), benchmarks, dependency/licence/SBOM checks.
+2. **test** (Ubuntu) — `flutter test --coverage`, Linux integration test under
+   Xvfb, coverage floors, lcov upload.
+3. **release-build** (Ubuntu) — release build, package, install/upgrade test under
    Xvfb, checksum verification.
+4. **windows-build** (windows-latest) — analyze, the platform-safe and
+   Windows-specific suites (`path_windows`, `secrets_windows`,
+   `terminal_windows`, browser protocol, workspace), release build, and a launch
+   smoke test that also enforces the 2000 ms PERF-01 cold-start budget.
+5. **macos-build** (macos-latest) — configured build/test smoke (not yet run on
+   a macOS host from this workspace).
 
 `.github/workflows/release.yml` runs on a `v*` tag: build, optional signing
 from `UPDATE_SIGNING_KEY`, package, verify, install/upgrade test, attach

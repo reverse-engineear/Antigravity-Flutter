@@ -44,7 +44,7 @@ class SubagentWorktree {
         baseHead: '${json['baseHead'] ?? ''}',
         conflictFiles: [
           for (final entry in (json['conflictFiles'] as List? ?? const []))
-            '${entry}',
+            '$entry',
         ],
       );
 }

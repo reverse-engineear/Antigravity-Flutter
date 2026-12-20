@@ -1,12 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../../core/services/browser.dart';
 import '../../core/services/diagnostics.dart';
-import '../../core/state/app_state.dart';
 import '../../core/services/startup.dart';
+import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
 import '../hub/hub_error.dart';
@@ -571,13 +572,14 @@ class BrowserInline extends StatefulWidget {
 
 class _BrowserInlineState extends State<BrowserInline> {
   final TextEditingController _url = TextEditingController();
+  final FocusNode _urlFocus = FocusNode();
   Timer? _timer;
   Uint8List? _preview;
   ({double width, double height}) _viewport = (width: 1280, height: 800);
   String? _error;
-  int _tabCount = 0;
   bool _loading = true;
   bool _busy = false;
+  String? _requestedViewport;
 
   AppState get state => widget.state;
   BrowserSession? get session => state.browserSession;
@@ -586,13 +588,14 @@ class _BrowserInlineState extends State<BrowserInline> {
   void initState() {
     super.initState();
     _refresh();
-    _timer = Timer.periodic(const Duration(milliseconds: 2000), (_) => _tick());
+    _timer = Timer.periodic(const Duration(milliseconds: 1800), (_) => _tick());
   }
 
   @override
   void dispose() {
     _timer?.cancel();
     _url.dispose();
+    _urlFocus.dispose();
     super.dispose();
   }
 
@@ -602,8 +605,22 @@ class _BrowserInlineState extends State<BrowserInline> {
     if (!mounted || _busy || live == null) return;
     try {
       final bytes = await live.screenshotBytes();
+      String? url;
+      if (!_urlFocus.hasFocus) {
+        try {
+          url = await live.currentUrl();
+        } catch (_) {}
+      }
       if (!mounted) return;
-      setState(() => _preview = bytes);
+      setState(() {
+        _preview = bytes;
+        if (url != null &&
+            url.isNotEmpty &&
+            url != 'about:blank' &&
+            _url.text != url) {
+          _url.text = url;
+        }
+      });
     } catch (_) {
       // A navigation in flight can drop a frame; the next tick retries.
     }
@@ -616,25 +633,25 @@ class _BrowserInlineState extends State<BrowserInline> {
       setState(() {
         _loading = false;
         _preview = null;
-        _tabCount = 0;
         _error = state.browserError;
       });
       return;
     }
     try {
-      final tabs = await live.tabs();
       final url = await live.currentUrl();
       final viewport = await live.viewportSize();
       final bytes = await live.screenshotBytes();
       if (!mounted) return;
       setState(() {
-        _tabCount = tabs.length;
         _preview = bytes;
         _viewport = viewport;
         _loading = false;
         _error = null;
       });
-      if (_url.text.isEmpty && url.isNotEmpty && url != 'about:blank') {
+      if (!_urlFocus.hasFocus &&
+          url.isNotEmpty &&
+          url != 'about:blank' &&
+          _url.text != url) {
         _url.text = url;
       }
     } catch (error) {
@@ -665,6 +682,7 @@ class _BrowserInlineState extends State<BrowserInline> {
     final target = uri != null && uri.hasScheme ? raw : 'https://$raw';
     final live = session;
     if (live == null) return;
+    _urlFocus.unfocus();
     await _run(() async {
       await live.navigate(target);
       await Future<void>.delayed(const Duration(milliseconds: 350));
@@ -685,82 +703,134 @@ class _BrowserInlineState extends State<BrowserInline> {
     unawaited(_tick());
   }
 
+  void _syncViewport(double width, double height) {
+    if (width < 50 || height < 50) return;
+    final key = '${width.round()}x${height.round()}';
+    if (_requestedViewport == key) return;
+    _requestedViewport = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final live = session;
+      if (!mounted || live == null || _busy) return;
+      try {
+        await live.setViewport(width, height);
+        final viewport = await live.viewportSize();
+        final bytes = await live.screenshotBytes();
+        if (!mounted) return;
+        setState(() {
+          _viewport = viewport;
+          _preview = bytes;
+          _loading = false;
+        });
+      } catch (_) {
+        _requestedViewport = null;
+      }
+    });
+  }
+
+  Future<void> _downloads() async {
+    final live = session;
+    final list = live?.downloads ?? const <BrowserDownload>[];
+    final base = state.settingsStore.storage.directoryPath ?? '';
+    final dir = state.settings.workspacePath.trim().isEmpty
+        ? ''
+        : '${state.settings.workspacePath}/.antigravity/downloads';
+    final summary = list.isEmpty
+        ? 'No downloads yet.'
+        : '${list.length} download${list.length == 1 ? '' : 's'} tracked.';
+    final where = dir.isEmpty ? '' : '\nApproved downloads go to $dir';
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text('$summary$where${base.isEmpty ? '' : ''}')),
+    );
+  }
+
+  Future<void> _findInPage() async {
+    final live = session;
+    if (live == null) return;
+    final controller = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: HubColors.card,
+        title: Text('Find in page', style: hubText(14)),
+        content: SizedBox(
+          width: 320,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            style: hubText(13),
+            decoration: const InputDecoration(hintText: 'Text to find'),
+            onSubmitted: (v) => Navigator.pop(context, v),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('Find'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    final query = text?.trim() ?? '';
+    if (query.isEmpty) return;
+    try {
+      await live.evaluate('window.find(${_jsString(query)})');
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  static String _jsString(String value) =>
+      '"${value.replaceAll(r'\\', r'\\\\').replaceAll('"', r'\"').replaceAll('\n', r'\n')}"';
+
+  Future<void> _saveScreenshot() async {
+    final live = session;
+    if (live == null) return;
+    try {
+      final bytes = await live.screenshotBytes();
+      final root = state.settings.workspacePath.trim();
+      if (root.isEmpty) {
+        if (mounted) setState(() => _preview = bytes);
+        return;
+      }
+      final dir = Directory('$root/.antigravity/artifacts');
+      await dir.create(recursive: true);
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final file = File('${dir.path}/browser-$stamp.png');
+      await file.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('Screenshot saved to ${file.path}')),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  Future<void> _openExternal() async {
+    final raw = _url.text.trim();
+    if (raw.isEmpty) return;
+    final uri = Uri.tryParse(raw);
+    final target = uri != null && uri.hasScheme ? raw : 'https://$raw';
+    try {
+      await state.openSystemBrowser(target);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final live = session;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 7, 6, 7),
-          child: Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 32,
-                  child: TextField(
-                    controller: _url,
-                    style: hubText(12),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: 'Search or enter address',
-                      hintStyle: hubText(12, color: HubColors.textFaint),
-                      prefixIconConstraints: const BoxConstraints(
-                        minWidth: 30,
-                        minHeight: 30,
-                      ),
-                      prefixIcon: Icon(
-                        Icons.public,
-                        size: 14,
-                        color: HubColors.textDim,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 8,
-                      ),
-                      filled: true,
-                      fillColor: HubColors.card,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(6),
-                        borderSide: BorderSide(color: HubColors.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(6),
-                        borderSide: BorderSide(color: HubColors.border),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(6),
-                        borderSide: BorderSide(color: HubColors.accent),
-                      ),
-                    ),
-                    onSubmitted: (_) => _go(),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 2),
-              HubIconButton(
-                icon: Icons.arrow_forward,
-                size: 14,
-                tooltip: 'Go',
-                onTap: _busy || live == null ? null : _go,
-              ),
-              HubIconButton(
-                icon: Icons.refresh,
-                size: 14,
-                tooltip: 'Refresh',
-                onTap: _busy || live == null ? null : _refresh,
-              ),
-              HubIconButton(
-                icon: Icons.open_in_full,
-                size: 14,
-                tooltip: _tabCount == 1
-                    ? 'Open full browser panel · 1 tab'
-                    : 'Open full browser panel · $_tabCount tabs',
-                onTap: () => showBrowserPanel(context, state),
-              ),
-            ],
-          ),
-        ),
+        _toolbar(live),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 7, 10, 0),
@@ -774,6 +844,120 @@ class _BrowserInlineState extends State<BrowserInline> {
           ),
         Expanded(child: live == null ? _startState() : _frame()),
       ],
+    );
+  }
+
+  Widget _toolbar(BrowserSession? live) {
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: HubColors.chrome,
+        border: Border(bottom: BorderSide(color: HubColors.border)),
+      ),
+      child: Row(
+        children: [
+          HubIconButton(
+            icon: Icons.arrow_back,
+            size: 16,
+            box: 28,
+            tooltip: 'Back',
+            onTap: _busy || live == null
+                ? null
+                : () => _run(() async {
+                    await live.goBack();
+                  }),
+          ),
+          HubIconButton(
+            icon: Icons.arrow_forward,
+            size: 16,
+            box: 28,
+            tooltip: 'Forward',
+            onTap: _busy || live == null
+                ? null
+                : () => _run(() async {
+                    await live.goForward();
+                  }),
+          ),
+          HubIconButton(
+            icon: Icons.refresh,
+            size: 16,
+            box: 28,
+            tooltip: 'Reload',
+            onTap: _busy || live == null
+                ? null
+                : () => _run(() async {
+                    await live.reload();
+                  }),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Container(
+              height: 30,
+              decoration: BoxDecoration(
+                color: HubColors.input,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: HubColors.border),
+              ),
+              child: Row(
+                children: [
+                  const SizedBox(width: 10),
+                  Icon(Icons.tune, size: 14, color: HubColors.textDim),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: TextField(
+                      controller: _url,
+                      focusNode: _urlFocus,
+                      style: hubText(12.5, color: HubColors.textBody),
+                      cursorColor: HubColors.text,
+                      onSubmitted: (_) => _go(),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        hintText: 'Search or enter a URL',
+                        hintStyle: hubText(12.5, color: HubColors.textFaint),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 7),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ),
+            ),
+          ),
+          HubIconButton(
+            icon: Icons.download_outlined,
+            size: 16,
+            box: 28,
+            tooltip: 'Downloads',
+            onTap: _downloads,
+          ),
+          HubIconButton(
+            icon: Icons.search,
+            size: 16,
+            box: 28,
+            tooltip: 'Find in page',
+            onTap: _busy || live == null ? null : _findInPage,
+          ),
+          HubIconButton(
+            icon: Icons.photo_camera_outlined,
+            size: 16,
+            box: 28,
+            tooltip: 'Screenshot',
+            onTap: _busy || live == null ? null : _saveScreenshot,
+          ),
+          HubIconButton(
+            icon: Icons.open_in_new,
+            size: 16,
+            box: 28,
+            tooltip: 'Open in default browser',
+            onTap: _openExternal,
+          ),
+        ],
+      ),
     );
   }
 
@@ -795,7 +979,7 @@ class _BrowserInlineState extends State<BrowserInline> {
             ),
             const SizedBox(height: 12),
             HubGhostButton(
-              label: _busy ? 'Starting…' : 'Start browser',
+              label: _busy ? 'Starting.' : 'Start browser',
               onTap: _busy ? null : () => _run(state.ensureBrowser),
             ),
           ],
@@ -806,61 +990,48 @@ class _BrowserInlineState extends State<BrowserInline> {
 
   Widget _frame() {
     return Container(
-      margin: const EdgeInsets.fromLTRB(8, 0, 8, 9),
-      decoration: BoxDecoration(
-        color: HubColors.canvas,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: HubColors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: _loading
-          ? const Center(
+      color: HubColors.canvas,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          _syncViewport(constraints.maxWidth, constraints.maxHeight);
+          if (_loading) {
+            return const Center(
               child: SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
-            )
-          : _preview == null
-          ? Center(
+            );
+          }
+          if (_preview == null) {
+            return Center(
               child: Text(
                 'No frame yet.',
                 style: hubText(11.5, color: HubColors.textFaint),
               ),
-            )
-          : LayoutBuilder(
-              builder: (context, constraints) {
-                final aspect = _viewport.width / _viewport.height;
-                var width = constraints.maxWidth;
-                var height = width / aspect;
-                if (height > constraints.maxHeight) {
-                  height = constraints.maxHeight;
-                  width = height * aspect;
-                }
-                return Center(
-                  child: SizedBox(
-                    width: width,
-                    height: height,
-                    child: GestureDetector(
-                      onTapDown: (details) => _tap(
-                        details.localPosition.dx,
-                        details.localPosition.dy,
-                        width,
-                        height,
-                      ),
-                      child: Image.memory(
-                        _preview!,
-                        width: width,
-                        height: height,
-                        gaplessPlayback: true,
-                        fit: BoxFit.fill,
-                        filterQuality: FilterQuality.medium,
-                      ),
-                    ),
-                  ),
-                );
-              },
+            );
+          }
+          final width = constraints.maxWidth;
+          final height = constraints.maxHeight;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (details) => _tap(
+              details.localPosition.dx,
+              details.localPosition.dy,
+              width,
+              height,
             ),
+            child: Image.memory(
+              _preview!,
+              width: width,
+              height: height,
+              gaplessPlayback: true,
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.medium,
+            ),
+          );
+        },
+      ),
     );
   }
 }

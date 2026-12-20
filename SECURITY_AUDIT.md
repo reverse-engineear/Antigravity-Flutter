@@ -175,8 +175,9 @@ before it reaches the model”, “a credential-looking file is masked on read�
 ## 5. Credentials at rest
 
 **Implemented.** `lib/core/services/secrets.dart` selects, in order: libsecret
-(`secret-tool`), macOS Keychain (`security`), OpenSSL AES-256-CBC file with a
-random 0600 key, plain 0600 file. `SecretVault` keeps an index
+(`secret-tool`), macOS Keychain (`security`), Windows DPAPI per-user encrypted
+file (`ProtectedData`, CurrentUser), OpenSSL AES-256-CBC file with a random
+0600 key, plain 0600 file. `SecretVault` keeps an index
 (`secrets.index.json`), migrates `geminiApiKey`/`openaiApiKey`/`modelApiKeys.*`
 out of `settings.json`, and `SettingsStore.stripSecrets` blanks those fields on
 write only when the backend encrypts at rest. The app loads the vault, then
@@ -195,10 +196,19 @@ unencrypted, encrypted file round-trips without plaintext, and
 `0600`, and `grep runtime-secret secrets.json` finds nothing (ciphertext starts
 with the OpenSSL `Salted__` base64 header).
 
+**Windows DPAPI runtime verified (2026-12-20).** `test/secrets_windows_test.dart`
+round-trips a secret through `WindowsDpapiBackend`, asserts
+`secrets.dpapi.json` contains no plaintext, reopens from disk, and deletes the
+entry; `test/git_auth_test.dart` passes on Windows with the active backend
+reported as `Windows DPAPI (per-user encrypted file)` (settings.json has no
+token). The OpenSSL encrypted-file tests in `test/secrets_rotation_test.dart`
+remain skipped/failing on hosts without the `openssl` CLI.
+
 **Remaining limitations**
-- No OS keyring on this host (`secret-tool` and D-Bus are absent), so only the
-  encrypted-file path was exercised at runtime. Keychain and libsecret paths are
-  implemented but not runtime-verified.
+
+- No OS keyring on the Linux host (`secret-tool` and D-Bus are absent), so the
+  libsecret and macOS Keychain paths are implemented but not runtime-verified.
+  Windows DPAPI is runtime-verified above.
 - The AES key sits next to the ciphertext; this protects backups, sync tools and
   casual reads, not an attacker who can read the user’s home directory.
 - MCP server headers/env are redacted but not migrated to the vault.
@@ -276,7 +286,10 @@ JSON” and “atomic write keeps the previous file as a backup” in
    then, this build runs with rlimit + encrypted file only.
 2. Prove network isolation (or remove the promise and the toggle) on a kernel
    where `--unshare-net` is effective.
-3. Windows and macOS security behaviour is untested; do not advertise the
-   sandbox there.
+3. Windows build/launch, DPAPI vault, browser runtime, terminal profiles and
+   computer-use input are verified on Windows 11 x64, but Windows signing,
+   installer and Job Object sandbox are still absent; macOS remains untested and
+   neither platform should be advertised as sandboxed
+   (see `docs/platform-support.md`).
 4. Add a native helper for TOCTOU-free path confinement if symlink races are in
    the threat model.

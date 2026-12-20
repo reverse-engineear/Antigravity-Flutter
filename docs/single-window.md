@@ -44,8 +44,11 @@ and safety decision, not an unfinished feature.
   twice opens two independent windows that share the data directory. Avoid
   running two agents against the same workspace at the same time; checkpoints
   and the run journal are per-instance and can overwrite one another.
-- "Open with"/file-association launches are not implemented (DIST-09), so there
-  is no second-window path to design around.
+- File/URL launches are handled by the launcher (`antigravity <path|url>`,
+  `%U` on Linux, `SetCurrentProcessExplicitAppUserModelID` + taskbar title on
+  Windows, `CFBundleDocumentTypes`/`CFBundleURLTypes` on macOS); Windows
+  per-user associations are registered by `packaging/windows_register.ps1`.
+  Runtime association behaviour is not verified on every desktop environment.
 - A second monitor is not a second window: move the single window, or use the
   OS workspace switcher.
 

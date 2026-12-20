@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
+
 import '../services/agent_defs.dart';
 import '../services/computer.dart';
 import '../services/cost.dart';
@@ -18,7 +20,6 @@ import '../services/storage.dart';
 import '../services/tools.dart';
 import '../services/websearch.dart';
 import '../services/workflow.dart';
-import 'package:http/http.dart' as http;
 
 /// Owns every service that outlives a single turn and routes the automation
 /// tool family to it. Keeping this out of the widget layer is what lets the
@@ -512,8 +513,9 @@ class AutomationHub {
     String workspacePath,
   ) async {
     final code = args['code']?.toString() ?? '';
-    if (code.trim().isEmpty)
+    if (code.trim().isEmpty) {
       return ToolResult('No workflow code.', failed: true);
+    }
     final files = <String, String>{};
     final raw = args['files'];
     if (raw is Map) {
@@ -596,8 +598,9 @@ class AutomationHub {
     final title = args['title']?.toString().trim() ?? '';
     final body = args['body']?.toString() ?? '';
     final kind = args['kind']?.toString() ?? 'note';
-    if (title.isEmpty)
+    if (title.isEmpty) {
       return ToolResult('A message needs a title.', failed: true);
+    }
     inbox.add(title: title, body: body, kind: kind, source: 'agent');
     final sent = await notifier.send(title, body);
     return ToolResult('Message delivered to the inbox. $sent');
@@ -618,8 +621,9 @@ class AutomationHub {
     final prompt = args['prompt']?.toString().trim() ?? '';
     final whenRaw = args['when']?.toString() ?? '';
     final when = parseWhen(whenRaw);
-    if (prompt.isEmpty)
+    if (prompt.isEmpty) {
       return ToolResult('A schedule needs a prompt.', failed: true);
+    }
     if (when == null) {
       return ToolResult(
         'Could not understand when "$whenRaw". Use an ISO time or 10m/2h/3d.',

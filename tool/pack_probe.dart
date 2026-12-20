@@ -1,7 +1,7 @@
 /// Live pack probe: sends a rule pack's own `probe` prompt to the model it
 /// names, using the credentials the desktop app already stored.
 ///
-///   dart run tool/pack_probe.dart <pack.md> [--model "Label"] [--data DIR]
+///   dart run tool/pack_probe.dart `<pack.md>` [--model "Label"] [--data DIR]
 ///
 /// Exits 0 on pass, 1 on fail, 2 on a setup error.
 ///

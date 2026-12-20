@@ -195,7 +195,6 @@ class SecretScan {
             changed = true;
             return '${match.group(1) ?? ''}$_placeholder$tail';
           }
-          final value = match.group(0) ?? '';
           if (!changed && hits.length < maxHits) {
             hits.add(SecretHit(lineNumber, rule.label));
           }

@@ -15,23 +15,25 @@ diagnostics/telemetry preference; this build collects none either way, and the
 full policy is available in the app from Settings > Application > Privacy
 policy.
 
-| File / directory | Contents |
-| --- | --- |
-| `settings.json` | Workspace path, model choice, feature flags, non-secret preferences |
-| `conversations.json` | Chat transcripts, tool calls and their output, task lists |
-| `runs.json` | Crash-recovery journal: current run, last user text, tool names and summaries |
-| `crash.json` | Up to five unexpected-close reports: time, app version, platform, scrubbed message and stack. Only written when the app crashes; removed when you discard it |
-| `secrets.json`, `secrets.key` | Credentials, only when no OS keyring is available (AES-256-CBC, key 0600) |
-| `mcp_oauth.json` | OAuth tokens for remote MCP servers you signed in to |
-| `editor-recovery.json` | Unsaved editor buffers from the last session, cleared on save/discard |
-| `.antigravity/tool-output/*.log` | Full output of a tool call that exceeded the transcript budget |
-| `.antigravity/checkpoints/` | File snapshots for restore |
-| `permissions.json`, `usage.json`, `schedules.json`, `memory.json`, `inbox.json` | Grants and audit, token counts, scheduled prompts, remembered facts, notifications |
-| `.antigravity/downloads/` (workspace) | Browser downloads you approved; pending files stage in a temp directory and are never moved here without approval |
-| `.antigravity/browser-profile/` (workspace) | Chromium profile, only when Persistent profile is opted in (cookies/logins persist across launches) |
+| File / directory                                                                | Contents                                                                                                                                                     |
+|---------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `settings.json`                                                                 | Workspace path, model choice, feature flags, non-secret preferences                                                                                          |
+| `conversations.json`                                                            | Chat transcripts, tool calls and their output, task lists                                                                                                    |
+| `runs.json`                                                                     | Crash-recovery journal: current run, last user text, tool names and summaries                                                                                |
+| `crash.json`                                                                    | Up to five unexpected-close reports: time, app version, platform, scrubbed message and stack. Only written when the app crashes; removed when you discard it |
+| `secrets.dpapi.json`                                                            | Credentials encrypted per Windows user with DPAPI (`ProtectedData`, CurrentUser) on Windows                                                                  |
+| `secrets.json`, `secrets.key`                                                   | Credentials, only when no OS keyring/DPAPI is available (AES-256-CBC, key 0600)                                                                              |
+| `mcp_oauth.json`                                                                | OAuth tokens for remote MCP servers you signed in to                                                                                                         |
+| `editor-recovery.json`                                                          | Unsaved editor buffers from the last session, cleared on save/discard                                                                                        |
+| `.antigravity/tool-output/*.log`                                                | Full output of a tool call that exceeded the transcript budget                                                                                               |
+| `.antigravity/checkpoints/`                                                     | File snapshots for restore                                                                                                                                   |
+| `permissions.json`, `usage.json`, `schedules.json`, `memory.json`, `inbox.json` | Grants and audit, token counts, scheduled prompts, remembered facts, notifications                                                                           |
+| `.antigravity/downloads/` (workspace)                                           | Browser downloads you approved; pending files stage in a temp directory and are never moved here without approval                                            |
+| `.antigravity/browser-profile/` (workspace)                                     | Chromium profile, only when Persistent profile is opted in (cookies/logins persist across launches)                                                          |
 
-With an OS keyring, credentials live there instead and `settings.json` is
-written without them. The app never stores credentials in the workspace.
+With an OS keyring (Linux libsecret / macOS Keychain) or Windows DPAPI,
+credentials live there instead and `settings.json` is written without them.
+The app never stores credentials in the workspace.
 
 ## What is sent over the network
 

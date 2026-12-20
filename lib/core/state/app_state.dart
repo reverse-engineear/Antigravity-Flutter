@@ -5,60 +5,60 @@ import 'package:flutter/foundation.dart';
 
 import '../models/models.dart';
 import '../services/artifacts.dart';
-import '../services/untrusted.dart';
-import '../services/workspace_health.dart';
 import '../services/browser.dart';
 import '../services/browser_network.dart';
 import '../services/browser_policy.dart';
 import '../services/checkpoints.dart';
 import '../services/command_policy.dart';
 import '../services/context.dart';
-import '../services/diff.dart';
 import '../services/continuation.dart';
-import '../services/editor_recovery.dart';
 import '../services/cost.dart';
-import '../services/gateway.dart';
-import '../services/llm.dart';
+import '../services/crash_reporter.dart';
+import '../services/diff.dart';
+import '../services/editor_recovery.dart';
 import '../services/egress.dart';
 import '../services/embeddings.dart';
+import '../services/gateway.dart';
 import '../services/git.dart';
 import '../services/git_auth.dart';
 import '../services/hooks.dart';
 import '../services/jobs.dart';
 import '../services/launch.dart';
+import '../services/llm.dart';
 import '../services/lsp.dart';
+import '../services/mcp.dart';
+import '../services/mcp_oauth.dart';
+import '../services/model_profile.dart';
+import '../services/notify.dart';
+import '../services/pack_probe.dart';
+import '../services/permissions.dart';
+import '../services/pipeline.dart';
+import '../services/policy.dart';
 import '../services/redact.dart';
 import '../services/repo_map.dart';
 import '../services/resilient_llm.dart';
+import '../services/rules.dart';
 import '../services/run_store.dart';
 import '../services/sandbox.dart';
 import '../services/search.dart';
 import '../services/secrets.dart';
+import '../services/self_check.dart';
 import '../services/shortcuts.dart';
-import '../services/workspace_fs.dart';
-import '../services/mcp.dart';
-import '../services/mcp_oauth.dart';
-import '../services/notify.dart';
-import '../services/permissions.dart';
-import '../services/policy.dart';
-import '../services/worktrees.dart' as wt_service;
-import '../services/pack_probe.dart';
-import '../services/pipeline.dart';
-import '../services/rules.dart';
-import '../services/storage.dart';
 import '../services/startup.dart';
-import '../services/support_bundle.dart';
+import '../services/storage.dart';
 import '../services/subagent.dart';
+import '../services/support_bundle.dart';
 import '../services/terminal.dart';
-import '../services/tools.dart';
 import '../services/token_speed.dart';
+import '../services/tool_order.dart';
+import '../services/tools.dart';
+import '../services/untrusted.dart';
 import '../services/update_installer.dart';
 import '../services/updates.dart';
-import '../services/tool_order.dart';
-import '../services/self_check.dart';
-import '../services/model_profile.dart';
-import '../services/crash_reporter.dart';
 import '../services/workspace.dart';
+import '../services/workspace_fs.dart';
+import '../services/workspace_health.dart';
+import '../services/worktrees.dart' as wt_service;
 import 'automation_hub.dart';
 
 /// One shell in the terminal panel, with its own log and PTY session.
@@ -2510,9 +2510,30 @@ class AppState extends ChangeNotifier {
 
   List<TerminalProfile> get terminalProfiles => settings.terminalProfiles;
 
+  /// Platform shell shortcuts offered next to user profiles. They are not
+  /// stored in settings, so they cannot be deleted by accident and always
+  /// reflect the host shell paths.
+  List<TerminalProfile> get builtInTerminalProfiles => Platform.isWindows
+      ? [
+          TerminalProfile(
+            id: 'builtin:windows:powershell',
+            name: 'PowerShell',
+            shell: 'powershell.exe',
+          ),
+          TerminalProfile(
+            id: 'builtin:windows:cmd',
+            name: 'Command Prompt',
+            shell: 'cmd.exe',
+          ),
+        ]
+      : const [];
+
   TerminalProfile? terminalProfile(String id) {
     if (id.isEmpty) return null;
     for (final profile in settings.terminalProfiles) {
+      if (profile.id == id) return profile;
+    }
+    for (final profile in builtInTerminalProfiles) {
       if (profile.id == id) return profile;
     }
     return null;
@@ -2527,9 +2548,12 @@ class AppState extends ChangeNotifier {
   String resolveTerminalCwd(TerminalProfile? profile) {
     var cwd = profile?.cwd.trim() ?? '';
     if (cwd.isEmpty) return settings.workspacePath;
-    final home = Platform.environment['HOME'] ?? '';
+    final home =
+        Platform.environment['HOME'] ??
+        Platform.environment['USERPROFILE'] ??
+        '';
     if (cwd == '~') return home;
-    if (cwd.startsWith('~/')) {
+    if (cwd.startsWith('~/') || cwd.startsWith('~\\')) {
       cwd = '${home.isEmpty ? '.' : home}/${cwd.substring(2)}';
     }
     final absolute =
@@ -2955,6 +2979,18 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     mcpOauth.onChanged?.call();
     await restartMcp();
     notifyListeners();
+  }
+
+  /// Opens an HTTP(S) URL in the system default browser. Used by the external
+  /// open button in the browser panel.
+  Future<void> openSystemBrowser(String rawUrl) async {
+    final url = Uri.tryParse(rawUrl.trim());
+    if (url == null || !(url.scheme == 'http' || url.scheme == 'https')) {
+      throw const BrowserException(
+        'Only http(s) URLs can be opened externally.',
+      );
+    }
+    await _openExternal(url);
   }
 
   /// Opens a URL in the platform browser, used for OAuth consent pages.
@@ -3407,8 +3443,9 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     }
     if (requestedUrl.isNotEmpty) {
       final uri = Uri.tryParse(requestedUrl);
-      if (uri == null)
+      if (uri == null) {
         return ToolResult('Invalid URL: $requestedUrl', failed: true);
+      }
       if (name == 'browser_open') {
         final decision = egressPolicy.check(uri, tool: 'browser');
         if (!decision.allowed) return ToolResult(decision.reason, failed: true);
@@ -5701,8 +5738,9 @@ Guidelines:
   /// was saved. Conflicts and unusable keys are rejected here as well as in the
   /// settings UI, so a bad value can never enter the persisted settings.
   String? setShortcut(String actionId, String binding) {
-    if (shortcutAction(actionId) == null)
+    if (shortcutAction(actionId) == null) {
       return 'Unknown shortcut "$actionId".';
+    }
     final map = ShortcutMap(settings.shortcutOverrides);
     final problem = validateShortcut(actionId, binding, map);
     if (problem != null) return problem;

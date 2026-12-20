@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/models/automation.dart';
@@ -6,10 +7,9 @@ import '../../core/services/agent_defs.dart';
 import '../../core/services/audit_export.dart';
 import '../../core/services/battle.dart';
 import '../../core/services/cost.dart';
-import '../../core/services/jobs.dart';
 import '../../core/services/llm.dart';
-import '../../core/services/memory.dart';
 import '../../core/services/mcp_oauth.dart';
+import '../../core/services/memory.dart';
 import '../../core/state/app_state.dart';
 import '../../core/state/automation_hub.dart';
 import '../../core/theme.dart';

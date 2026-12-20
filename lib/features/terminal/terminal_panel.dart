@@ -380,6 +380,12 @@ class _TerminalPanelState extends State<TerminalPanel> {
           checked: currentId.isEmpty,
           child: const Text('Default shell', style: TextStyle(fontSize: 12)),
         ),
+        for (final profile in widget.state.builtInTerminalProfiles)
+          CheckedPopupMenuItem(
+            value: profile.id,
+            checked: currentId == profile.id,
+            child: Text(profile.name, style: const TextStyle(fontSize: 12)),
+          ),
         for (final profile in widget.state.terminalProfiles)
           CheckedPopupMenuItem(
             value: profile.id,

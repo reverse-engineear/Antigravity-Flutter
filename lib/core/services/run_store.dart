@@ -227,8 +227,16 @@ class RunStore {
     required int messageIndex,
   }) {
     final now = DateTime.now();
+    var id = 'run_${now.microsecondsSinceEpoch}';
+    // Clock resolution can be coarse enough for back-to-back runs to share a
+    // timestamp (notably on Windows); never let a new run overwrite an older
+    // one in the journal.
+    var suffix = 1;
+    while (_runs.containsKey(id)) {
+      id = 'run_${now.microsecondsSinceEpoch}_${suffix++}';
+    }
     final run = RunSnapshot(
-      id: 'run_${now.microsecondsSinceEpoch}',
+      id: id,
       conversationId: conversationId,
       workspace: workspace,
       modelLabel: modelLabel,

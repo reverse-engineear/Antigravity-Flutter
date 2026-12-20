@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:antigravity_flutter/core/services/audit_export.dart';
 import 'package:antigravity_flutter/core/services/egress.dart';
@@ -13,6 +11,7 @@ import 'package:antigravity_flutter/core/services/sandbox.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
 import 'package:antigravity_flutter/core/services/tools.dart';
 import 'package:antigravity_flutter/core/state/app_state.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 class ScriptedClient implements LlmClient {
   final List<List<LlmEvent>> turns;
@@ -82,7 +81,10 @@ void main() {
     });
 
     test('scrubs credentials and home paths before storage', () {
-      final home = Platform.environment['HOME'] ?? '/root';
+      final home =
+          Platform.environment['HOME'] ??
+          Platform.environment['USERPROFILE'] ??
+          '/root';
       final store = PermissionStore();
       store.record(
         tool: 'run_command',

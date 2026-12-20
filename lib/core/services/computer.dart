@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 /// Screen + input driver used by the computer-use agent. Each platform drives
@@ -283,48 +284,89 @@ class WindowsComputerDriver implements ComputerDriver {
 
   @override
   Future<void> move(int x, int y) async {
-    await _powershell(
-      'Add-Type -TypeDefinition "using System.Runtime.InteropServices;'
-      'public class M{[DllImport(\\"user32.dll\\")]public static extern bool SetCursorPos(int x,int y);}";'
-      '[M]::SetCursorPos($x,$y)',
+    await _powershell(Add-Type -TypeDefinition 'using System.Runtime.InteropServices;"
+      'public class M{[DllImport("user32.dll")]public static extern bool '
+      "SetCursorPos(int x,int y);}';"
+      ''[M]::SetCursorPos($x,$y)',
     );
   }
 
   @override
   Future<void> click(int x, int y, {String button = 'left'}) async {
-    final flag = button == 'right' ? '0x0008' : button == 'middle' ? '0x0020' : '0x0002';
+    final flag = button == 'right'
+        ? '0x0008'
+        : button == 'middle'
+        ? '0x0020'
+        : '0x0002';
+    final upFlag = flag == '0x0008'
+        ? '0x0010'
+        : flag == '0x0020'
+        ? '0x0040'
+        : '0x0004';
     await move(x, y);
     await _powershell(
-      'Add-Type -TypeDefinition "using System.Runtime.InteropServices;'
-      'public class M{[DllImport(\\"user32.dll\\")]public static extern void mouse_event(int f,int x,int y,int d,int e);}";'
-      '[M]::mouse_event($flag,0,0,0,0);[M]::mouse_event(${flag == '0x0008' ? '0x0010' : flag == '0x0020' ? '0x0040' : '0x0004'},0,0,0,0)',
+      "Add-Type -TypeDefinition 'using System.Runtime.InteropServices;"
+          'public class M{[DllImport("user32.dll")]public static extern void '
+          "mouse_event(int f,int x,int y,int d,int e);}';"
+          '[M]::mouse_event($flag,0,0,0,0);[M]::mouse_event($upFlag,0,0,0,0)',
     );
   }
 
   @override
   Future<void> typeText(String text) async {
-    final escaped = text.replaceAll('"', '`"').replaceAll("'", "''");
+    // Pass the text as base64 so quotes, `$`, backticks and newlines cannot
+    // break out of the PowerShell script or inject commands.
+    final encoded = base64Encode(utf8.encode(text));
     await _powershell(
       'Add-Type -AssemblyName System.Windows.Forms;'
-      '[System.Windows.Forms.SendKeys]::SendWait("$escaped")',
+          '\$t=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("$encoded"));'
+          '[System.Windows.Forms.SendKeys]::SendWait(\$t)',
     );
   }
 
   @override
   Future<void> key(String combination) async {
-    final parts = combination.split('+');
-    final keyName = parts.last;
+    final parts = combination
+        .split('+')
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return;
     final modifiers = parts
         .take(parts.length - 1)
         .map((p) => switch (p.toLowerCase()) {
               'ctrl' || 'control' => '^',
               'alt' || 'option' => '%',
-              _ => '+',
+      'shift' => '+',
+      _ => '',
             })
         .join();
+    final rawKey = parts.last;
+    final lower = rawKey.toLowerCase();
+    final keyName = switch (lower) {
+      'enter' || 'return' => '{ENTER}',
+      'tab' => '{TAB}',
+      'esc' || 'escape' => '{ESC}',
+      'backspace' || 'bksp' => '{BACKSPACE}',
+      'delete' || 'del' => '{DELETE}',
+      'up' => '{UP}',
+      'down' => '{DOWN}',
+      'left' => '{LEFT}',
+      'right' => '{RIGHT}',
+      'home' => '{HOME}',
+      'end' => '{END}',
+      'pageup' || 'pgup' => '{PGUP}',
+      'pagedown' || 'pgdn' => '{PGDN}',
+      'space' => ' ',
+      _ when RegExp(r'^f([1-9]|1[0-2])$').hasMatch(lower) =>
+      '{${lower.toUpperCase()}}',
+      _ => rawKey,
+    };
+    final sequence = base64Encode(utf8.encode('$modifiers$keyName'));
     await _powershell(
       'Add-Type -AssemblyName System.Windows.Forms;'
-      '[System.Windows.Forms.SendKeys]::SendWait("$modifiers$keyName")',
+          '\$k=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("$sequence"));'
+          '[System.Windows.Forms.SendKeys]::SendWait(\$k)',
     );
   }
 }

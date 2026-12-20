@@ -283,7 +283,6 @@ class EmbeddingIndex {
             List<({int startLine, int endLine, String text})> chunks,
           })
         >[];
-    var chunkTotal = 0;
 
     for (final path in files.keys.toList()) {
       if (!candidates.contains(path)) {
@@ -300,13 +299,11 @@ class EmbeddingIndex {
       if (existing != null && existing.hash == hash) {
         keep.add(path);
         reused += existing.chunks.length;
-        chunkTotal += existing.chunks.length;
         continue;
       }
       final chunks = chunkText(text);
       pending.add((path: path, hash: hash, chunks: chunks));
       keep.add(path);
-      chunkTotal += chunks.length;
     }
 
     var embedded = 0;

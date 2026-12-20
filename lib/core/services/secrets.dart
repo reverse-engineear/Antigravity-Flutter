@@ -239,12 +239,24 @@ class FileSecretBackend implements SecretBackend {
   bool get encryptedAtRest => useOpenssl;
 
   @override
-  Future<bool> probe() async => true;
+  Future<bool> probe() async {
+    if (!useOpenssl) return true;
+    // Only select the encrypted file backend when the openssl CLI can actually
+    // run; otherwise every write fails instead of falling back to the plain
+    // file (e.g. on a stock Windows install without openssl on PATH).
+    try {
+      final result = await Process.run('openssl', ['version']);
+      return result.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<String?> _key(bool create) async {
     final existing = await storage.readText(_keyName);
-    if (existing != null && existing.trim().length >= 32)
+    if (existing != null && existing.trim().length >= 32) {
       return existing.trim();
+    }
     if (!create) return null;
     final random = Random.secure();
     final key = base64Encode(
@@ -414,6 +426,147 @@ class FileSecretBackend implements SecretBackend {
   }
 }
 
+/// Windows DPAPI backend. Each value is encrypted for the current Windows
+/// user with `ProtectedData` (CurrentUser scope) through PowerShell, so the
+/// ciphertext in `secrets.dpapi.json` is unreadable to other users and to
+/// backups moved to another account/machine.
+class WindowsDpapiBackend implements SecretBackend {
+  final Storage storage;
+  final Map<String, String> _entries = {};
+  bool _loaded = false;
+
+  WindowsDpapiBackend(this.storage);
+
+  static const String _fileName = 'secrets.dpapi.json';
+
+  @override
+  String get name => 'Windows DPAPI (per-user encrypted file)';
+
+  @override
+  bool get encryptedAtRest => true;
+
+  Future<ProcessResult> _powershell(String script) => Process.run(
+    'powershell',
+    ['-NoProfile', '-NonInteractive', '-Command', script],
+  );
+
+  @override
+  Future<bool> probe() async {
+    if (!Platform.isWindows) return false;
+    try {
+      final result = await _powershell(
+        'Add-Type -AssemblyName System.Security;'
+        '\$b=[System.Security.Cryptography.ProtectedData]::Protect('
+        '[byte[]](1,2,3),\$null,'
+        '[System.Security.Cryptography.DataProtectionScope]::CurrentUser);'
+        'if (\$b.Length -gt 0) { "ok" }',
+      );
+      return result.exitCode == 0 && result.stdout.toString().trim() == 'ok';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _load() async {
+    if (_loaded) return;
+    _loaded = true;
+    final raw = await storage.readJson(_fileName);
+    if (raw == null) return;
+    for (final entry in raw.entries) {
+      final value = entry.value;
+      if (value is String && value.isNotEmpty) {
+        _entries[entry.key] = value;
+      }
+    }
+  }
+
+  Future<void> _save() =>
+      storage.writeJsonAtomic(_fileName, Map<String, dynamic>.from(_entries));
+
+  Future<String?> _protect(String value) async {
+    final input = base64Encode(utf8.encode(value));
+    try {
+      final result = await _powershell(
+        'Add-Type -AssemblyName System.Security;'
+        '\$b=[Convert]::FromBase64String("$input");'
+        '\$p=[System.Security.Cryptography.ProtectedData]::Protect('
+        '\$b,\$null,'
+        '[System.Security.Cryptography.DataProtectionScope]::CurrentUser);'
+        '[Convert]::ToBase64String(\$p)',
+      );
+      if (result.exitCode != 0) return null;
+      final lines = result.stdout
+          .toString()
+          .split(RegExp(r'\r?\n'))
+          .map((line) => line.trim())
+          .where((line) => line.isNotEmpty)
+          .toList();
+      return lines.isEmpty ? null : lines.last;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _unprotect(String value) async {
+    try {
+      final result = await _powershell(
+        'Add-Type -AssemblyName System.Security;'
+        '\$b=[Convert]::FromBase64String("$value");'
+        '\$p=[System.Security.Cryptography.ProtectedData]::Unprotect('
+        '\$b,\$null,'
+        '[System.Security.Cryptography.DataProtectionScope]::CurrentUser);'
+        '[Convert]::ToBase64String(\$p)',
+      );
+      if (result.exitCode != 0) return null;
+      final lines = result.stdout
+          .toString()
+          .split(RegExp(r'\r?\n'))
+          .map((line) => line.trim())
+          .where((line) => line.isNotEmpty)
+          .toList();
+      if (lines.isEmpty) return null;
+      return utf8.decode(base64Decode(lines.last));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> read(String key) async {
+    await _load();
+    final stored = _entries[key];
+    if (stored == null) return null;
+    return _unprotect(stored);
+  }
+
+  @override
+  Future<bool> write(String key, String value) async {
+    await _load();
+    final encrypted = await _protect(value);
+    if (encrypted == null) return false;
+    _entries[key] = encrypted;
+    try {
+      await _save();
+      return true;
+    } catch (_) {
+      _entries.remove(key);
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> delete(String key) async {
+    await _load();
+    if (_entries.remove(key) == null) return true;
+    try {
+      await _save();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
 class SecretVault {
   final Storage storage;
   final List<SecretBackend>? _overrideBackends;
@@ -452,6 +605,7 @@ class SecretVault {
         <SecretBackend>[
           LibSecretBackend(),
           MacKeychainBackend(),
+          WindowsDpapiBackend(storage),
           FileSecretBackend(storage, useOpenssl: true),
           FileSecretBackend(storage, useOpenssl: false),
         ];

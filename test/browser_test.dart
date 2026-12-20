@@ -78,13 +78,16 @@ void main() {
 
     expect(session.targetId, 'tab-1');
     expect(session.sessionId, 'session-1');
-    expect(
-        cdp.commands('Page.enable').single['params']['sessionId'], 'session-1');
-    expect(cdp.commands('Runtime.enable').single['params']['sessionId'],
-        'session-1');
+    expect(cdp
+        .commands('Page.enable')
+        .single['sessionId'], 'session-1');
+    expect(cdp
+        .commands('Runtime.enable')
+        .single['sessionId'], 'session-1');
     // createTarget/attach are browser-level, so they carry no session id.
-    expect(cdp.commands('Target.createTarget').single['params']['sessionId'],
-        isNull);
+    expect(cdp
+        .commands('Target.createTarget')
+        .single['sessionId'], isNull);
 
     cdp.respond = (message) => cdp.reply(message);
     await session.close();

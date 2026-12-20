@@ -25,7 +25,7 @@ class TasksSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 16, 14, 6),
           child: Row(
             children: [
-              const Text(
+              Text(
                 'Tasks',
                 style: TextStyle(
                   fontSize: 10.5,
@@ -115,7 +115,7 @@ class RulesSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 16, 14, 6),
           child: Row(
             children: [
-              const Text(
+              Text(
                 'Rules & context',
                 style: TextStyle(
                   fontSize: 10.5,
@@ -153,7 +153,7 @@ class RulesSection extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
             child: Row(
               children: [
-                const Icon(Icons.public, size: 12, color: AgColors.amber),
+                Icon(Icons.public, size: 12, color: AgColors.amber),
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
@@ -213,7 +213,7 @@ class RulesSection extends StatelessWidget {
             ),
           ),
         if (rules.files.isEmpty && rules.global.trim().isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 14),
             child: Text(
               'Add AGENTS.md, .antigravity/rules.md or a model-tagged pack in '
