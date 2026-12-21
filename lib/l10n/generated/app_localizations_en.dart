@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -520,4 +521,55 @@ class AppLocalizationsEn extends AppLocalizations {
   String tokenSpeedSemantics(String speed) {
     return 'Token speed $speed tokens per second';
   }
+
+  @override
+  String get copyMessage => 'Copy Message';
+
+  @override
+  String get undoToHere => 'Undo to Here';
+
+  @override
+  String get undoToThisPoint => 'Undo to this point';
+
+  @override
+  String get confirmUndo => 'Confirm Undo';
+
+  @override
+  String get confirm => 'Confirm';
+
+  @override
+  String get undoWillRestoreWorkspace =>
+      'Undo restores your entire workspace to its state at this point.';
+
+  @override
+  String get undoWillChangeFiles =>
+      'Confirming this undo action will make the following changes:';
+
+  @override
+  String get undoNoCodeChanges =>
+      'This undo action will not make any code changes.';
+
+  @override
+  String get undoFilesWarning =>
+      'The files below were changed by the agent and will be reverted, but other files may also be affected if your workspace changed for other reasons (e.g. a sync) in the meantime.';
+
+  @override
+  String get undoCannotSending =>
+      'Cannot revert a message that is still being sent';
+
+  @override
+  String get undoCannotRunning =>
+      'Cannot revert a message sent while the agent was running';
+
+  @override
+  String get undoCannotMessage => 'Cannot revert this message';
+
+  @override
+  String get create => 'Create';
+
+  @override
+  String get modified => 'Modified';
+
+  @override
+  String get undoComplete => 'Undid to this point';
 }

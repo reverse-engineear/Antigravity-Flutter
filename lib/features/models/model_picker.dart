@@ -50,7 +50,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side:  BorderSide(color: AgColors.border),
+        side: BorderSide(color: AgColors.border),
       ),
       insetPadding: const EdgeInsets.all(24),
       child: SizedBox(
@@ -67,15 +67,19 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    state.selectedModel.modelId,
-                    style:  TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 10.5,
-                      color: AgColors.textFaint,
+                  Expanded(
+                    child: Text(
+                      modelQualifiedName(state.selectedModel),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 10.5,
+                        color: AgColors.textFaint,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   IconSquareButton(
                     icon: Icons.refresh,
                     tooltip: 'Refresh models from provider',
@@ -89,7 +93,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                 ],
               ),
             ),
-             Divider(height: 1, thickness: 1, color: AgColors.border),
+            Divider(height: 1, thickness: 1, color: AgColors.border),
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -97,7 +101,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (state.loadingModels)
-                       Padding(
+                      Padding(
                         padding: EdgeInsets.all(12),
                         child: LinearProgressIndicator(
                           minHeight: 1.5,
@@ -109,10 +113,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                         padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
                         child: Text(
                           state.modelError!,
-                          style:  TextStyle(
-                            fontSize: 11,
-                            color: AgColors.red,
-                          ),
+                          style: TextStyle(fontSize: 11, color: AgColors.red),
                         ),
                       ),
                     for (final group in orderedGroups) ...[
@@ -127,10 +128,10 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                           },
                           onEdit: model.isCustom
                               ? () => _openCustomModelDialog(
-                                    context,
-                                    state,
-                                    model,
-                                  )
+                                  context,
+                                  state,
+                                  model,
+                                )
                               : null,
                           onDelete: model.isCustom
                               ? () => state.removeCustomModel(model.label)
@@ -141,7 +142,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                 ),
               ),
             ),
-             Divider(height: 1, thickness: 1, color: AgColors.border),
+            Divider(height: 1, thickness: 1, color: AgColors.border),
             InkWell(
               onTap: () => _openCustomModelDialog(context, state, null),
               child: Padding(
@@ -151,7 +152,7 @@ class _ModelPickerDialogState extends State<ModelPickerDialog> {
                 ),
                 child: Row(
                   children: [
-                     Icon(Icons.add, size: 15, color: AgColors.textDim),
+                    Icon(Icons.add, size: 15, color: AgColors.textDim),
                     const SizedBox(width: 8),
                     const Text(
                       'Add Custom Model',
@@ -206,8 +207,8 @@ class _ModelRow extends StatelessWidget {
                 model.group == 'Gemini'
                     ? Icons.auto_awesome
                     : model.group == 'Claude'
-                        ? Icons.psychology_outlined
-                        : Icons.hub_outlined,
+                    ? Icons.psychology_outlined
+                    : Icons.hub_outlined,
                 size: 14,
                 color: selected ? AgColors.violet : AgColors.textFaint,
               ),
@@ -225,7 +226,7 @@ class _ModelRow extends StatelessWidget {
                     ),
                     Text(
                       model.modelId,
-                      style:  TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         fontFamily: 'monospace',
                         color: AgColors.textFaint,
@@ -238,7 +239,7 @@ class _ModelRow extends StatelessWidget {
                 IconButton(
                   onPressed: onEdit,
                   tooltip: 'Edit model',
-                  icon:  Icon(
+                  icon: Icon(
                     Icons.edit_outlined,
                     size: 13,
                     color: AgColors.textFaint,
@@ -254,7 +255,7 @@ class _ModelRow extends StatelessWidget {
                 IconButton(
                   onPressed: onDelete,
                   tooltip: 'Remove model',
-                  icon:  Icon(
+                  icon: Icon(
                     Icons.delete_outline,
                     size: 13,
                     color: AgColors.textFaint,
@@ -266,8 +267,7 @@ class _ModelRow extends StatelessWidget {
                   ),
                   padding: EdgeInsets.zero,
                 ),
-              if (selected)
-                 Icon(Icons.check, size: 15, color: AgColors.accent),
+              if (selected) Icon(Icons.check, size: 15, color: AgColors.accent),
             ],
           ),
         ),
@@ -318,8 +318,9 @@ class _CustomModelDialogState extends State<CustomModelDialog> {
       text: existing == null ? '' : 'gemini-api:/models/${existing.modelId}',
     );
     _maxTokens = TextEditingController(
-      text:
-          existing == null ? '' : existing.maxTokensUntilCompaction.toString(),
+      text: existing == null
+          ? ''
+          : existing.maxTokensUntilCompaction.toString(),
     );
     _images = existing?.features.images ?? true;
     _toolCalls = existing?.features.toolCalls ?? true;
@@ -381,7 +382,7 @@ class _CustomModelDialogState extends State<CustomModelDialog> {
       backgroundColor: AgColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side:  BorderSide(color: AgColors.border),
+        side: BorderSide(color: AgColors.border),
       ),
       child: SizedBox(
         width: 500,
@@ -464,7 +465,7 @@ class _CustomModelDialogState extends State<CustomModelDialog> {
                   padding: const EdgeInsets.only(top: 10),
                   child: Text(
                     _error!,
-                    style:  TextStyle(fontSize: 11.5, color: AgColors.red),
+                    style: TextStyle(fontSize: 11.5, color: AgColors.red),
                   ),
                 ),
               const SizedBox(height: 16),
@@ -540,7 +541,7 @@ class _FieldLabel extends StatelessWidget {
             padding: const EdgeInsets.only(left: 4),
             child: Tooltip(
               message: info!,
-              child:  Icon(
+              child: Icon(
                 Icons.info_outline,
                 size: 12.5,
                 color: AgColors.textFaint,
@@ -580,14 +581,14 @@ class _FeatureCheckbox extends StatelessWidget {
                 onChanged: (v) => onChanged(v ?? false),
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 visualDensity: VisualDensity.compact,
-                side:  BorderSide(color: AgColors.borderHi),
+                side: BorderSide(color: AgColors.borderHi),
                 activeColor: AgColors.accent,
               ),
             ),
             const SizedBox(width: 8),
             Text(
               label,
-              style:  TextStyle(fontSize: 12.5, color: AgColors.textDim),
+              style: TextStyle(fontSize: 12.5, color: AgColors.textDim),
             ),
           ],
         ),

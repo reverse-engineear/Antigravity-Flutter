@@ -161,6 +161,10 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
   final TextEditingController _search = TextEditingController();
   String _query = '';
 
+  /// Models tab accordion state. Quota and Available Models start open; the
+  /// rest stay compact until the user expands them.
+  final Set<String> _openModelSections = {'quota', 'available'};
+
   bool get _searching => _query.trim().isNotEmpty;
 
   @override
@@ -174,27 +178,39 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
         ),
         Center(
-          child: Container(
-            width: 1016,
-            height: 760,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: HubColors.canvas,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: HubColors.cardHi),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  blurRadius: 40,
-                  offset: const Offset(0, 18),
-                ),
-              ],
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: hubMotion(context, 190),
+            curve: Curves.easeOutCubic,
+            builder: (context, value, child) => Opacity(
+              opacity: value,
+              child: Transform.scale(
+                scale: 0.975 + 0.025 * value,
+                child: child,
+              ),
             ),
-            child: Row(
-              children: [
-                _nav(),
-                Expanded(child: _content()),
-              ],
+            child: Container(
+              width: 1016,
+              height: 760,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: HubColors.canvas,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: HubColors.cardHi),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    blurRadius: 40,
+                    offset: const Offset(0, 18),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  _nav(),
+                  Expanded(child: _content()),
+                ],
+              ),
             ),
           ),
         ),
@@ -297,7 +313,25 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               children: [
                 _searchRow(),
                 const SizedBox(height: 18),
-                if (_searching) ..._searchResults() else ..._tabContent(),
+                KeyedSubtree(
+                  key: ValueKey('settings-$_tab-$_searching'),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: hubMotion(context, 160),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, value, child) => Opacity(
+                      opacity: value,
+                      child: Transform.translate(
+                        offset: Offset(8 * (1 - value), 0),
+                        child: child,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: _searching ? _searchResults() : _tabContent(),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -2573,9 +2607,77 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     );
   }
 
+  Widget _modelSection({
+    required String id,
+    required String title,
+    required IconData icon,
+    required String summary,
+    required List<Widget> children,
+  }) {
+    final open = _openModelSections.contains(id);
+    final motion = hubMotion(context, 190);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AnimatedContainer(
+        duration: hubMotion(context, 180),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(
+          color: HubColors.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: open ? HubColors.borderHi : HubColors.border,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ModelSectionBar(
+              key: ValueKey('model-section-$id'),
+              title: title,
+              summary: summary,
+              icon: icon,
+              open: open,
+              onTap: () {
+                setState(() {
+                  if (open) {
+                    _openModelSections.remove(id);
+                  } else {
+                    _openModelSections.add(id);
+                  }
+                });
+              },
+            ),
+            ClipRect(
+              child: AnimatedSize(
+                duration: motion,
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: open
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: HubColors.border,
+                          ),
+                          ...children,
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   List<Widget> _models() {
     final usage = widget.state.hub.usage;
     final models = widget.state.models;
+    final customModels = widget.state.settings.customModels;
     return [
       _title(
         'Models & Usage',
@@ -2590,11 +2692,14 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           },
         ),
       ),
-      _section('Model Quota'),
-      HubCard(
+      _modelSection(
+        id: 'quota',
+        title: 'Model Quota',
+        icon: Icons.data_usage,
+        summary: modelQualifiedName(widget.state.selectedModel),
         children: [
           HubSettingRow(
-            label: widget.state.selectedModel.label,
+            label: modelQualifiedName(widget.state.selectedModel),
             eyebrow: 'Selected model',
             description:
                 'Capabilities: '
@@ -2617,9 +2722,9 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
                 if (usage.total > 0) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'input ${_thousands(usage.input)} · '
-                    'output ${_thousands(usage.output)} · '
-                    'cached ${_thousands(usage.cached)} · '
+                    'input ${_thousands(usage.input)} \u00b7 '
+                    'output ${_thousands(usage.output)} \u00b7 '
+                    'cached ${_thousands(usage.cached)} \u00b7 '
                     '${usage.calls} calls',
                     style: hubText(12, color: HubColors.textFaint),
                   ),
@@ -2641,8 +2746,11 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
         ],
       ),
-      _section('Budgets'),
-      HubCard(
+      _modelSection(
+        id: 'budgets',
+        title: 'Budgets',
+        icon: Icons.savings_outlined,
+        summary: 'Session token, cost and per-turn limits',
         children: [
           HubSettingRow(
             label: 'Session token budget',
@@ -2698,14 +2806,17 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ),
         ],
       ),
-      _section('Available Models'),
-      HubCard(
+      _modelSection(
+        id: 'available',
+        title: 'Available Models',
+        icon: Icons.memory_outlined,
+        summary: '${models.length} model${models.length == 1 ? '' : 's'}',
         children: [
           for (var i = 0; i < models.length; i++) ...[
             if (i > 0) _divider(),
             HubSettingRow(
-              label: models[i].label,
-              description: models[i].provider,
+              label: modelQualifiedName(models[i]),
+              description: models[i].modelId,
               trailing: widget.state.selectedModel.label == models[i].label
                   ? Icon(Icons.check, size: 16, color: HubColors.accent)
                   : null,
@@ -2717,10 +2828,15 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ],
         ],
       ),
-      _section('Custom Models'),
-      HubCard(
+      _modelSection(
+        id: 'custom',
+        title: 'Custom Models',
+        icon: Icons.tune,
+        summary: customModels.isEmpty
+            ? 'None configured'
+            : '${customModels.length} configured',
         children: [
-          if (widget.state.settings.customModels.isEmpty)
+          if (customModels.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
               child: Row(
@@ -2737,50 +2853,36 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
               ),
             )
           else ...[
-            for (
-              var i = 0;
-              i < widget.state.settings.customModels.length;
-              i++
-            ) ...[
+            for (var i = 0; i < customModels.length; i++) ...[
               if (i > 0) _divider(),
               HubSettingRow(
-                label: widget.state.settings.customModels[i].label,
-                description: _modelDescription(
-                  widget.state.settings.customModels[i],
-                ),
+                label: customModels[i].label,
+                description: _modelDescription(customModels[i]),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     HubIconButton(
                       icon:
-                          widget.state.settings.modelApiKeys[widget
-                                  .state
-                                  .settings
-                                  .customModels[i]
+                          widget.state.settings.modelApiKeys[customModels[i]
                                   .label] !=
                               null
                           ? Icons.key
                           : Icons.key_outlined,
                       tooltip: 'API key for this model',
-                      onTap: () =>
-                          _setModelKey(widget.state.settings.customModels[i]),
+                      onTap: () => _setModelKey(customModels[i]),
                     ),
                     const SizedBox(width: 2),
                     HubIconButton(
                       icon: Icons.edit_outlined,
                       tooltip: 'Edit model',
-                      onTap: () => _addModel(
-                        existing: widget.state.settings.customModels[i],
-                      ),
+                      onTap: () => _addModel(existing: customModels[i]),
                     ),
                     const SizedBox(width: 2),
                     HubIconButton(
                       icon: Icons.delete_outline,
                       tooltip: 'Remove model',
                       onTap: () {
-                        widget.state.removeCustomModel(
-                          widget.state.settings.customModels[i].label,
-                        );
+                        widget.state.removeCustomModel(customModels[i].label);
                         setState(() {});
                       },
                     ),
@@ -2797,13 +2899,16 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           ],
         ],
       ),
-      _section('API Access (defaults for models without their own key)'),
-      HubCard(
+      _modelSection(
+        id: 'api',
+        title: 'API Access',
+        icon: Icons.key_outlined,
+        summary: 'Defaults for models without their own key',
         children: [
           _ApiField(
             label: 'Gemini API key',
             value: widget.state.settings.geminiApiKey,
-            hint: 'AIza…',
+            hint: 'AIza\u2026',
             secret: true,
             onSave: (value) => widget.state.updateApiKeys(gemini: value.trim()),
           ),
@@ -2819,14 +2924,19 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
           _ApiField(
             label: 'OpenAI-compatible API key',
             value: widget.state.settings.openaiApiKey,
-            hint: 'sk-…',
+            hint: 'sk-\u2026',
             secret: true,
             onSave: (value) => widget.state.updateApiKeys(openai: value.trim()),
           ),
         ],
       ),
-      _section('Semantic search index (opt-in, local store)'),
-      HubCard(
+      _modelSection(
+        id: 'semantic',
+        title: 'Semantic search index',
+        icon: Icons.manage_search,
+        summary: widget.state.settings.semanticIndexEnabled
+            ? 'Enabled \u00b7 opt-in local store'
+            : 'Off \u00b7 opt-in local store',
         children: [
           HubSettingRow(
             label: 'Semantic search index',
@@ -4658,6 +4768,127 @@ class _ShortcutRecorderState extends State<_ShortcutRecorder> {
             onTap: ready ? () => Navigator.of(context).pop(_captured) : null,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Header bar for a collapsible Models settings section.
+class _ModelSectionBar extends StatefulWidget {
+  final String title;
+  final String summary;
+  final IconData icon;
+  final bool open;
+  final VoidCallback onTap;
+
+  const _ModelSectionBar({
+    super.key,
+    required this.title,
+    required this.summary,
+    required this.icon,
+    required this.open,
+    required this.onTap,
+  });
+
+  @override
+  State<_ModelSectionBar> createState() => _ModelSectionBarState();
+}
+
+class _ModelSectionBarState extends State<_ModelSectionBar> {
+  bool _hover = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = hubMotion(context, 150);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() {
+        _hover = false;
+        _pressed = false;
+      }),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        child: Semantics(
+          button: true,
+          expanded: widget.open,
+          label: widget.title,
+          child: AnimatedContainer(
+            duration: motion,
+            curve: Curves.easeOut,
+            color: _pressed
+                ? HubColors.selected
+                : (_hover ? HubColors.hover : Colors.transparent),
+            padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+            child: Row(
+              children: [
+                AnimatedContainer(
+                  duration: hubMotion(context, 180),
+                  curve: Curves.easeOut,
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: widget.open
+                        ? HubColors.accentSoft
+                        : HubColors.cardHi,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: widget.open
+                          ? HubColors.accent.withValues(alpha: 0.35)
+                          : HubColors.border,
+                    ),
+                  ),
+                  child: Icon(
+                    widget.icon,
+                    size: 15,
+                    color: widget.open ? HubColors.accent : HubColors.textDim,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.title,
+                        style: hubText(
+                          13.5,
+                          weight: FontWeight.w500,
+                          color: HubColors.text,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: hubText(11.5, color: HubColors.textDim),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AnimatedRotation(
+                  turns: widget.open ? 0.5 : 0,
+                  duration: hubMotion(context, 170),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.expand_more,
+                    size: 18,
+                    color: _hover ? HubColors.textBody : HubColors.textDim,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

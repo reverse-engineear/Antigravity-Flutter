@@ -10,8 +10,10 @@ import 'package:markdown/markdown.dart' as md;
 import '../../core/models/models.dart';
 import '../../core/services/diagnostics.dart';
 import '../../core/services/locale.dart';
+import '../../core/services/native_dialog.dart';
 import '../../core/services/startup.dart';
 import '../../core/state/app_state.dart';
+import '../../core/ui/common.dart';
 import 'hub_error.dart';
 import 'hub_ui.dart';
 import 'syntax.dart';
@@ -63,12 +65,47 @@ class HubHome extends StatelessWidget {
     final conversation = state.current;
     final hasMessages =
         conversation != null && conversation.messages.isNotEmpty;
+    // A conversation that has already had turns but was undone/cleared keeps
+    // its thread canvas instead of falling back to the welcome greeting, like
+    // the desktop app after Confirm Undo.
+    final blankConversation =
+        !hasMessages &&
+        conversation != null &&
+        conversation.title.trim().isNotEmpty &&
+        conversation.title.trim() != 'New conversation';
     return Column(
       children: [
         Expanded(
-          child: hasMessages
-              ? _Thread(state: state)
-              : _EmptyState(state: state, conversationMode: conversationMode),
+          child: AnimatedSwitcher(
+            duration: hubMotion(context, 200),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              final curved = CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
+              );
+              return FadeTransition(
+                opacity: curved,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.015),
+                    end: Offset.zero,
+                  ).animate(curved),
+                  child: child,
+                ),
+              );
+            },
+            child: hasMessages
+                ? _Thread(key: const ValueKey('thread'), state: state)
+                : blankConversation
+                ? const SizedBox.expand(key: ValueKey('blank-thread'))
+                : _EmptyState(
+                    key: const ValueKey('empty-home'),
+                    state: state,
+                    conversationMode: conversationMode,
+                  ),
+          ),
         ),
         if (state.interruptedRun != null) _RecoveryBar(state: state),
         if (state.pendingCrash != null) _CrashBar(state: state),
@@ -404,7 +441,11 @@ class _EmptyState extends StatelessWidget {
   final AppState state;
   final bool conversationMode;
 
-  const _EmptyState({required this.state, required this.conversationMode});
+  const _EmptyState({
+    super.key,
+    required this.state,
+    required this.conversationMode,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -446,7 +487,7 @@ class _EmptyState extends StatelessWidget {
 class _Thread extends StatefulWidget {
   final AppState state;
 
-  const _Thread({required this.state});
+  const _Thread({super.key, required this.state});
 
   @override
   State<_Thread> createState() => _ThreadState();
@@ -474,13 +515,48 @@ class _ThreadState extends State<_Thread> {
     _scroll.jumpTo(_scroll.position.maxScrollExtent);
   }
 
+  Future<void> _confirmUndo(int messageIndex) async {
+    final state = widget.state;
+    if (state.streaming) return;
+    final preview = await state.previewUndoToMessage(messageIndex);
+    if (!mounted) return;
+    final l10n = appL10n(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      builder: (context) => _ConfirmUndoDialog(preview: preview),
+    );
+    if (confirmed != true) return;
+    final result = await state.undoToMessage(messageIndex);
+    messenger?.hideCurrentSnackBar();
+    final detail =
+        result.ok && result.filesChanged && result.fileSummary.isNotEmpty
+        ? ' \u00b7 ${result.fileSummary}'
+        : '';
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          result.ok ? '${l10n.undoComplete}$detail' : result.message,
+          style: const TextStyle(fontSize: 12),
+        ),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final all = widget.state.current?.messages ?? const <ChatMessage>[];
     // Tool results are duplicated onto the call record, which renders them in
     // the tool card; showing the raw transcript row as a message reads like the
     // assistant is pasting command output into the chat.
-    final messages = all.where((m) => m.role != ChatRole.tool).toList();
+    final indexed = <(int, ChatMessage)>[];
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].role != ChatRole.tool) indexed.add((i, all[i]));
+    }
+    final messages = [for (final entry in indexed) entry.$2];
     final tail = all.isEmpty ? '' : all.last.text;
     if (messages.length != _lastCount || tail != _lastTail) {
       _lastCount = messages.length;
@@ -521,8 +597,19 @@ class _ThreadState extends State<_Thread> {
                   child: _ThinkingRow(),
                 );
               }
+              final entry = indexed[index];
+              final message = entry.$2;
+              if (message.role == ChatRole.user) {
+                return _UserMessageView(
+                  key: ValueKey('user-message-${entry.$1}'),
+                  message: message,
+                  messageIndex: entry.$1,
+                  state: widget.state,
+                  onUndo: () => _confirmUndo(entry.$1),
+                );
+              }
               return _MessageView(
-                message: messages[index],
+                message: message,
                 verbose: false,
                 isLast:
                     index == (lastText < 0 ? messages.length - 1 : lastText),
@@ -532,6 +619,300 @@ class _ThreadState extends State<_Thread> {
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A right-aligned user bubble with hover actions and a context menu, matching
+/// the desktop app's Copy Message / Undo to Here options.
+class _UserMessageView extends StatefulWidget {
+  final ChatMessage message;
+  final int messageIndex;
+  final AppState state;
+  final VoidCallback onUndo;
+
+  const _UserMessageView({
+    super.key,
+    required this.message,
+    required this.messageIndex,
+    required this.state,
+    required this.onUndo,
+  });
+
+  @override
+  State<_UserMessageView> createState() => _UserMessageViewState();
+}
+
+class _UserMessageViewState extends State<_UserMessageView> {
+  bool _hover = false;
+  bool _menuOpen = false;
+
+  void _copy() {
+    Clipboard.setData(ClipboardData(text: widget.message.text));
+  }
+
+  Widget _menuRow(IconData icon, String label) {
+    return Row(
+      children: [
+        Icon(icon, size: 14, color: HubColors.textDim),
+        const SizedBox(width: 10),
+        Text(label, style: hubText(12.5)),
+      ],
+    );
+  }
+
+  Future<void> _showMenu(BuildContext context, Offset globalPosition) async {
+    final l10n = appL10n(context);
+    final canUndo = !widget.state.streaming;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+    setState(() => _menuOpen = true);
+    final selected = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        globalPosition & const Size(1, 1),
+        Offset.zero & overlay.size,
+      ),
+      color: HubColors.menu,
+      elevation: 14,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: HubColors.borderHi),
+      ),
+      items: [
+        PopupMenuItem<String>(
+          value: 'copy',
+          height: 34,
+          child: _menuRow(Icons.content_copy, l10n.copyMessage),
+        ),
+        PopupMenuItem<String>(
+          value: 'undo',
+          key: const ValueKey('undo-to-here-menu-item'),
+          height: 34,
+          enabled: canUndo,
+          child: Opacity(
+            opacity: canUndo ? 1 : 0.45,
+            child: _menuRow(Icons.undo, l10n.undoToHere),
+          ),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _menuOpen = false);
+    if (selected == 'copy') {
+      _copy();
+    } else if (selected == 'undo' && canUndo) {
+      widget.onUndo();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appL10n(context);
+    final canUndo = !widget.state.streaming;
+    final showActions = _hover || _menuOpen;
+    final timeLabel = _relativeTime(widget.message.createdAt);
+    return _MessageEntrance(
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 32, top: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              GestureDetector(
+                onSecondaryTapDown: (details) =>
+                    _showMenu(context, details.globalPosition),
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: HubColors.bubble,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: HubColors.border),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x33000000),
+                        blurRadius: 16,
+                        offset: Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    widget.message.text,
+                    style: hubText(
+                      14,
+                      color: HubColors.bubbleText,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              AnimatedOpacity(
+                opacity: showActions ? 1 : 0,
+                duration: hubMotion(context, 140),
+                curve: Curves.easeOut,
+                child: IgnorePointer(
+                  ignoring: !showActions,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        timeLabel,
+                        style: hubText(12, color: HubColors.textDim),
+                      ),
+                      const SizedBox(width: 4),
+                      HubIconButton(
+                        key: const ValueKey('user-message-copy-button'),
+                        icon: Icons.content_copy,
+                        size: 13,
+                        box: 24,
+                        tooltip: l10n.copyMessage,
+                        onTap: _copy,
+                      ),
+                      const SizedBox(width: 2),
+                      Opacity(
+                        opacity: canUndo ? 1 : 0.45,
+                        child: HubIconButton(
+                          key: const ValueKey('user-message-undo-button'),
+                          icon: Icons.undo,
+                          size: 14,
+                          box: 24,
+                          tooltip: canUndo
+                              ? l10n.undoToThisPoint
+                              : l10n.undoCannotSending,
+                          onTap: canUndo ? widget.onUndo : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _relativeTime(DateTime createdAt) {
+  final diff = DateTime.now().difference(createdAt);
+  if (diff.inSeconds < 45) return 'just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+  if (diff.inHours < 24) return '${diff.inHours}h ago';
+  return '${diff.inDays}d ago';
+}
+
+/// Confirmation modal shown before reverting a message's conversation turn and
+/// the workspace changes made since then.
+class _ConfirmUndoDialog extends StatelessWidget {
+  final ChatUndoPreview preview;
+
+  const _ConfirmUndoDialog({required this.preview});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appL10n(context);
+    final files = preview.files;
+    return HubDialog(
+      key: const ValueKey('confirm-undo-dialog'),
+      title: l10n.confirmUndo,
+      width: 520,
+      onClose: () => Navigator.of(context).pop(false),
+      children: [
+        Text(
+          files.isEmpty ? l10n.undoNoCodeChanges : l10n.undoWillChangeFiles,
+          style: hubText(13, color: HubColors.textDim, height: 1.45),
+        ),
+        if (files.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          ConstrainedBox(
+            key: const ValueKey('undo-file-list'),
+            constraints: const BoxConstraints(maxHeight: 216),
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              itemCount: files.length,
+              separatorBuilder: (context, index) => Divider(
+                height: 1,
+                thickness: 1,
+                color: HubColors.border.withValues(alpha: 0.6),
+              ),
+              itemBuilder: (context, index) => _UndoFileRow(file: files[index]),
+            ),
+          ),
+        ],
+      ],
+      actions: [
+        HubGhostButton(
+          key: const ValueKey('confirm-undo-cancel'),
+          label: l10n.cancel,
+          onTap: () => Navigator.of(context).pop(false),
+        ),
+        HubPrimaryButton(
+          key: const ValueKey('confirm-undo-confirm'),
+          label: l10n.confirm,
+          trailing: const Icon(
+            Icons.keyboard_return,
+            size: 13,
+            color: Colors.white70,
+          ),
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    );
+  }
+}
+
+class _UndoFileRow extends StatelessWidget {
+  final UndoFilePreview file;
+
+  const _UndoFileRow({required this.file});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appL10n(context);
+    final (label, color) = switch (file.action) {
+      UndoFileAction.create => (l10n.create, HubColors.green),
+      UndoFileAction.delete => (l10n.delete, HubColors.red),
+      UndoFileAction.modified => (l10n.modified, HubColors.amber),
+    };
+    return Tooltip(
+      message: file.path,
+      waitDuration: const Duration(milliseconds: 600),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(
+          children: [
+            Icon(
+              Icons.insert_drive_file_outlined,
+              size: 14,
+              color: HubColors.textDim,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                file.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: hubText(12.5, color: HubColors.text),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              label,
+              style: hubText(11.5, color: color, weight: FontWeight.w500),
+            ),
+          ],
         ),
       ),
     );
@@ -611,20 +992,30 @@ class _MessageViewState extends State<_MessageView> {
   Widget build(BuildContext context) {
     final message = widget.message;
     if (message.role == ChatRole.user) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 32, top: 4),
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 520),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: BoxDecoration(
-              color: HubColors.bubble,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Text(
-              message.text,
-              style: hubText(14, color: HubColors.bubbleText, height: 1.45),
+      return _MessageEntrance(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 32, top: 4),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 520),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: HubColors.bubble,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: HubColors.border),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x33000000),
+                    blurRadius: 16,
+                    offset: Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Text(
+                message.text,
+                style: hubText(14, color: HubColors.bubbleText, height: 1.45),
+              ),
             ),
           ),
         ),
@@ -645,68 +1036,93 @@ class _MessageViewState extends State<_MessageView> {
     // Like the desktop app: the reply actions live under the newest message and
     // only appear on hover for older ones, instead of repeating on every turn.
     final showActions = bodyText.trim().isNotEmpty && (widget.isLast || _hover);
-    return MouseRegion(
-      onEnter: (_) => _setHover(true),
-      onExit: (_) => _setHover(false),
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (calls.isNotEmpty)
-              for (final call in calls)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: _ToolChip(
-                    call: call,
-                    verbose: widget.verbose,
-                    workspace: widget.workspace,
+    return _MessageEntrance(
+      child: MouseRegion(
+        onEnter: (_) => _setHover(true),
+        onExit: (_) => _setHover(false),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (calls.isNotEmpty)
+                for (final call in calls)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: _ToolChip(
+                      call: call,
+                      verbose: widget.verbose,
+                      workspace: widget.workspace,
+                    ),
                   ),
+              if (bodyText.trim().isNotEmpty)
+                if (message.isError)
+                  HubErrorCard(
+                    error: ActionableError.fromMessage(
+                      bodyText,
+                      context: 'conversation',
+                    ),
+                    logsPath: widget.logsPath,
+                    contextLabel: 'conversation',
+                    compact: true,
+                  )
+                else
+                  _HubMarkdown(text: bodyText, color: HubColors.textBody),
+              if (showActions) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    HubIconButton(
+                      icon: Icons.content_copy,
+                      size: 13,
+                      box: 24,
+                      tooltip: appL10n(context).copy,
+                      onTap: () {
+                        Clipboard.setData(ClipboardData(text: bodyText));
+                      },
+                    ),
+                    HubIconButton(
+                      icon: Icons.thumb_up_alt_outlined,
+                      size: 13,
+                      box: 24,
+                      tooltip: appL10n(context).goodResponse,
+                    ),
+                    HubIconButton(
+                      icon: Icons.thumb_down_alt_outlined,
+                      size: 13,
+                      box: 24,
+                      tooltip: appL10n(context).badResponse,
+                    ),
+                  ],
                 ),
-            if (bodyText.trim().isNotEmpty)
-              if (message.isError)
-                HubErrorCard(
-                  error: ActionableError.fromMessage(
-                    bodyText,
-                    context: 'conversation',
-                  ),
-                  logsPath: widget.logsPath,
-                  contextLabel: 'conversation',
-                  compact: true,
-                )
-              else
-                _HubMarkdown(text: bodyText, color: HubColors.textBody),
-            if (showActions) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  HubIconButton(
-                    icon: Icons.content_copy,
-                    size: 13,
-                    box: 24,
-                    tooltip: appL10n(context).copy,
-                    onTap: () {
-                      Clipboard.setData(ClipboardData(text: bodyText));
-                    },
-                  ),
-                  HubIconButton(
-                    icon: Icons.thumb_up_alt_outlined,
-                    size: 13,
-                    box: 24,
-                    tooltip: appL10n(context).goodResponse,
-                  ),
-                  HubIconButton(
-                    icon: Icons.thumb_down_alt_outlined,
-                    size: 13,
-                    box: 24,
-                    tooltip: appL10n(context).badResponse,
-                  ),
-                ],
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _MessageEntrance extends StatelessWidget {
+  final Widget child;
+
+  const _MessageEntrance({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: hubMotion(context, 180),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, animatedChild) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+          offset: Offset(0, 8 * (1 - value)),
+          child: animatedChild,
+        ),
+      ),
+      child: child,
     );
   }
 }
@@ -1219,11 +1635,22 @@ class _HubComposerState extends State<HubComposer> {
   bool _projectFocused = false;
   final FocusNode _modelChipFocus = FocusNode(debugLabel: 'model-chip');
   bool _projectOpen = false;
-  String _attached = '';
+  final GlobalKey _composerKey = GlobalKey();
+  OverlayEntry? _menuEntry;
+  final List<String> _attachedPaths = [];
+  List<String> _mentionFiles = const [];
+  bool _mentionFilesLoaded = false;
+  bool _mentionFilesLoading = false;
+  bool _mentionDismissed = false;
+  String? _lastDialogDir;
+
+  int _draftRevision = 0;
 
   @override
   void initState() {
     super.initState();
+    _draftRevision = widget.state.pendingComposerRevision;
+    widget.state.addListener(_onStateChanged);
     // Onboarding's sample task lands here once; it is a draft, not a sent
     // prompt, so the user still chooses when to run it.
     final seed = widget.state.takeSeededPrompt();
@@ -1235,8 +1662,36 @@ class _HubComposerState extends State<HubComposer> {
     }
   }
 
+  void _onStateChanged() => _syncPendingDraft();
+
+  void _syncPendingDraft() {
+    final state = widget.state;
+    if (state.pendingComposerRevision == _draftRevision) return;
+    _draftRevision = state.pendingComposerRevision;
+    final text = state.pendingComposerText;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _controller.text = text;
+      _controller.selection = TextSelection.collapsed(
+        offset: _controller.text.length,
+      );
+      _focus.requestFocus();
+      setState(() {});
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant HubComposer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncPendingDraft();
+  }
+
   @override
   void dispose() {
+    _menuEntry?.remove();
+    _menuEntry?.dispose();
+    _menuEntry = null;
+    widget.state.removeListener(_onStateChanged);
     _controller.dispose();
     _focus.dispose();
     _modelChipFocus.dispose();
@@ -1247,6 +1702,7 @@ class _HubComposerState extends State<HubComposer> {
       _controller.text.startsWith('/') && !_controller.text.contains(' ');
 
   bool get _mentionOpen {
+    if (_mentionDismissed) return false;
     final text = _controller.text;
     if (text.isEmpty) return false;
     final at = text.lastIndexOf('@');
@@ -1264,14 +1720,75 @@ class _HubComposerState extends State<HubComposer> {
 
   double get _menuBottom => 33;
 
-  void _send() {
+  Future<void> _send() async {
     final text = _controller.text.trim();
     if (text.isEmpty || widget.state.streaming) return;
+    final attached = List<String>.from(_attachedPaths);
     _controller.clear();
-    _attached = '';
+    _attachedPaths.clear();
     setState(() {});
-    unawaited(widget.state.send(text));
+    final prompt = await _promptWithContext(text, attached);
+    if (!mounted) return;
+    unawaited(widget.state.send(prompt));
   }
+
+  Future<String> _promptWithContext(String text, List<String> attached) async {
+    if (attached.isEmpty) return text;
+    final buffer = StringBuffer(text);
+    final root = widget.state.settings.workspacePath.trim();
+    for (final raw in attached) {
+      final path = raw.trim();
+      if (path.isEmpty) continue;
+      try {
+        if (widget.state.fs.isRemote) {
+          final read = await widget.state.fs.read(path, maxBytes: 200000);
+          final content = read.text;
+          if (content == null) continue;
+          buffer.write(
+            '\n\nFile: $path\n```\n${_clipAttachment(content)}\n```',
+          );
+          continue;
+        }
+        final looksAbsolute =
+            path.startsWith('/') ||
+            path.startsWith(r'\\') ||
+            RegExp(r'^[A-Za-z]:').hasMatch(path);
+        final resolved = looksAbsolute || root.isEmpty ? path : '$root/$path';
+        final file = File(resolved);
+        if (await file.exists()) {
+          final content = await file.readAsString();
+          buffer.write(
+            '\n\nFile: $path\n```\n${_clipAttachment(content)}\n```',
+          );
+          continue;
+        }
+        final dir = Directory(resolved);
+        if (await dir.exists()) {
+          final entries = <String>[];
+          await for (final entity in dir.list().take(80)) {
+            final name = entity.path
+                .replaceAll('\\', '/')
+                .split('/')
+                .where((part) => part.isNotEmpty)
+                .last;
+            entries.add(entity is Directory ? '$name/' : name);
+          }
+          entries.sort();
+          buffer.write(
+            '\n\nFolder: $path\nFiles:\n'
+            '${entries.map((e) => '- $e').join('\n')}',
+          );
+        }
+      } catch (_) {
+        // Unreadable context is skipped rather than blocking the prompt.
+      }
+    }
+    return buffer.toString();
+  }
+
+  String _clipAttachment(String content) => content.length <= 20000
+      ? content
+      : '${content.substring(0, 20000)}\n... truncated';
 
   void _closeMenus() {
     setState(() {
@@ -1281,14 +1798,146 @@ class _HubComposerState extends State<HubComposer> {
     });
   }
 
-  Future<void> _pickFiles() async {
-    final path = await showDialog<String>(
-      context: context,
-      builder: (context) => _AttachDialog(state: widget.state),
-    );
-    if (path != null && path.isNotEmpty) {
-      setState(() => _attached = path.split('/').last);
+  String get _dialogStartDir {
+    final candidates = <String>[
+      if (_lastDialogDir != null) _lastDialogDir!,
+      widget.state.settings.workspacePath.trim(),
+      Platform.environment['USERPROFILE'] ?? '',
+    ];
+    for (final candidate in candidates) {
+      if (candidate.isNotEmpty && Directory(candidate).existsSync()) {
+        return candidate;
+      }
     }
+    return '';
+  }
+
+  Future<void> _pickFiles() async {
+    _closeMenus();
+    String? path;
+    if (NativeDialog.supportsFilePicker) {
+      path = await NativeDialog.pickFile(
+        title: 'Open',
+        initialDirectory: _dialogStartDir,
+      );
+    } else if (mounted) {
+      path = await showDialog<String>(
+        context: context,
+        builder: (_) => _AttachDialog(state: widget.state),
+      );
+    }
+    if (!mounted) return;
+    final clean = path?.trim() ?? '';
+    if (clean.isEmpty) return;
+    final parent = File(clean).parent.path;
+    if (Directory(parent).existsSync()) _lastDialogDir = parent;
+    setState(() {
+      if (!_attachedPaths.contains(clean)) _attachedPaths.add(clean);
+    });
+  }
+
+  Future<void> _pickFolder() async {
+    _closeMenus();
+    String? folder;
+    if (NativeDialog.supportsFolderPicker) {
+      folder = await NativeDialog.pickFolder(
+        title: 'Open workspace',
+        initialDirectory: _dialogStartDir,
+        confirmLabel: 'Select Folder',
+      );
+    } else if (mounted) {
+      folder = await showDialog<String>(
+        context: context,
+        builder: (_) => const SizedBox.shrink(),
+      );
+    }
+    if (!mounted) return;
+    final clean = folder?.trim() ?? '';
+    if (clean.isEmpty) return;
+    final parts = clean
+        .replaceAll('\\', '/')
+        .split('/')
+        .where((part) => part.isNotEmpty)
+        .toList();
+    final name = parts.isEmpty ? clean : parts.last;
+    final text = _controller.text;
+    final selection = _controller.selection;
+    final start = selection.isValid ? selection.start : text.length;
+    final end = selection.isValid ? selection.end : text.length;
+    final insert = '@$name ';
+    _controller.value = TextEditingValue(
+      text: '${text.substring(0, start)}$insert${text.substring(end)}',
+      selection: TextSelection.collapsed(offset: start + insert.length),
+    );
+    _focus.requestFocus();
+    if (Directory(clean).existsSync()) _lastDialogDir = clean;
+    setState(() {});
+  }
+
+  void _startMention() {
+    final text = _controller.text;
+    final selection = _controller.selection;
+    final start = selection.isValid ? selection.start : text.length;
+    final end = selection.isValid ? selection.end : text.length;
+    final next = '${text.substring(0, start)}@${text.substring(end)}';
+    _controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: start + 1),
+    );
+    _focus.requestFocus();
+    _mentionDismissed = false;
+    _closeMenus();
+    setState(() {});
+  }
+
+  void _dismissMention() {
+    if (!mounted) return;
+    if (_mentionDismissed) return;
+    setState(() => _mentionDismissed = true);
+  }
+
+  void _insertMention(String path) {
+    final text = _controller.text;
+    final selection = _controller.selection;
+    final cursor = selection.isValid ? selection.start : text.length;
+    final at = cursor > 0 ? text.lastIndexOf('@', cursor - 1) : -1;
+    if (at < 0) return;
+    final next = '${text.substring(0, at)}@$path ${text.substring(cursor)}';
+    _controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: at + path.length + 2),
+    );
+    _focus.requestFocus();
+    _mentionDismissed = false;
+    setState(() {});
+  }
+
+  void _ensureMentionFiles() {
+    if (_mentionFilesLoaded || _mentionFilesLoading) return;
+    if (widget.state.settings.workspacePath.trim().isEmpty) {
+      _mentionFilesLoaded = true;
+      return;
+    }
+    _mentionFilesLoading = true;
+    widget.state.fs
+        .files(limit: 200)
+        .then(
+          (files) {
+            if (!mounted) return;
+            setState(() {
+              _mentionFiles = files;
+              _mentionFilesLoaded = true;
+              _mentionFilesLoading = false;
+            });
+          },
+          onError: (_) {
+            if (!mounted) return;
+            setState(() {
+              _mentionFilesLoaded = true;
+              _mentionFilesLoading = false;
+            });
+          },
+        );
   }
 
   void _insertCommand(String name) {
@@ -1304,7 +1953,14 @@ class _HubComposerState extends State<HubComposer> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final inner = _inputBox(state);
+    _scheduleMenuOverlaySync();
+    if (_mentionOpen && !_mentionFilesLoaded && !_mentionFilesLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureMentionFiles();
+      });
+    }
     return Stack(
+      key: _composerKey,
       clipBehavior: Clip.none,
       children: [
         widget.showProjectChip
@@ -1332,16 +1988,6 @@ class _HubComposerState extends State<HubComposer> {
                               setState(() => _projectOpen = open);
                             },
                           ),
-                          if (_attached.isNotEmpty) ...[
-                            const SizedBox(width: 10),
-                            _projectChip(
-                              _attached,
-                              icon: Icons.attach_file,
-                              onTap: () {
-                                setState(() => _attached = '');
-                              },
-                            ),
-                          ],
                         ],
                       ),
                     ),
@@ -1350,19 +1996,93 @@ class _HubComposerState extends State<HubComposer> {
                 ),
               )
             : inner,
-        if (_plusOpen || _modelOpen || _projectOpen)
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _closeMenus,
-            ),
-          ),
-        if (_slashOpen) _slashMenu(),
-        if (_mentionOpen && !_slashOpen) _mentionMenu(),
-        if (_plusOpen) _plusMenu(),
-        if (_modelOpen) _modelMenu(),
-        if (_projectOpen) _projectMenu(),
       ],
+    );
+  }
+
+  void _scheduleMenuOverlaySync() {
+    final hasMenu =
+        _plusOpen || _modelOpen || _projectOpen || _slashOpen || _mentionOpen;
+    if (!hasMenu && _menuEntry == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final open =
+          _plusOpen || _modelOpen || _projectOpen || _slashOpen || _mentionOpen;
+      if (open) {
+        if (_menuEntry == null) {
+          _menuEntry = OverlayEntry(builder: _buildMenuOverlay);
+          Overlay.of(context, rootOverlay: true).insert(_menuEntry!);
+        } else {
+          _menuEntry!.markNeedsBuild();
+        }
+      } else if (_menuEntry != null) {
+        _menuEntry!.remove();
+        _menuEntry!.dispose();
+        _menuEntry = null;
+      }
+    });
+  }
+
+  Widget _buildMenuOverlay(BuildContext overlayContext) {
+    final box = _composerKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return const SizedBox.shrink();
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final overlayBox = overlay.context.findRenderObject() as RenderBox?;
+    if (overlayBox == null || !overlayBox.hasSize) {
+      return const SizedBox.shrink();
+    }
+    final origin = box.localToGlobal(Offset.zero, ancestor: overlayBox);
+    final screen = overlayBox.size;
+    final bottom = screen.height - (origin.dy + box.size.height) + _menuBottom;
+    Widget? menu;
+    double offset = 0;
+    double width = box.size.width;
+    var barrier = true;
+    if (_projectOpen) {
+      offset = 6;
+      width = 272;
+      menu = _projectMenu();
+    } else if (_modelOpen) {
+      offset = 34;
+      width = 292;
+      menu = _modelMenu();
+    } else if (_plusOpen) {
+      offset = 6;
+      width = 158;
+      menu = _plusMenu();
+    } else if (_mentionOpen && !_slashOpen) {
+      width = math.min(box.size.width, 380);
+      menu = TapRegion(
+        onTapOutside: (_) => _dismissMention(),
+        child: _mentionMenu(),
+      );
+      barrier = false;
+    } else if (_slashOpen) {
+      width = box.size.width;
+      menu = _slashMenu();
+      barrier = false;
+    }
+    if (menu == null) return const SizedBox.shrink();
+    return SizedBox(
+      width: screen.width,
+      height: screen.height,
+      child: Stack(
+        children: [
+          if (barrier)
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _closeMenus,
+              ),
+            ),
+          Positioned(
+            left: origin.dx + offset,
+            bottom: bottom,
+            width: width,
+            child: Material(type: MaterialType.transparency, child: menu),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1391,6 +2111,18 @@ class _HubComposerState extends State<HubComposer> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (_attachedPaths.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var i = 0; i < _attachedPaths.length; i++)
+                    _attachmentChip(_attachedPaths[i], i),
+                ],
+              ),
+            ),
           Shortcuts(
             shortcuts: const {
               SingleActivator(LogicalKeyboardKey.enter): _SendIntent(),
@@ -1427,14 +2159,16 @@ class _HubComposerState extends State<HubComposer> {
                         style: hubText(14, color: HubColors.textBody),
                         cursorColor: HubColors.text,
                         cursorWidth: 1.5,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) {
+                          applyArrowAutocorrect(_controller);
+                          if (_mentionDismissed) _mentionDismissed = false;
+                          setState(() {});
+                        },
                         onSubmitted: (_) => _send(),
                         decoration: InputDecoration(
                           isDense: true,
                           filled: false,
-                          hintText: _attached.isEmpty
-                              ? appL10n(context).composerHint
-                              : appL10n(context).askAboutAttached(_attached),
+                          hintText: appL10n(context).composerHint,
                           hintStyle: hubText(14, color: HubColors.textFaint),
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
@@ -1513,6 +2247,82 @@ class _HubComposerState extends State<HubComposer> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _attachmentChip(String path, int index) {
+    final clean = path.replaceAll('\\', '/');
+    final parts = clean.split('/').where((part) => part.isNotEmpty).toList();
+    final base = parts.isEmpty ? clean : parts.last;
+    final dot = base.lastIndexOf('.');
+    final hasExt = dot > 0 && dot < base.length - 1;
+    final ext = hasExt ? base.substring(dot + 1).toUpperCase() : 'FILE';
+    final badge = ext.length > 3 ? ext.substring(0, 3) : ext;
+    final name = hasExt ? base.substring(0, dot) : base;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          constraints: const BoxConstraints(maxWidth: 220),
+          margin: const EdgeInsets.only(top: 4, right: 4),
+          padding: const EdgeInsets.fromLTRB(5, 4, 10, 4),
+          decoration: BoxDecoration(
+            color: HubColors.cardHi,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: HubColors.borderHi),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: HubColors.selected,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  badge,
+                  style: hubText(
+                    9,
+                    weight: FontWeight.w600,
+                    color: HubColors.textBody,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: hubText(12.5, color: HubColors.textBody),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Positioned(
+          top: 0,
+          right: 0,
+          child: GestureDetector(
+            onTap: () => setState(() => _attachedPaths.removeAt(index)),
+            child: Container(
+              width: 16,
+              height: 16,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: HubColors.menu,
+                shape: BoxShape.circle,
+                border: Border.all(color: HubColors.borderHi),
+              ),
+              child: Icon(Icons.close, size: 10, color: HubColors.textDim),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1598,7 +2408,9 @@ class _HubComposerState extends State<HubComposer> {
       },
       child: Semantics(
         button: true,
-        label: appL10n(context).modelSemantics(state.selectedModel.label),
+        label: appL10n(
+          context,
+        ).modelSemantics(modelQualifiedName(state.selectedModel)),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
@@ -1617,8 +2429,16 @@ class _HubComposerState extends State<HubComposer> {
                   Icon(Icons.auto_awesome, size: 14, color: HubColors.accent),
                   const SizedBox(width: 6),
                   Text(
-                    state.selectedModel.label,
-                    style: hubText(13, color: HubColors.textDim),
+                    '${modelProviderName(state.selectedModel)}/',
+                    style: hubText(12, color: HubColors.textFaint),
+                  ),
+                  Flexible(
+                    child: Text(
+                      state.selectedModel.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: hubText(13, color: HubColors.textDim),
+                    ),
                   ),
                   const SizedBox(width: 5),
                   Icon(Icons.expand_more, size: 14, color: HubColors.textFaint),
@@ -1662,66 +2482,22 @@ class _HubComposerState extends State<HubComposer> {
         )
         .toList();
     if (items.isEmpty) return const SizedBox.shrink();
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: _menuBottom,
-      child: HubMenu(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 292),
-          child: ListView(
-            shrinkWrap: true,
-            padding: EdgeInsets.zero,
-            children: [
-              for (final item in items)
-                _menuItem(
-                  _iconFor(item.$3),
-                  item.$1,
-                  () => _insertCommand(item.$1),
-                  trailing: Text(
-                    item.$2,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: hubText(12, color: HubColors.textFaint),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _mentionMenu() {
-    final options = <(IconData, String, String)>[
-      (Icons.rule, 'Rules', 'Browse rules'),
-      (Icons.forum_outlined, 'Conversation', 'Search conversations'),
-    ];
-    final filtered = options
-        .where(
-          (o) =>
-              _mentionQuery.isEmpty ||
-              o.$2.toLowerCase().contains(_mentionQuery),
-        )
-        .toList();
-    if (filtered.isEmpty) return const SizedBox.shrink();
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: _menuBottom,
-      child: HubMenu(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    return HubMenu(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 292),
+        child: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
           children: [
-            for (final option in filtered)
+            for (final item in items)
               _menuItem(
-                option.$1,
-                option.$2,
-                () {
-                  _focus.requestFocus();
-                },
+                _iconFor(item.$3),
+                item.$1,
+                () => _insertCommand(item.$1),
                 trailing: Text(
-                  option.$3,
+                  item.$2,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: hubText(12, color: HubColors.textFaint),
                 ),
               ),
@@ -1731,46 +2507,77 @@ class _HubComposerState extends State<HubComposer> {
     );
   }
 
+  Widget _mentionMenu() {
+    final query = _mentionQuery;
+    final files = _mentionFiles
+        .where((path) => query.isEmpty || path.toLowerCase().contains(query))
+        .take(10)
+        .toList();
+    final hasWorkspace = widget.state.settings.workspacePath.trim().isNotEmpty;
+    return HubMenu(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 196),
+        child: files.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Text(
+                  hasWorkspace
+                      ? 'No matching workspace files.'
+                      : 'Set a workspace to mention files.',
+                  style: hubText(12, color: HubColors.textFaint),
+                ),
+              )
+            : ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                children: [
+                  for (final path in files)
+                    _menuItem(
+                      Icons.insert_drive_file_outlined,
+                      path,
+                      () => _insertMention(path),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+
   Widget _plusMenu() {
-    return Positioned(
-      left: 6,
-      bottom: _menuBottom,
-      child: HubMenu(
-        width: 158,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            HubMenuHeader(appL10n(context).addContextMenu),
-            _menuItem(
-              Icons.attach_file,
-              appL10n(context).filesLabel,
-              _pickFiles,
-            ),
-            _menuItem(
-              Icons.folder_outlined,
-              appL10n(context).folderLabel,
-              _pickFiles,
-            ),
-            _menuItem(
-              Icons.alternate_email,
-              appL10n(context).mentionsLabel,
-              () {
-                _controller.text = '@';
-                _controller.selection = const TextSelection.collapsed(
-                  offset: 1,
-                );
-                _focus.requestFocus();
-                setState(() => _plusOpen = false);
-              },
-            ),
-            _menuItem(Icons.bolt_outlined, appL10n(context).actionsLabel, () {
-              _controller.text = '/';
-              _controller.selection = const TextSelection.collapsed(offset: 1);
-              _focus.requestFocus();
-              setState(() => _plusOpen = false);
-            }),
-          ],
-        ),
+    return HubMenu(
+      width: 158,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          HubMenuHeader(appL10n(context).addContextMenu),
+          _menuItem(Icons.attach_file, appL10n(context).filesLabel, _pickFiles),
+          _menuItem(
+            Icons.folder_outlined,
+            appL10n(context).folderLabel,
+            _pickFolder,
+          ),
+          _menuItem(
+            Icons.alternate_email,
+            appL10n(context).mentionsLabel,
+            _startMention,
+          ),
+          _menuItem(Icons.bolt_outlined, appL10n(context).actionsLabel, () {
+            final text = _controller.text;
+            final selection = _controller.selection;
+            final start = selection.isValid ? selection.start : text.length;
+            final end = selection.isValid ? selection.end : text.length;
+            _controller.value = TextEditingValue(
+              text: '${text.substring(0, start)}/${text.substring(end)}',
+              selection: TextSelection.collapsed(offset: start + 1),
+            );
+            _focus.requestFocus();
+            _closeMenus();
+            setState(() {});
+          }),
+        ],
       ),
     );
   }
@@ -1778,82 +2585,70 @@ class _HubComposerState extends State<HubComposer> {
   Widget _modelMenu() {
     final state = widget.state;
     final models = state.models;
-    return Positioned(
-      left: 34,
-      bottom: _menuBottom,
-      child: HubMenu(
-        width: 208,
-        child: StatefulBuilder(
-          builder: (context, setMenu) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              HubMenuHeader(
-                appL10n(context).modelLabel,
-                trailing: HubIconButton(
-                  icon: Icons.refresh,
-                  size: 13,
-                  box: 22,
-                  tooltip: appL10n(context).refreshModels,
-                  onTap: () => state.refreshModels(),
-                ),
+    return HubMenu(
+      width: 292,
+      child: StatefulBuilder(
+        builder: (context, setMenu) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HubMenuHeader(
+              appL10n(context).modelLabel,
+              trailing: HubIconButton(
+                icon: Icons.refresh,
+                size: 13,
+                box: 22,
+                tooltip: appL10n(context).refreshModels,
+                onTap: () => state.refreshModels(),
               ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 300),
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero,
-                  children: [
-                    for (final model in models)
-                      HubRow(
-                        label: model.label,
-                        height: 32,
-                        selected: state.selectedModel.label == model.label,
-                        trailingWidget: state.selectedModel.label == model.label
-                            ? Icon(
-                                Icons.check,
-                                size: 14,
-                                color: HubColors.textBody,
-                              )
-                            : null,
-                        onTap: () {
-                          state.selectModel(model);
-                          setMenu(() {});
-                          setState(() => _modelOpen = false);
-                        },
-                      ),
-                  ],
-                ),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 300),
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                children: [
+                  for (final model in models)
+                    _ModelMenuRow(
+                      model: model,
+                      selected: state.selectedModel.label == model.label,
+                      onTap: () {
+                        state.selectModel(model);
+                        setMenu(() {});
+                        setState(() => _modelOpen = false);
+                      },
+                    ),
+                ],
               ),
-              const HubMenuDivider(),
-              _menuItem(
-                Icons.open_in_new,
-                appL10n(context).viewUsage,
-                () {
-                  setState(() => _modelOpen = false);
-                  widget.onOpenSettings?.call(3);
-                },
-                trailing: Icon(
-                  Icons.chevron_right,
-                  size: 14,
-                  color: HubColors.textFaint,
-                ),
+            ),
+            const HubMenuDivider(),
+            _menuItem(
+              Icons.open_in_new,
+              appL10n(context).viewUsage,
+              () {
+                setState(() => _modelOpen = false);
+                widget.onOpenSettings?.call(3);
+              },
+              trailing: Icon(
+                Icons.chevron_right,
+                size: 14,
+                color: HubColors.textFaint,
               ),
-              _menuItem(
-                Icons.key_outlined,
-                appL10n(context).setApiKey,
-                () {
-                  setState(() => _modelOpen = false);
-                  unawaited(_setApiKey());
-                },
-                trailing: _apiKeyMissing(state)
-                    ? Text(
-                        appL10n(context).missingLabel,
-                        style: hubText(11, color: HubColors.red),
-                      )
-                    : null,
-              ),
-            ],
-          ),
+            ),
+            _menuItem(
+              Icons.key_outlined,
+              appL10n(context).setApiKey,
+              () {
+                setState(() => _modelOpen = false);
+                unawaited(_setApiKey());
+              },
+              trailing: _apiKeyMissing(state)
+                  ? Text(
+                      appL10n(context).missingLabel,
+                      style: hubText(11, color: HubColors.red),
+                    )
+                  : null,
+            ),
+          ],
         ),
       ),
     );
@@ -1884,49 +2679,40 @@ class _HubComposerState extends State<HubComposer> {
   Widget _projectMenu() {
     final state = widget.state;
     final project = state.activeProject;
-    return Positioned(
-      left: 6,
-      bottom: _menuBottom,
-      child: HubMenu(
-        width: 272,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            HubMenuHeader(appL10n(context).projectLabel),
+    return HubMenu(
+      width: 272,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          HubMenuHeader(appL10n(context).projectLabel),
+          _menuItem(Icons.computer, appL10n(context).thisComputer, () {
+            state.clearActiveProject();
+            setState(() => _projectOpen = false);
+          }, selected: project == null && state.settings.workspacePath.isEmpty),
+          for (final item in state.projects)
             _menuItem(
-              Icons.computer,
-              appL10n(context).thisComputer,
+              item.archived
+                  ? Icons.inventory_2_outlined
+                  : Icons.folder_outlined,
+              item.name,
               () {
-                state.clearActiveProject();
+                state.selectProject(item.id);
                 setState(() => _projectOpen = false);
               },
-              selected: project == null && state.settings.workspacePath.isEmpty,
+              selected: item.id == state.settings.activeProjectId,
             ),
-            for (final item in state.projects)
-              _menuItem(
-                item.archived
-                    ? Icons.inventory_2_outlined
-                    : Icons.folder_outlined,
-                item.name,
-                () {
-                  state.selectProject(item.id);
-                  setState(() => _projectOpen = false);
-                },
-                selected: item.id == state.settings.activeProjectId,
-              ),
-            const HubMenuDivider(),
-            _menuItem(Icons.add, appL10n(context).openFolderEllipsis, () async {
-              setState(() => _projectOpen = false);
-              final folder = await showDialog<String>(
-                context: context,
-                builder: (context) => _FolderDialog(state: state),
-              );
-              if (folder != null && folder.trim().isNotEmpty) {
-                state.addProject('', folder.trim());
-              }
-            }),
-          ],
-        ),
+          const HubMenuDivider(),
+          _menuItem(Icons.add, appL10n(context).openFolderEllipsis, () async {
+            setState(() => _projectOpen = false);
+            final folder = await showDialog<String>(
+              context: context,
+              builder: (context) => _FolderDialog(state: state),
+            );
+            if (folder != null && folder.trim().isNotEmpty) {
+              state.addProject('', folder.trim());
+            }
+          }),
+        ],
       ),
     );
   }
@@ -2218,6 +3004,79 @@ class _CodeFence extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Model picker row with the provider name shown on the left as
+/// `Provider/model`.
+class _ModelMenuRow extends StatefulWidget {
+  final ModelInfo model;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ModelMenuRow({
+    required this.model,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  State<_ModelMenuRow> createState() => _ModelMenuRowState();
+}
+
+class _ModelMenuRowState extends State<_ModelMenuRow> {
+  bool _hover = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = hubMotion(context, 120);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() {
+        _hover = false;
+        _pressed = false;
+      }),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        child: AnimatedContainer(
+          duration: motion,
+          curve: Curves.easeOut,
+          height: 32,
+          margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: _pressed || widget.selected
+                ? HubColors.selected
+                : (_hover ? HubColors.hover : Colors.transparent),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(
+            children: [
+              Text(
+                '${modelProviderName(widget.model)}/',
+                style: hubText(11.5, color: HubColors.textFaint),
+              ),
+              Expanded(
+                child: Text(
+                  widget.model.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: hubText(13.5, color: HubColors.textBody),
+                ),
+              ),
+              if (widget.selected)
+                Icon(Icons.check, size: 14, color: HubColors.textBody),
+            ],
+          ),
+        ),
       ),
     );
   }

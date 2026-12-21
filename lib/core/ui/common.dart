@@ -185,3 +185,27 @@ class CodeBlock extends StatelessWidget {
     );
   }
 }
+
+/// Collapses a just-typed `-->` (or `--->`) into `->` at the caret so prompt
+/// text gets the arrow form whether one or two dashes were typed. A single
+/// `->` is left as it is.
+void applyArrowAutocorrect(TextEditingController controller) {
+  final value = controller.value;
+  final selection = value.selection;
+  if (!selection.isValid || !selection.isCollapsed) return;
+  final text = value.text;
+  final cursor = selection.baseOffset;
+  if (cursor < 3 || cursor > text.length) return;
+  if (text[cursor - 1] != '>' || text[cursor - 2] != '-') return;
+  if (text[cursor - 3] != '-') return;
+  var start = cursor - 2;
+  while (start > 0 && text[start - 1] == '-') {
+    start--;
+  }
+  final next = text.replaceRange(start, cursor, '->');
+  controller.value = value.copyWith(
+    text: next,
+    selection: TextSelection.collapsed(offset: start + 2),
+    composing: TextRange.empty,
+  );
+}

@@ -2,14 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:antigravity_flutter/core/services/gateway.dart';
 import 'package:antigravity_flutter/core/services/llm.dart';
 import 'package:antigravity_flutter/core/services/sandbox.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
 import 'package:antigravity_flutter/core/state/app_state.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// A scripted provider: one list of events per model turn.
 class ScriptedClient implements LlmClient {
@@ -189,7 +188,7 @@ void main() {
         await state.send('Say hello');
 
         expect(scripted.models, [
-          'Gemini 3 Pro',
+          kFreeAiDefaultModelLabel,
           'GPT-4o mini',
           'Gemini 3 Flash',
         ]);
@@ -213,7 +212,7 @@ void main() {
       state.setModelFallbackChain(['GPT-4o mini']);
       await state.send('Say hello');
 
-      expect(scripted.models, ['Gemini 3 Pro', 'GPT-4o mini']);
+      expect(scripted.models, [kFreeAiDefaultModelLabel, 'GPT-4o mini']);
       expect(state.streaming, isFalse);
       final last = state.current!.messages.last;
       expect(last.isError, isTrue);

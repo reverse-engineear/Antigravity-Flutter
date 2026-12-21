@@ -267,5 +267,20 @@
         "type": "String"
       }
     }
-  }
+  },
+  "copyMessage": "Copiar mensaje",
+  "undoToHere": "Deshacer hasta aquí",
+  "undoToThisPoint": "Deshacer hasta este punto",
+  "confirmUndo": "Confirmar deshacer",
+  "confirm": "Confirmar",
+  "undoWillRestoreWorkspace": "Deshacer restaura todo el espacio de trabajo a su estado en este punto.",
+  "undoWillChangeFiles": "Confirmar esta acción de deshacer realizará los siguientes cambios:",
+  "undoNoCodeChanges": "Esta acción de deshacer no realizará cambios en el código.",
+  "undoFilesWarning": "Los archivos siguientes fueron modificados por el agente y se revertirán, pero otros archivos también pueden verse afectados si el espacio de trabajo cambió por otros motivos (p. ej., una sincronización) mientras tanto.",
+  "undoCannotSending": "No se puede revertir un mensaje que se está enviando",
+  "undoCannotRunning": "No se puede revertir un mensaje enviado mientras el agente se estaba ejecutando",
+  "undoCannotMessage": "No se puede revertir este mensaje",
+  "create": "Crear",
+  "modified": "Modificado",
+  "undoComplete": "Deshecho hasta este punto"
 }

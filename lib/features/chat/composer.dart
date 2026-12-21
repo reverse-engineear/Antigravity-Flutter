@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/services/attachments.dart';
-import '../../core/services/diagnostics.dart';
 import '../../core/services/commands.dart';
+import '../../core/services/diagnostics.dart';
 import '../../core/services/workspace_fs.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
@@ -153,12 +153,14 @@ class _ComposerState extends State<Composer> {
   }
 
   void _onChanged(String value) {
+    applyArrowAutocorrect(_controller);
     setState(() {});
+    final text = _controller.text;
     final selection = _controller.selection;
     if (!selection.isValid || !selection.isCollapsed) return;
     final cursor = selection.start;
-    if (cursor <= 0 || cursor > value.length) return;
-    if (value[cursor - 1] == '@') {
+    if (cursor <= 0 || cursor > text.length) return;
+    if (text[cursor - 1] == '@') {
       _mention(trigger: cursor - 1);
     }
   }

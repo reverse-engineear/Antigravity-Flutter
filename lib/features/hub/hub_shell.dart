@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/services/browser.dart';
@@ -132,101 +133,186 @@ class _HubShellState extends State<HubShell> {
         backgroundColor: HubColors.chrome,
         body: Stack(
           children: [
-            Column(
+            Row(
               children: [
-                _TitleBar(
-                  state: state,
-                  sidebarOpen: _sidebarOpen,
-                  onToggleSidebar: () =>
-                      setState(() => _sidebarOpen = !_sidebarOpen),
-                  onTogglePanel: () => setState(() {
-                    _rightPanelOpen = !_rightPanelOpen;
-                    _sideTab = null;
-                  }),
-                  onNewConversation: () => _newConversation(state),
-                  onSearch: () => showSearchPanel(context, state),
-                  onOpenSettings: _openSettings,
-                  onBack: () => _stepConversation(state, -1),
-                  onForward: () => _stepConversation(state, 1),
-                  showBrowserTabs:
-                      _rightPanelOpen && _sideTab == _SideTab.browser,
-                ),
+                if (_sidebarOpen)
+                  _Sidebar(
+                    state: state,
+                    automationsOpen: _automationsOpen,
+                    onNewConversation: () => _newConversation(state),
+                    onAutomations: () => setState(() {
+                      _automationsOpen = true;
+                      _settingsOpen = false;
+                    }),
+                    onPlugins: () =>
+                        _openSettings(HubSettingsModal.tabIndex('Plugins')),
+                    onSettings: () => _openSettings(0),
+                    onSelect: (c) => _select(state, c),
+                    onToggleSidebar: () =>
+                        setState(() => _sidebarOpen = !_sidebarOpen),
+                    onSearch: () => showSearchPanel(context, state),
+                  ),
                 Expanded(
-                  child: Row(
-                    children: [
-                      if (_sidebarOpen)
-                        _Sidebar(
-                          state: state,
-                          automationsOpen: _automationsOpen,
-                          onNewConversation: () => _newConversation(state),
-                          onAutomations: () => setState(() {
-                            _automationsOpen = true;
-                            _settingsOpen = false;
-                          }),
-                          onPlugins: () => _openSettings(
-                            HubSettingsModal.tabIndex('Plugins'),
-                          ),
-                          onSettings: () => _openSettings(0),
-                          onSelect: (c) => _select(state, c),
-                          onToggleSidebar: () =>
-                              setState(() => _sidebarOpen = !_sidebarOpen),
-                        ),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(1, 0, 7, 8),
-                          child: Container(
-                            clipBehavior: Clip.antiAlias,
-                            decoration: BoxDecoration(
-                              color: HubColors.panel,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: HubColors.border),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: _automationsOpen
-                                      ? HubAutomations(state: state)
-                                      : HubHome(
-                                          state: state,
-                                          conversationMode: true,
-                                          onOpenSettings: _openSettings,
-                                        ),
-                                ),
-                                if (_rightPanelOpen) ...[
-                                  SizedBox(
-                                    width: 574,
-                                    child: _SidePanel(
-                                      state: state,
-                                      tab: _sideTab,
-                                      onTab: (tab) => setState(() {
-                                        _sideTab = _sideTab == tab ? null : tab;
-                                      }),
-                                      onPlugins: () => _openSettings(
-                                        HubSettingsModal.tabIndex('Plugins'),
-                                      ),
-                                      onClose: () => setState(() {
-                                        _rightPanelOpen = false;
-                                        _sideTab = null;
-                                      }),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 4, 7, 8),
+                    child: Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: HubColors.panel,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: HubColors.border),
                       ),
-                    ],
+                      child: Column(
+                        children: [
+                          _TitleBar(
+                            state: state,
+                            sidebarOpen: _sidebarOpen,
+                            onToggleSidebar: () =>
+                                setState(() => _sidebarOpen = !_sidebarOpen),
+                            onTogglePanel: () => setState(() {
+                              _rightPanelOpen = !_rightPanelOpen;
+                              _sideTab = null;
+                            }),
+                            onNewConversation: () => _newConversation(state),
+                            onSearch: () => showSearchPanel(context, state),
+                            onOpenSettings: _openSettings,
+                            showBrowserTabs:
+                                _rightPanelOpen && _sideTab == _SideTab.browser,
+                          ),
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final panelWidth =
+                                    (constraints.maxWidth * 0.6703).clamp(
+                                      380.0,
+                                      900.0,
+                                    );
+                                return Row(
+                                  children: [
+                                    Expanded(
+                                      child: AnimatedSwitcher(
+                                        duration: hubMotion(context, 180),
+                                        switchInCurve: Curves.easeOutCubic,
+                                        switchOutCurve: Curves.easeInCubic,
+                                        transitionBuilder: (child, animation) {
+                                          final curved = CurvedAnimation(
+                                            parent: animation,
+                                            curve: Curves.easeOutCubic,
+                                          );
+                                          return FadeTransition(
+                                            opacity: curved,
+                                            child: SlideTransition(
+                                              position: Tween<Offset>(
+                                                begin: const Offset(0.015, 0),
+                                                end: Offset.zero,
+                                              ).animate(curved),
+                                              child: child,
+                                            ),
+                                          );
+                                        },
+                                        child: _automationsOpen
+                                            ? HubAutomations(
+                                                key: const ValueKey(
+                                                  'automations',
+                                                ),
+                                                state: state,
+                                              )
+                                            : HubHome(
+                                                key: const ValueKey('hub-home'),
+                                                state: state,
+                                                conversationMode: true,
+                                                onOpenSettings: _openSettings,
+                                              ),
+                                      ),
+                                    ),
+                                    AnimatedSwitcher(
+                                      duration: hubMotion(context, 220),
+                                      switchInCurve: Curves.easeOutCubic,
+                                      switchOutCurve: Curves.easeInCubic,
+                                      transitionBuilder: (child, animation) {
+                                        final curved = CurvedAnimation(
+                                          parent: animation,
+                                          curve: Curves.easeOutCubic,
+                                        );
+                                        return SizeTransition(
+                                          axis: Axis.horizontal,
+                                          axisAlignment: -1,
+                                          sizeFactor: curved,
+                                          child: FadeTransition(
+                                            opacity: curved,
+                                            child: child,
+                                          ),
+                                        );
+                                      },
+                                      child: _rightPanelOpen
+                                          ? SizedBox(
+                                              key: const ValueKey(
+                                                'side-panel-open',
+                                              ),
+                                              width: panelWidth,
+                                              child: _SidePanel(
+                                                state: state,
+                                                tab: _sideTab,
+                                                onTab: (tab) => setState(() {
+                                                  _sideTab = _sideTab == tab
+                                                      ? null
+                                                      : tab;
+                                                }),
+                                                onPlugins: () => _openSettings(
+                                                  HubSettingsModal.tabIndex(
+                                                    'Plugins',
+                                                  ),
+                                                ),
+                                                onClose: () => setState(() {
+                                                  _rightPanelOpen = false;
+                                                  _sideTab = null;
+                                                }),
+                                              ),
+                                            )
+                                          : const SizedBox(
+                                              key: ValueKey(
+                                                'side-panel-closed',
+                                              ),
+                                            ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-            if (_settingsOpen)
-              HubSettingsModal(
-                state: state,
-                initialTab: _settingsTab,
-                onClose: () => setState(() => _settingsOpen = false),
-              ),
+            AnimatedSwitcher(
+              duration: hubMotion(context, 180),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) {
+                final curved = CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeOutCubic,
+                );
+                return FadeTransition(
+                  opacity: curved,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.97, end: 1).animate(curved),
+                    child: child,
+                  ),
+                );
+              },
+              child: _settingsOpen
+                  ? HubSettingsModal(
+                      key: const ValueKey('hub-settings-open'),
+                      state: state,
+                      initialTab: _settingsTab,
+                      onClose: () => setState(() => _settingsOpen = false),
+                    )
+                  : const SizedBox.shrink(key: ValueKey('hub-settings-closed')),
+            ),
           ],
         ),
       ),
@@ -243,6 +329,7 @@ class _Sidebar extends StatelessWidget {
   final VoidCallback onSettings;
   final ValueChanged<Conversation> onSelect;
   final VoidCallback onToggleSidebar;
+  final VoidCallback onSearch;
 
   const _Sidebar({
     required this.state,
@@ -253,13 +340,18 @@ class _Sidebar extends StatelessWidget {
     required this.onSettings,
     required this.onSelect,
     required this.onToggleSidebar,
+    required this.onSearch,
   });
 
   @override
   Widget build(BuildContext context) {
-    final conversations = state.conversations
-        .where((c) => c.messages.isNotEmpty)
-        .toList();
+    final conversations =
+        state.conversations.where((c) => c.messages.isNotEmpty).toList()
+          ..sort((a, b) {
+            if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+            if (a.archived != b.archived) return a.archived ? 1 : -1;
+            return b.updatedAt.compareTo(a.updatedAt);
+          });
     return Container(
       width: 256,
       color: HubColors.sidebar,
@@ -267,7 +359,29 @@ class _Sidebar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+            child: Row(
+              children: [
+                HubIconButton(
+                  icon: Icons.view_sidebar_outlined,
+                  size: 15,
+                  box: 26,
+                  tooltip: appL10n(context).hideSidebar,
+                  onTap: onToggleSidebar,
+                ),
+                const Spacer(),
+                HubIconButton(
+                  icon: Icons.search,
+                  size: 15,
+                  box: 26,
+                  tooltip: 'Search conversations',
+                  onTap: onSearch,
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
             child: GestureDetector(
               onTap: onNewConversation,
               child: Container(
@@ -356,6 +470,7 @@ class _Sidebar extends StatelessWidget {
             ),
           if (conversations.isNotEmpty)
             _SessionSection(
+              state: state,
               conversations: conversations,
               currentId: state.current?.id,
               onSelect: onSelect,
@@ -389,11 +504,13 @@ class _Sidebar extends StatelessWidget {
 }
 
 class _SessionSection extends StatefulWidget {
+  final AppState state;
   final List<Conversation> conversations;
   final String? currentId;
   final ValueChanged<Conversation> onSelect;
 
   const _SessionSection({
+    required this.state,
     required this.conversations,
     required this.currentId,
     required this.onSelect,
@@ -454,12 +571,13 @@ class _SessionSectionState extends State<_SessionSection> {
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
               children: [
                 for (final conversation in visible)
-                  HubRow(
-                    label: conversation.title,
-                    height: 30,
-                    trailing: _relativeTime(conversation.updatedAt),
+                  _ConversationRow(
+                    key: ValueKey('conversation-row-${conversation.id}'),
+                    state: widget.state,
+                    conversation: conversation,
                     selected: conversation.id == widget.currentId,
-                    onTap: () => widget.onSelect(conversation),
+                    relativeTime: _relativeTime(conversation.updatedAt),
+                    onSelect: () => widget.onSelect(conversation),
                   ),
                 if (hidden > 0)
                   Padding(
@@ -476,6 +594,470 @@ class _SessionSectionState extends State<_SessionSection> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Sidebar conversation row with hover actions and the Antigravity 3-dot menu.
+class _ConversationRow extends StatefulWidget {
+  final AppState state;
+  final Conversation conversation;
+  final bool selected;
+  final String relativeTime;
+  final VoidCallback onSelect;
+
+  const _ConversationRow({
+    super.key,
+    required this.state,
+    required this.conversation,
+    required this.selected,
+    required this.relativeTime,
+    required this.onSelect,
+  });
+
+  @override
+  State<_ConversationRow> createState() => _ConversationRowState();
+}
+
+class _ConversationRowState extends State<_ConversationRow> {
+  bool _hover = false;
+  final MenuController _menu = MenuController();
+
+  MenuStyle get _menuStyle => MenuStyle(
+    backgroundColor: WidgetStatePropertyAll(HubColors.menu),
+    surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+    elevation: const WidgetStatePropertyAll(14),
+    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 4)),
+    shape: WidgetStatePropertyAll(
+      RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: HubColors.borderHi),
+      ),
+    ),
+  );
+
+  ButtonStyle _itemStyle({Color? color}) => ButtonStyle(
+    foregroundColor: WidgetStatePropertyAll(color ?? HubColors.textBody),
+    backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+    overlayColor: WidgetStateProperty.resolveWith(
+      (states) =>
+          states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.focused)
+          ? HubColors.hover
+          : null,
+    ),
+    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
+    minimumSize: const WidgetStatePropertyAll(Size(204, 32)),
+    maximumSize: const WidgetStatePropertyAll(Size(320, 32)),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    visualDensity: VisualDensity.compact,
+    textStyle: WidgetStatePropertyAll(
+      hubText(12.5, color: color ?? HubColors.textBody),
+    ),
+  );
+
+  Widget _menuRow(IconData icon, String label, VoidCallback onTap) {
+    return MenuItemButton(
+      onPressed: () {
+        _menu.close();
+        onTap();
+      },
+      style: _itemStyle(),
+      leadingIcon: Icon(icon, size: 14, color: HubColors.textDim),
+      child: Text(label, style: hubText(12.5, color: HubColors.textBody)),
+    );
+  }
+
+  Widget _submenu(
+    BuildContext context,
+    IconData icon,
+    String label,
+    List<Widget> children,
+  ) {
+    return SubmenuButton(
+      style: _itemStyle(),
+      menuStyle: _menuStyle,
+      leadingIcon: Icon(icon, size: 14, color: HubColors.textDim),
+      submenuIcon: WidgetStatePropertyAll(
+        Icon(Icons.chevron_right, size: 14, color: HubColors.textDim),
+      ),
+      menuChildren: children,
+      child: Text(label, style: hubText(12.5, color: HubColors.textBody)),
+    );
+  }
+
+  Widget _divider() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Divider(height: 1, thickness: 1, color: HubColors.border),
+  );
+
+  String get _projectName {
+    final conversation = widget.conversation;
+    final state = widget.state;
+    final path = conversation.workspace.trim().isNotEmpty
+        ? conversation.workspace.trim()
+        : state.settings.workspacePath.trim();
+    for (final project in state.settings.projects) {
+      if (project.path.trim() == path && project.name.trim().isNotEmpty) {
+        return project.name;
+      }
+    }
+    final clean = path.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+    if (clean.isEmpty) return '';
+    final slash = clean.lastIndexOf('/');
+    return slash >= 0 && slash < clean.length - 1
+        ? clean.substring(slash + 1)
+        : clean;
+  }
+
+  void _snack(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(message, style: const TextStyle(fontSize: 12)),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void _copy(String text, String label) {
+    if (text.trim().isEmpty) {
+      _snack('Nothing to copy');
+      return;
+    }
+    Clipboard.setData(ClipboardData(text: text));
+    _snack('Copied $label');
+  }
+
+  Future<void> _rename() async {
+    var value = widget.conversation.title;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => HubDialog(
+        title: 'Rename conversation',
+        children: [
+          TextFormField(
+            initialValue: widget.conversation.title,
+            autofocus: true,
+            style: hubText(13),
+            decoration: InputDecoration(
+              hintText: 'Title',
+              hintStyle: hubText(12.5, color: HubColors.textFaint),
+              filled: true,
+              fillColor: HubColors.input,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: HubColors.borderHi),
+              ),
+            ),
+            onChanged: (next) => value = next,
+            onFieldSubmitted: (next) => Navigator.of(dialogContext).pop(next),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: appL10n(context).cancel,
+            onTap: () => Navigator.of(dialogContext).pop(),
+          ),
+          HubPrimaryButton(
+            label: appL10n(context).rename,
+            onTap: () => Navigator.of(dialogContext).pop(value),
+          ),
+        ],
+      ),
+    );
+    if (result != null && result.trim().isNotEmpty && mounted) {
+      widget.state.renameConversation(widget.conversation.id, result);
+    }
+  }
+
+  Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => HubDialog(
+        title: 'Delete conversation',
+        subtitle: 'Are you sure? This action cannot be undone.',
+        children: [
+          Text(
+            widget.conversation.title,
+            style: hubText(13, color: HubColors.textBody),
+          ),
+        ],
+        actions: [
+          HubGhostButton(
+            label: appL10n(context).cancel,
+            onTap: () => Navigator.of(dialogContext).pop(false),
+          ),
+          HubPrimaryButton(
+            label: appL10n(context).delete,
+            onTap: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      widget.state.deleteConversation(widget.conversation.id);
+    }
+  }
+
+  void _fork({String suffix = ' (fork)', String? workspace}) {
+    final copy = widget.state.forkConversation(
+      widget.conversation.id,
+      title: '${widget.conversation.title}$suffix',
+      workspace: workspace,
+    );
+    if (copy == null) {
+      _snack('Could not fork conversation');
+      return;
+    }
+    _snack('Forked conversation');
+  }
+
+  Future<void> _forkWorktree() async {
+    final state = widget.state;
+    final base = state.settings.workspacePath.trim();
+    String? path;
+    String? error;
+    final hasGit =
+        Directory('$base/.git').existsSync() || File('$base/.git').existsSync();
+    if (base.isNotEmpty && hasGit) {
+      final slug = widget.conversation.title
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-+|-+$'), '');
+      final name = '${slug.isEmpty ? 'conversation' : slug}-fork';
+      final parent = Directory(base).parent.path;
+      final target = '$parent${Platform.pathSeparator}$name';
+      error = await state.addGitWorktree(
+        target,
+        branch: name,
+        createBranch: true,
+      );
+      if (error == null) path = target;
+    }
+    if (!mounted) return;
+    final copy = state.forkConversation(
+      widget.conversation.id,
+      title: '${widget.conversation.title} (worktree)',
+      workspace: path ?? base,
+    );
+    if (copy == null) {
+      _snack('Could not fork conversation');
+      return;
+    }
+    _snack(
+      path != null ? 'Forked in a new git worktree' : 'Forked conversation',
+    );
+  }
+
+  void _split(bool vertical) {
+    final copy = widget.state.forkConversation(
+      widget.conversation.id,
+      title:
+          '${widget.conversation.title} (${vertical ? 'vertical' : 'horizontal'} split)',
+    );
+    if (copy == null) {
+      _snack('Could not split conversation');
+      return;
+    }
+    _snack(
+      vertical
+          ? 'Split conversation vertically'
+          : 'Split conversation horizontally',
+    );
+  }
+
+  List<Widget> _menuChildren(BuildContext context) {
+    final conversation = widget.conversation;
+    final state = widget.state;
+    return [
+      _menuRow(Icons.edit_outlined, 'Rename', _rename),
+      _menuRow(
+        conversation.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+        conversation.pinned ? 'Unpin' : 'Pin',
+        () =>
+            state.setConversationPinned(conversation.id, !conversation.pinned),
+      ),
+      _menuRow(
+        conversation.unread
+            ? Icons.mark_email_read_outlined
+            : Icons.mark_email_unread_outlined,
+        conversation.unread ? 'Mark Read' : 'Mark Unread',
+        () =>
+            state.setConversationUnread(conversation.id, !conversation.unread),
+      ),
+      _divider(),
+      _submenu(context, Icons.content_copy, 'Copy', [
+        _menuRow(
+          Icons.text_fields,
+          'Conversation Name',
+          () => _copy(conversation.title, 'conversation name'),
+        ),
+        _menuRow(
+          Icons.tag,
+          'Conversation ID',
+          () => _copy(conversation.id, 'conversation ID'),
+        ),
+        _menuRow(
+          Icons.folder_outlined,
+          'Project Name',
+          () => _copy(_projectName, 'project name'),
+        ),
+      ]),
+      _submenu(context, Icons.fork_right, 'Fork', [
+        _menuRow(Icons.fork_right, 'Fork Conversation', () => _fork()),
+        _menuRow(
+          Icons.folder_outlined,
+          'Fork in Current Folder',
+          () => _fork(workspace: state.settings.workspacePath),
+        ),
+        _menuRow(
+          Icons.account_tree_outlined,
+          'Fork in New Git Worktree',
+          () => unawaited(_forkWorktree()),
+        ),
+      ]),
+      _submenu(context, Icons.call_split, 'Split', [
+        _menuRow(
+          Icons.vertical_split_outlined,
+          'Split Conversation Vertically',
+          () => _split(true),
+        ),
+        _menuRow(
+          Icons.horizontal_split_outlined,
+          'Split Conversation Horizontally',
+          () => _split(false),
+        ),
+      ]),
+      _divider(),
+      _menuRow(
+        conversation.archived
+            ? Icons.unarchive_outlined
+            : Icons.archive_outlined,
+        conversation.archived ? 'Unarchive' : 'Archive',
+        () => state.setConversationArchived(
+          conversation.id,
+          !conversation.archived,
+        ),
+      ),
+      _menuRow(Icons.delete_outline, 'Delete', () => unawaited(_delete())),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final conversation = widget.conversation;
+    final showActions = _hover || _menu.isOpen;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (conversation.unread) {
+            widget.state.setConversationUnread(conversation.id, false);
+          }
+          widget.onSelect();
+        },
+        child: AnimatedContainer(
+          duration: hubMotion(context, 110),
+          curve: Curves.easeOut,
+          height: 30,
+          margin: const EdgeInsets.only(bottom: 1),
+          padding: const EdgeInsets.only(left: 8, right: 2),
+          decoration: BoxDecoration(
+            color: widget.selected
+                ? HubColors.selected
+                : (_hover ? HubColors.hover : Colors.transparent),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(
+            children: [
+              if (conversation.unread)
+                Container(
+                  width: 6,
+                  height: 6,
+                  margin: const EdgeInsets.only(right: 6),
+                  decoration: BoxDecoration(
+                    color: HubColors.accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              if (conversation.pinned)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Icon(
+                    Icons.push_pin,
+                    size: 11,
+                    color: HubColors.textDim,
+                  ),
+                ),
+              if (conversation.archived)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Icon(
+                    Icons.archive_outlined,
+                    size: 11,
+                    color: HubColors.textFaint,
+                  ),
+                ),
+              Expanded(
+                child: Text(
+                  conversation.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: hubText(
+                    13.5,
+                    color: conversation.archived
+                        ? HubColors.textDim
+                        : HubColors.textBody,
+                  ),
+                ),
+              ),
+              if (showActions)
+                MenuAnchor(
+                  controller: _menu,
+                  useRootOverlay: true,
+                  animated: true,
+                  alignmentOffset: const Offset(0, 4),
+                  style: _menuStyle,
+                  onOpen: () {
+                    if (mounted) setState(() {});
+                  },
+                  onClose: () {
+                    if (mounted) setState(() {});
+                  },
+                  menuChildren: _menuChildren(context),
+                  builder: (context, controller, child) => HubIconButton(
+                    key: ValueKey('conversation-menu-${conversation.id}'),
+                    icon: Icons.more_horiz,
+                    size: 15,
+                    box: 24,
+                    tooltip: 'Conversation actions',
+                    onTap: () {
+                      if (controller.isOpen) {
+                        controller.close();
+                      } else {
+                        controller.open();
+                      }
+                    },
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Text(
+                    widget.relativeTime,
+                    style: hubText(11.5, color: HubColors.textFaint),
+                  ),
+                ),
+              if (showActions) const SizedBox(width: 2),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -870,8 +1452,6 @@ class _TitleBar extends StatelessWidget {
   final VoidCallback onToggleSidebar;
   final VoidCallback onNewConversation;
   final VoidCallback onSearch;
-  final VoidCallback onBack;
-  final VoidCallback onForward;
   final void Function([int tab]) onOpenSettings;
   final bool showBrowserTabs;
 
@@ -883,8 +1463,6 @@ class _TitleBar extends StatelessWidget {
     required this.onNewConversation,
     required this.onSearch,
     required this.onOpenSettings,
-    required this.onBack,
-    required this.onForward,
     this.showBrowserTabs = false,
   });
 
@@ -915,128 +1493,140 @@ class _TitleBar extends StatelessWidget {
     final updateReady =
         state.updatePhase == UpdatePhase.ready ||
         state.updatePhase == UpdatePhase.restart;
+    final appMenu = PopupMenuButton<String>(
+      tooltip: 'Application menu',
+      padding: EdgeInsets.zero,
+      offset: const Offset(0, 30),
+      color: HubColors.menu,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: HubColors.borderHi),
+      ),
+      onSelected: (value) {
+        switch (value) {
+          case 'new':
+            onNewConversation();
+          case 'search':
+            onSearch();
+          case 'settings':
+            onOpenSettings(0);
+          case 'updates':
+            unawaited(state.checkForUpdates());
+            onOpenSettings(HubSettingsModal.tabIndex('Application'));
+        }
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          value: 'new',
+          height: 34,
+          child: Text(
+            appL10n(context).newConversationTitle,
+            style: const TextStyle(fontSize: 12.5),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'search',
+          height: 34,
+          child: const Text(
+            'Search Conversations',
+            style: TextStyle(fontSize: 12.5),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'settings',
+          height: 34,
+          child: Text(
+            appL10n(context).settings,
+            style: const TextStyle(fontSize: 12.5),
+          ),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          enabled: false,
+          height: 30,
+          child: Text(
+            'Version $kAppVersion',
+            style: TextStyle(fontSize: 11.5, color: HubColors.textDim),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'updates',
+          height: 34,
+          child: const Text(
+            'Check for Updates',
+            style: TextStyle(fontSize: 12.5),
+          ),
+        ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: Icon(Icons.more_horiz, size: 16, color: HubColors.textDim),
+      ),
+    );
     return Container(
-      height: 40,
-      color: HubColors.chrome,
+      height: 44,
+      color: Colors.transparent,
+      padding: const EdgeInsets.only(left: 10, right: 4),
       child: Row(
         children: [
-          const SizedBox(width: 8),
-          PopupMenuButton<String>(
-            tooltip: 'Application menu',
-            padding: EdgeInsets.zero,
-            offset: const Offset(0, 34),
-            color: HubColors.menu,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(color: HubColors.borderHi),
+          if (!sidebarOpen) ...[
+            HubIconButton(
+              icon: Icons.view_sidebar_outlined,
+              size: 15,
+              box: 24,
+              tooltip: appL10n(context).showSidebar,
+              onTap: onToggleSidebar,
             ),
-            onSelected: (value) {
-              switch (value) {
-                case 'new':
-                  onNewConversation();
-                case 'search':
-                  onSearch();
-                case 'settings':
-                  onOpenSettings(0);
-                case 'updates':
-                  unawaited(state.checkForUpdates());
-                  onOpenSettings(HubSettingsModal.tabIndex('Application'));
-              }
-            },
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'new',
-                height: 34,
-                child: Text(
-                  appL10n(context).newConversationTitle,
-                  style: const TextStyle(fontSize: 12.5),
-                ),
-              ),
-              PopupMenuItem(
-                value: 'search',
-                height: 34,
-                child: const Text(
-                  'Search Conversations',
-                  style: TextStyle(fontSize: 12.5),
-                ),
-              ),
-              PopupMenuItem(
-                value: 'settings',
-                height: 34,
-                child: Text(
-                  appL10n(context).settings,
-                  style: const TextStyle(fontSize: 12.5),
-                ),
-              ),
-              const PopupMenuDivider(),
-              PopupMenuItem(
-                enabled: false,
-                height: 30,
-                child: Text(
-                  'Version $kAppVersion',
-                  style: TextStyle(fontSize: 11.5, color: HubColors.textDim),
-                ),
-              ),
-              PopupMenuItem(
-                value: 'updates',
-                height: 34,
-                child: const Text(
-                  'Check for Updates',
-                  style: TextStyle(fontSize: 12.5),
-                ),
-              ),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  HubMark(size: 19, color: HubColors.text),
-                  const SizedBox(width: 2),
-                  Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
-                ],
-              ),
+            const SizedBox(width: 2),
+            HubIconButton(
+              icon: Icons.search,
+              size: 15,
+              box: 24,
+              tooltip: 'Search conversations',
+              onTap: onSearch,
             ),
-          ),
-          const SizedBox(width: 4),
-          HubIconButton(
-            icon: Icons.view_sidebar_outlined,
-            size: 16,
-            box: 26,
-            tooltip: sidebarOpen
-                ? appL10n(context).hideSidebar
-                : appL10n(context).showSidebar,
-            onTap: onToggleSidebar,
-          ),
-          const SizedBox(width: 2),
-          HubIconButton(
-            icon: Icons.arrow_back,
-            size: 16,
-            box: 26,
-            tooltip: 'Back',
-            onTap: onBack,
-          ),
-          HubIconButton(
-            icon: Icons.arrow_forward,
-            size: 16,
-            box: 26,
-            tooltip: 'Forward',
-            onTap: onForward,
-          ),
-          HubIconButton(
-            icon: Icons.search,
-            size: 16,
-            box: 26,
-            tooltip: 'Search conversations',
-            onTap: onSearch,
-          ),
-          const SizedBox(width: 8),
+            const SizedBox(width: 6),
+          ],
           Expanded(
-            child: Text(
-              crumb,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: hubText(13.5, color: HubColors.textBody),
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        if (project.isNotEmpty)
+                          TextSpan(
+                            text: project,
+                            style: hubText(13.5, color: HubColors.textBody),
+                          ),
+                        if (project.isNotEmpty && title.isNotEmpty)
+                          TextSpan(
+                            text: '  /  ',
+                            style: hubText(12.5, color: HubColors.textFaint),
+                          ),
+                        if (title.isNotEmpty)
+                          TextSpan(
+                            text: title,
+                            style: hubText(
+                              13.5,
+                              color: HubColors.text,
+                              weight: FontWeight.w600,
+                            ),
+                          ),
+                        if (project.isEmpty && title.isEmpty)
+                          TextSpan(
+                            text: crumb,
+                            style: hubText(13.5, color: HubColors.textBody),
+                          ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                appMenu,
+              ],
             ),
           ),
           if (updateReady)
@@ -1054,7 +1644,7 @@ class _TitleBar extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: const Text(
-                    'Restart to Update \u2192',
+                    'Restart to Update →',
                     style: TextStyle(
                       fontSize: 11.5,
                       color: Colors.white,
@@ -1066,23 +1656,105 @@ class _TitleBar extends StatelessWidget {
             ),
           if (updateReady) const SizedBox(width: 0),
           if (showBrowserTabs) _BrowserTabsStrip(state: state),
-          TokenSpeedBadge(state: state),
-          const SizedBox(width: 2),
+          const SizedBox(width: 4),
+          TokenSpeedBadge(state: state, embedded: true),
+          const SizedBox(width: 10),
+          _ContextUsageIndicator(state: state),
+          const SizedBox(width: 6),
           HubIconButton(
-            icon: Icons.vertical_split_outlined,
-            size: 16,
+            icon: Icons.view_sidebar_outlined,
+            flipIcon: true,
+            size: 17,
             box: 26,
             tooltip: appL10n(context).toggleSidePanel,
             onTap: onTogglePanel,
           ),
-          HubIconButton(
-            icon: Icons.crop_square,
-            size: 14,
-            box: 26,
-            tooltip: appL10n(context).compactWindow,
-          ),
           const SizedBox(width: 4),
         ],
+      ),
+    );
+  }
+}
+
+/// Context-window usage readout for the selected model, mirroring OpenCode's
+/// top-right indicator. The maximum is taken automatically from the model.
+class _ContextUsageIndicator extends StatelessWidget {
+  final AppState state;
+
+  const _ContextUsageIndicator({required this.state});
+
+  static String _compact(int value) {
+    if (value >= 1000000) {
+      final m = value / 1000000;
+      return '${m == m.roundToDouble() ? m.round() : m.toStringAsFixed(1)}M';
+    }
+    if (value >= 1000) {
+      final k = value / 1000;
+      final text = k >= 100 ? k.round().toString() : k.toStringAsFixed(1);
+      return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text}k';
+    }
+    return value.toString();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final used = state.estimatedTokens;
+    final model = state.selectedModel;
+    final max = model.contextTokens > 0 ? model.contextTokens : 0;
+    final fraction = max <= 0 ? 0.0 : (used / max).clamp(0.0, 1.0);
+    final percent = (fraction * 100).round();
+    final color = fraction >= 0.9
+        ? HubColors.red
+        : (fraction >= 0.7 ? HubColors.amber : HubColors.accent);
+    final text = max > 0
+        ? '${_compact(used)} / ${_compact(max)}'
+        : _compact(used);
+    return Tooltip(
+      message:
+          'Context usage: $used / $max tokens ($percent%)\n'
+          'Auto max context: ${model.label} (${_compact(max)} tokens)',
+      decoration: BoxDecoration(
+        color: HubColors.menu,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: HubColors.border),
+      ),
+      textStyle: hubText(11.5),
+      child: Semantics(
+        label: 'Context usage $percent percent, auto max $max tokens',
+        child: Padding(
+          key: const ValueKey('context-usage-indicator'),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: fraction),
+                  duration: hubMotion(context, 220),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, value, _) => CircularProgressIndicator(
+                    value: value,
+                    strokeWidth: 2.2,
+                    backgroundColor: HubColors.borderHi,
+                    valueColor: AlwaysStoppedAnimation<Color>(color),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                text,
+                key: const ValueKey('context-usage-value'),
+                style: hubText(
+                  13,
+                  color: HubColors.textBody,
+                  weight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1302,120 +1974,164 @@ class _SidePanelState extends State<_SidePanel> {
   @override
   Widget build(BuildContext context) {
     if (widget.tab != null) {
-      return _tabBody();
+      return AnimatedSwitcher(
+        duration: hubMotion(context, 160),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.02, 0),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+        child: KeyedSubtree(key: ValueKey(widget.tab), child: _tabBody()),
+      );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 34, 18, 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: HubColors.canvas,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: _focus.hasFocus
-                          ? HubColors.accent
-                          : HubColors.borderHi,
-                      width: _focus.hasFocus ? 1.5 : 1,
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 580),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 34, 18, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: HubColors.canvas,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: _focus.hasFocus
+                              ? HubColors.accent
+                              : HubColors.borderHi,
+                          width: _focus.hasFocus ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const SizedBox(width: 10),
+                          Icon(
+                            Icons.search,
+                            size: 15,
+                            color: HubColors.textDim,
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: TextField(
+                              controller: _search,
+                              focusNode: _focus,
+                              style: hubText(13),
+                              cursorColor: HubColors.text,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                hintText: 'Search or enter a URL',
+                                hintStyle: hubText(
+                                  13,
+                                  color: HubColors.textFaint,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      const SizedBox(width: 10),
-                      Icon(Icons.search, size: 15, color: HubColors.textDim),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: TextField(
-                          controller: _search,
-                          focusNode: _focus,
-                          style: hubText(13),
-                          cursorColor: HubColors.text,
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            border: InputBorder.none,
-                            hintText: 'Search or enter a URL',
-                            hintStyle: hubText(13, color: HubColors.textFaint),
-                          ),
+                  const SizedBox(width: 6),
+                  PopupMenuButton<String>(
+                    tooltip: 'Panel actions',
+                    icon: Icon(
+                      Icons.more_vert,
+                      size: 16,
+                      color: HubColors.textDim,
+                    ),
+                    color: HubColors.menu,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: BorderSide(color: HubColors.borderHi),
+                    ),
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'review':
+                          widget.onTab(_SideTab.review);
+                        case 'terminal':
+                          widget.onTab(_SideTab.terminal);
+                        case 'close':
+                          widget.onClose();
+                      }
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: 'review',
+                        height: 34,
+                        child: Text(
+                          'Review changes',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'terminal',
+                        height: 34,
+                        child: Text(
+                          'Terminal',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'close',
+                        height: 34,
+                        child: Text(
+                          'Close panel',
+                          style: TextStyle(fontSize: 12.5),
                         ),
                       ),
                     ],
                   ),
-                ),
+                ],
               ),
-              const SizedBox(width: 6),
-              PopupMenuButton<String>(
-                tooltip: 'Panel actions',
-                icon: Icon(Icons.more_vert, size: 16, color: HubColors.textDim),
-                color: HubColors.menu,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  side: BorderSide(color: HubColors.borderHi),
-                ),
-                onSelected: (value) {
-                  switch (value) {
-                    case 'review':
-                      widget.onTab(_SideTab.review);
-                    case 'terminal':
-                      widget.onTab(_SideTab.terminal);
-                    case 'close':
-                      widget.onClose();
-                  }
-                },
-                itemBuilder: (context) => const [
-                  PopupMenuItem(
-                    value: 'review',
-                    height: 34,
-                    child: Text(
-                      'Review changes',
-                      style: TextStyle(fontSize: 12.5),
-                    ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                children: [
+                  _row(
+                    Icons.description_outlined,
+                    widget.state.settings.interfaceLayout == 'Knowledge Work'
+                        ? 'Folders'
+                        : 'Open File',
+                    _SideTab.files,
                   ),
-                  PopupMenuItem(
-                    value: 'terminal',
-                    height: 34,
-                    child: Text('Terminal', style: TextStyle(fontSize: 12.5)),
-                  ),
-                  PopupMenuItem(
-                    value: 'close',
-                    height: 34,
-                    child: Text(
-                      'Close panel',
-                      style: TextStyle(fontSize: 12.5),
-                    ),
+                  _row(Icons.terminal, 'Open in Terminal', _SideTab.terminal),
+                  _row(Icons.public, 'Open in Browser', _SideTab.browser),
+                  _row(
+                    Icons.extension_outlined,
+                    'Plugins',
+                    _SideTab.plugins,
+                    chevron: true,
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-            children: [
-              _row(
-                Icons.description_outlined,
-                widget.state.settings.interfaceLayout == 'Knowledge Work'
-                    ? 'Folders'
-                    : 'Open File',
-                _SideTab.files,
-              ),
-              _row(Icons.public, 'Browser', _SideTab.browser),
-              _row(
-                Icons.extension_outlined,
-                'Plugins',
-                _SideTab.plugins,
-                chevron: true,
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 

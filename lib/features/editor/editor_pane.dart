@@ -14,6 +14,11 @@ import '../../core/state/app_state.dart';
 import '../../core/theme.dart';
 import '../../core/ui/common.dart';
 
+Duration _editorMotion(BuildContext context, [int ms = 160]) {
+  final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+  return reduce ? Duration.zero : Duration(milliseconds: ms);
+}
+
 /// Text controller that underlines language-server diagnostics. Ranges are
 /// LSP positions, so they are converted to offsets against the current text and
 /// clipped against each other to keep the span tree valid.
@@ -45,11 +50,11 @@ class _DiagnosticsController extends TextEditingController {
   }
 
   Color _color(LspSeverity severity) => switch (severity) {
-        LspSeverity.error => AgColors.red,
-        LspSeverity.warning => AgColors.amber,
-        LspSeverity.information => AgColors.accent,
-        LspSeverity.hint => AgColors.textFaint,
-      };
+    LspSeverity.error => AgColors.red,
+    LspSeverity.warning => AgColors.amber,
+    LspSeverity.information => AgColors.accent,
+    LspSeverity.hint => AgColors.textFaint,
+  };
 
   @override
   TextSpan buildTextSpan({
@@ -121,10 +126,10 @@ class _EditorTab {
   bool preview;
 
   _EditorTab(this.path, String content)
-      : controller = _DiagnosticsController(text: content),
-        focusNode = FocusNode(),
-        saved = content,
-        preview = false;
+    : controller = _DiagnosticsController(text: content),
+      focusNode = FocusNode(),
+      saved = content,
+      preview = false;
 
   /// The language server's name for this file, when one claimed it.
   String server = '';
@@ -210,7 +215,9 @@ class _EditorPaneState extends State<EditorPane> {
     final request = widget.state.editorRequestPath;
     if (request != null && request.isNotEmpty) {
       final line = widget.state.editorRequestLine;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _open(request, line: line));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _open(request, line: line),
+      );
     }
   }
 
@@ -284,7 +291,9 @@ class _EditorPaneState extends State<EditorPane> {
     final path = widget.state.editorRequestPath;
     if (path != null && path.isNotEmpty) {
       final line = widget.state.editorRequestLine;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _open(path, line: line));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _open(path, line: line),
+      );
     }
   }
 
@@ -361,14 +370,12 @@ class _EditorPaneState extends State<EditorPane> {
   /// capped at 2 MiB of text and marked read-only; anything past the hard cap
   /// yields null and the caller keeps the original error.
   Future<_EditorTab?> _previewLargeFile(String path, String reason) async {
-    final result =
-        await widget.state.fs.read(path, maxBytes: kEditorHardCap);
+    final result = await widget.state.fs.read(path, maxBytes: kEditorHardCap);
     if (result.text == null) return null;
     final preview = previewPrefix(result.text!);
     final tab = _EditorTab(path, preview.text);
     tab.readOnly = true;
-    tab.readOnlyReason =
-        largeFileNotice(reason, truncated: preview.truncated);
+    tab.readOnlyReason = largeFileNotice(reason, truncated: preview.truncated);
     return tab;
   }
 
@@ -523,12 +530,16 @@ class _EditorPaneState extends State<EditorPane> {
       return;
     }
     if (widget.state.settings.formatOnSave) {
-      final formatted =
-          await widget.state.lspFormat(tab.path, tab.controller.text);
+      final formatted = await widget.state.lspFormat(
+        tab.path,
+        tab.controller.text,
+      );
       if (!mounted) return;
       if (formatted != null && formatted != tab.controller.text) {
-        final caret =
-            tab.controller.selection.baseOffset.clamp(0, formatted.length);
+        final caret = tab.controller.selection.baseOffset.clamp(
+          0,
+          formatted.length,
+        );
         tab.controller.value = TextEditingValue(
           text: formatted,
           selection: TextSelection.collapsed(offset: caret),
@@ -657,7 +668,10 @@ class _EditorPaneState extends State<EditorPane> {
       _snack('Already formatted.');
       return;
     }
-    final caret = tab.controller.selection.baseOffset.clamp(0, formatted.length);
+    final caret = tab.controller.selection.baseOffset.clamp(
+      0,
+      formatted.length,
+    );
     tab.controller.value = TextEditingValue(
       text: formatted,
       selection: TextSelection.collapsed(offset: caret),
@@ -727,11 +741,8 @@ class _EditorPaneState extends State<EditorPane> {
     }
     final revert = await showDialog<bool>(
       context: context,
-      builder: (context) => _DiffDialog(
-        path: tab.path,
-        before: before,
-        after: after,
-      ),
+      builder: (context) =>
+          _DiffDialog(path: tab.path, before: before, after: after),
     );
     if (revert != true || !mounted) return;
     setState(() {
@@ -854,10 +865,8 @@ class _EditorPaneState extends State<EditorPane> {
     }
     final action = await showDialog<LspCodeAction>(
       context: context,
-      builder: (context) => _CodeActionsDialog(
-        actions: result.actions,
-        path: tab.path,
-      ),
+      builder: (context) =>
+          _CodeActionsDialog(actions: result.actions, path: tab.path),
     );
     if (action == null || !mounted) return;
     if (action.hasEdit) {
@@ -904,8 +913,10 @@ class _EditorPaneState extends State<EditorPane> {
       if (after == null) continue;
       if (tab != null) {
         final target = tab;
-        final caret =
-            target.controller.selection.baseOffset.clamp(0, after.length);
+        final caret = target.controller.selection.baseOffset.clamp(
+          0,
+          after.length,
+        );
         target.controller.value = TextEditingValue(
           text: after,
           selection: TextSelection.collapsed(offset: caret),
@@ -1007,8 +1018,9 @@ class _EditorPaneState extends State<EditorPane> {
     }
     tab.controller.value = TextEditingValue(
       text: before + insertion + after,
-      selection:
-          TextSelection.collapsed(offset: before.length + insertion.length),
+      selection: TextSelection.collapsed(
+        offset: before.length + insertion.length,
+      ),
     );
   }
 
@@ -1037,11 +1049,7 @@ class _EditorPaneState extends State<EditorPane> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
                 children: [
-                   Icon(
-                    Icons.code,
-                    size: 15,
-                    color: AgColors.textDim,
-                  ),
+                  Icon(Icons.code, size: 15, color: AgColors.textDim),
                   const SizedBox(width: 8),
                   const Text(
                     'Editor',
@@ -1065,7 +1073,7 @@ class _EditorPaneState extends State<EditorPane> {
               ),
             ),
           ),
-           Divider(height: 1, thickness: 1, color: AgColors.border),
+          Divider(height: 1, thickness: 1, color: AgColors.border),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1084,7 +1092,7 @@ class _EditorPaneState extends State<EditorPane> {
                               ? 'No workspace'
                               : _basename(_workspace),
                           overflow: TextOverflow.ellipsis,
-                          style:  TextStyle(
+                          style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
                             letterSpacing: 0.5,
@@ -1096,27 +1104,55 @@ class _EditorPaneState extends State<EditorPane> {
                     ],
                   ),
                 ),
-                 VerticalDivider(
-                  width: 1,
-                  thickness: 1,
-                  color: AgColors.border,
-                ),
+                VerticalDivider(width: 1, thickness: 1, color: AgColors.border),
                 Expanded(
-                  child: tab == null
-                      ? const _EmptyEditor()
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _tabBar(),
-                             Divider(
-                              height: 1,
-                              thickness: 1,
-                              color: AgColors.border,
-                            ),
-                            _toolbar(tab),
-                            Expanded(child: _body(tab)),
-                          ],
+                  child: AnimatedSwitcher(
+                    duration: _editorMotion(context, 180),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) {
+                      final curved = CurvedAnimation(
+                        parent: animation,
+                        curve: Curves.easeOutCubic,
+                      );
+                      return FadeTransition(
+                        opacity: curved,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0.015, 0),
+                            end: Offset.zero,
+                          ).animate(curved),
+                          child: child,
                         ),
+                      );
+                    },
+                    child: tab == null
+                        ? const _EmptyEditor(key: ValueKey('editor-empty'))
+                        : Column(
+                            key: ValueKey('editor-${tab.path}'),
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _tabBar(),
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: AgColors.border,
+                              ),
+                              _toolbar(tab),
+                              Expanded(
+                                child: AnimatedSwitcher(
+                                  duration: _editorMotion(context, 140),
+                                  child: KeyedSubtree(
+                                    key: ValueKey(
+                                      'body-${tab.path}-${tab.preview}',
+                                    ),
+                                    child: _body(tab),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
                 ),
               ],
             ),
@@ -1132,7 +1168,7 @@ class _EditorPaneState extends State<EditorPane> {
         padding: const EdgeInsets.all(12),
         child: Text(
           _treeError!,
-          style:  TextStyle(fontSize: 11, color: AgColors.textFaint),
+          style: TextStyle(fontSize: 11, color: AgColors.textFaint),
         ),
       );
     }
@@ -1172,30 +1208,38 @@ class _EditorPaneState extends State<EditorPane> {
               _open(child.path);
             }
           },
-          child: Container(
+          child: AnimatedContainer(
+            duration: _editorMotion(context, 130),
+            curve: Curves.easeOut,
             color: active ? AgColors.surfaceHi : Colors.transparent,
             padding: EdgeInsets.fromLTRB(8.0 + depth * 11, 4, 6, 4),
             child: Row(
               children: [
-                Icon(
-                  child.isDirectory
-                      ? (expanded
-                          ? Icons.keyboard_arrow_down
-                          : Icons.keyboard_arrow_right)
-                      : Icons.insert_drive_file_outlined,
-                  size: 12,
-                  color:
-                      child.isDirectory ? AgColors.textDim : AgColors.textFaint,
-                ),
+                if (child.isDirectory)
+                  AnimatedRotation(
+                    turns: expanded ? 0.25 : 0,
+                    duration: _editorMotion(context, 150),
+                    child: Icon(
+                      Icons.keyboard_arrow_right,
+                      size: 12,
+                      color: AgColors.textDim,
+                    ),
+                  )
+                else
+                  Icon(
+                    Icons.insert_drive_file_outlined,
+                    size: 12,
+                    color: AgColors.textFaint,
+                  ),
                 const SizedBox(width: 4),
                 Expanded(
-                  child: Text(
-                    child.name,
-                    overflow: TextOverflow.ellipsis,
+                  child: AnimatedDefaultTextStyle(
+                    duration: _editorMotion(context, 130),
                     style: TextStyle(
                       fontSize: 11,
                       color: active ? AgColors.text : AgColors.textDim,
                     ),
+                    child: Text(child.name, overflow: TextOverflow.ellipsis),
                   ),
                 ),
               ],
@@ -1220,25 +1264,34 @@ class _EditorPaneState extends State<EditorPane> {
           for (var i = 0; i < _tabs.length; i++)
             InkWell(
               onTap: () => setState(() => _active = i),
-              child: Container(
+              child: AnimatedContainer(
+                duration: _editorMotion(context, 150),
+                curve: Curves.easeOut,
                 padding: const EdgeInsets.only(left: 12, right: 4),
                 decoration: BoxDecoration(
                   color: i == _active ? AgColors.surface : Colors.transparent,
-                  border:  Border(
+                  border: Border(
                     right: BorderSide(color: AgColors.border, width: 1),
+                    top: BorderSide(
+                      color: i == _active
+                          ? AgColors.accent
+                          : Colors.transparent,
+                      width: 2,
+                    ),
                   ),
                 ),
                 child: Row(
                   children: [
-                    Text(
-                      _tabs[i].title,
+                    AnimatedDefaultTextStyle(
+                      duration: _editorMotion(context, 150),
                       style: TextStyle(
                         fontSize: 11,
                         color: i == _active ? AgColors.text : AgColors.textDim,
                       ),
+                      child: Text(_tabs[i].title),
                     ),
                     if (_tabs[i].dirty)
-                       Padding(
+                      Padding(
                         padding: EdgeInsets.only(left: 6),
                         child: Icon(
                           Icons.circle,
@@ -1254,7 +1307,7 @@ class _EditorPaneState extends State<EditorPane> {
                         width: 22,
                         height: 22,
                       ),
-                      icon:  Icon(
+                      icon: Icon(
                         Icons.close,
                         size: 12,
                         color: AgColors.textFaint,
@@ -1270,7 +1323,8 @@ class _EditorPaneState extends State<EditorPane> {
   }
 
   Widget _toolbar(_EditorTab tab) {
-    final previewable = tab.path.endsWith('.md') ||
+    final previewable =
+        tab.path.endsWith('.md') ||
         tab.path.endsWith('.markdown') ||
         tab.path.endsWith('.mdx');
     return Container(
@@ -1283,7 +1337,7 @@ class _EditorPaneState extends State<EditorPane> {
             child: Text(
               tab.path,
               overflow: TextOverflow.ellipsis,
-              style:  TextStyle(
+              style: TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 10,
                 color: AgColors.textFaint,
@@ -1315,11 +1369,7 @@ class _EditorPaneState extends State<EditorPane> {
           PopupMenuButton<String>(
             tooltip: 'Language features',
             padding: EdgeInsets.zero,
-            icon:  Icon(
-              Icons.more_horiz,
-              size: 15,
-              color: AgColors.textDim,
-            ),
+            icon: Icon(Icons.more_horiz, size: 15, color: AgColors.textDim),
             color: AgColors.surface,
             onSelected: (value) {
               switch (value) {
@@ -1343,32 +1393,50 @@ class _EditorPaneState extends State<EditorPane> {
               PopupMenuItem(
                 value: 'references',
                 height: 32,
-                child: Text('Find references  ⇧F12', style: TextStyle(fontSize: 12)),
+                child: Text(
+                  'Find references  ⇧F12',
+                  style: TextStyle(fontSize: 12),
+                ),
               ),
               PopupMenuItem(
                 value: 'rename',
                 height: 32,
-                child: Text('Rename symbol  F2', style: TextStyle(fontSize: 12)),
+                child: Text(
+                  'Rename symbol  F2',
+                  style: TextStyle(fontSize: 12),
+                ),
               ),
               PopupMenuItem(
                 value: 'actions',
                 height: 32,
-                child: Text('Quick fix / refactor  ⌃.', style: TextStyle(fontSize: 12)),
+                child: Text(
+                  'Quick fix / refactor  ⌃.',
+                  style: TextStyle(fontSize: 12),
+                ),
               ),
               PopupMenuItem(
                 value: 'symbols',
                 height: 32,
-                child: Text('Go to symbol  ⌃⇧O', style: TextStyle(fontSize: 12)),
+                child: Text(
+                  'Go to symbol  ⌃⇧O',
+                  style: TextStyle(fontSize: 12),
+                ),
               ),
               PopupMenuItem(
                 value: 'definition',
                 height: 32,
-                child: Text('Go to definition  F12', style: TextStyle(fontSize: 12)),
+                child: Text(
+                  'Go to definition  F12',
+                  style: TextStyle(fontSize: 12),
+                ),
               ),
               PopupMenuItem(
                 value: 'format',
                 height: 32,
-                child: Text('Format document  ⇧⌥F', style: TextStyle(fontSize: 12)),
+                child: Text(
+                  'Format document  ⇧⌥F',
+                  style: TextStyle(fontSize: 12),
+                ),
               ),
               PopupMenuItem(
                 value: 'problems',
@@ -1438,7 +1506,7 @@ class _EditorPaneState extends State<EditorPane> {
         children: [
           Text(
             'Ln ${position.line + 1}, Col ${position.character + 1}',
-            style:  TextStyle(
+            style: TextStyle(
               fontSize: 10,
               fontFamily: 'monospace',
               color: AgColors.textFaint,
@@ -1450,7 +1518,7 @@ class _EditorPaneState extends State<EditorPane> {
               padding: const EdgeInsets.only(right: 10),
               child: Text(
                 tab.server,
-                style:  TextStyle(fontSize: 10, color: AgColors.textFaint),
+                style: TextStyle(fontSize: 10, color: AgColors.textFaint),
               ),
             ),
           if (errors > 0)
@@ -1458,11 +1526,11 @@ class _EditorPaneState extends State<EditorPane> {
               padding: const EdgeInsets.only(right: 8),
               child: Row(
                 children: [
-                   Icon(Icons.error_outline, size: 11, color: AgColors.red),
+                  Icon(Icons.error_outline, size: 11, color: AgColors.red),
                   const SizedBox(width: 3),
                   Text(
                     '$errors',
-                    style:  TextStyle(fontSize: 10, color: AgColors.red),
+                    style: TextStyle(fontSize: 10, color: AgColors.red),
                   ),
                 ],
               ),
@@ -1470,7 +1538,7 @@ class _EditorPaneState extends State<EditorPane> {
           if (warnings > 0)
             Row(
               children: [
-                 Icon(
+                Icon(
                   Icons.warning_amber_outlined,
                   size: 11,
                   color: AgColors.amber,
@@ -1478,12 +1546,12 @@ class _EditorPaneState extends State<EditorPane> {
                 const SizedBox(width: 3),
                 Text(
                   '$warnings',
-                  style:  TextStyle(fontSize: 10, color: AgColors.amber),
+                  style: TextStyle(fontSize: 10, color: AgColors.amber),
                 ),
               ],
             ),
           if (diagnostics.isEmpty && tab.server.isNotEmpty)
-             Text(
+            Text(
               'no problems',
               style: TextStyle(fontSize: 10, color: AgColors.textFaint),
             ),
@@ -1539,19 +1607,13 @@ class _EditorPaneState extends State<EditorPane> {
           control: true,
           shift: true,
         ): _showSymbols,
-        const SingleActivator(
-          LogicalKeyboardKey.keyO,
-          meta: true,
-          shift: true,
-        ): _showSymbols,
+        const SingleActivator(LogicalKeyboardKey.keyO, meta: true, shift: true):
+            _showSymbols,
         const SingleActivator(LogicalKeyboardKey.keyD, meta: true): () {
           _showChanges();
         },
-        const SingleActivator(
-          LogicalKeyboardKey.keyF,
-          shift: true,
-          alt: true,
-        ): _formatDocument,
+        const SingleActivator(LogicalKeyboardKey.keyF, shift: true, alt: true):
+            _formatDocument,
         const SingleActivator(
           LogicalKeyboardKey.keyM,
           control: true,
@@ -1566,12 +1628,13 @@ class _EditorPaneState extends State<EditorPane> {
             if (tab.readOnly)
               Container(
                 color: AgColors.accent.withValues(alpha: 0.12),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 child: Row(
                   children: [
-                     Icon(Icons.lock_outline, size: 14,
-                        color: AgColors.accent),
+                    Icon(Icons.lock_outline, size: 14, color: AgColors.accent),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -1588,12 +1651,13 @@ class _EditorPaneState extends State<EditorPane> {
             if (tab.externalChange != null)
               Container(
                 color: AgColors.amber.withValues(alpha: 0.14),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 child: Row(
                   children: [
-                     Icon(Icons.warning_amber, size: 14,
-                        color: AgColors.amber),
+                    Icon(Icons.warning_amber, size: 14, color: AgColors.amber),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -1607,12 +1671,18 @@ class _EditorPaneState extends State<EditorPane> {
                     ),
                     TextButton(
                       onPressed: () => _reloadFromDisk(tab),
-                      child: const Text('Reload', style: TextStyle(fontSize: 11)),
+                      child: const Text(
+                        'Reload',
+                        style: TextStyle(fontSize: 11),
+                      ),
                     ),
                     TextButton(
-                      onPressed: () => setState(() => tab.externalChange = null),
-                      child: const Text('Dismiss',
-                          style: TextStyle(fontSize: 11)),
+                      onPressed: () =>
+                          setState(() => tab.externalChange = null),
+                      child: const Text(
+                        'Dismiss',
+                        style: TextStyle(fontSize: 11),
+                      ),
                     ),
                   ],
                 ),
@@ -1648,7 +1718,7 @@ class _EditorPaneState extends State<EditorPane> {
 }
 
 class _EmptyEditor extends StatelessWidget {
-  const _EmptyEditor();
+  const _EmptyEditor({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -1656,13 +1726,9 @@ class _EmptyEditor extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-           Icon(
-            Icons.edit_note,
-            size: 26,
-            color: AgColors.textFaint,
-          ),
+          Icon(Icons.edit_note, size: 26, color: AgColors.textFaint),
           const SizedBox(height: 8),
-           Text(
+          Text(
             'Open a file from the tree',
             style: TextStyle(fontSize: 12, color: AgColors.textDim),
           ),
@@ -1702,18 +1768,19 @@ class _DiagnosticsBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     if (server.isEmpty) return const SizedBox.shrink();
     final errors = diagnostics.where((d) => d.isError).length;
-    final warnings =
-        diagnostics.where((d) => d.severity == LspSeverity.warning).length;
+    final warnings = diagnostics
+        .where((d) => d.severity == LspSeverity.warning)
+        .length;
     final color = errors > 0
         ? AgColors.red
         : warnings > 0
-            ? AgColors.amber
-            : AgColors.green;
+        ? AgColors.amber
+        : AgColors.green;
     final label = errors > 0
         ? '$errors'
         : warnings > 0
-            ? '$warnings'
-            : '0';
+        ? '$warnings'
+        : '0';
     return Tooltip(
       message: 'Problems (Ctrl/Cmd+Shift+M)',
       child: InkWell(
@@ -1729,10 +1796,7 @@ class _DiagnosticsBadge extends StatelessWidget {
                 color: color,
               ),
               const SizedBox(width: 3),
-              Text(
-                label,
-                style: TextStyle(fontSize: 10.5, color: color),
-              ),
+              Text(label, style: TextStyle(fontSize: 10.5, color: color)),
             ],
           ),
         ),
@@ -1810,7 +1874,7 @@ class _CompletionDialogState extends State<_CompletionDialog> {
             ),
             Expanded(
               child: visible.isEmpty
-                  ?  Center(
+                  ? Center(
                       child: Text(
                         'No matches.',
                         style: TextStyle(
@@ -1856,7 +1920,7 @@ class _CompletionDialogState extends State<_CompletionDialog> {
                                 if (item.detail.isNotEmpty)
                                   Text(
                                     item.detail,
-                                    style:  TextStyle(
+                                    style: TextStyle(
                                       fontSize: 10,
                                       color: AgColors.textFaint,
                                     ),
@@ -1875,10 +1939,7 @@ class _CompletionDialogState extends State<_CompletionDialog> {
               color: AgColors.canvas,
               child: Text(
                 '${visible.length} items · ${widget.path}',
-                style:  TextStyle(
-                  fontSize: 10,
-                  color: AgColors.textFaint,
-                ),
+                style: TextStyle(fontSize: 10, color: AgColors.textFaint),
               ),
             ),
           ],
@@ -1888,15 +1949,15 @@ class _CompletionDialogState extends State<_CompletionDialog> {
   }
 
   IconData _kindIcon(int kind) => switch (kind) {
-        2 || 3 => Icons.functions,
-        4 => Icons.data_object,
-        5 => Icons.category_outlined,
-        6 => Icons.percent,
-        7 => Icons.widgets_outlined,
-        10 => Icons.tune,
-        14 => Icons.settings_outlined,
-        _ => Icons.label_outline,
-      };
+    2 || 3 => Icons.functions,
+    4 => Icons.data_object,
+    5 => Icons.category_outlined,
+    6 => Icons.percent,
+    7 => Icons.widgets_outlined,
+    10 => Icons.tune,
+    14 => Icons.settings_outlined,
+    _ => Icons.label_outline,
+  };
 }
 
 /// Problems list; choosing a row returns the diagnostic so the editor can jump.
@@ -1927,17 +1988,14 @@ class _DiagnosticsDialog extends StatelessWidget {
                 children: [
                   const Text(
                     'Problems',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       server.isEmpty ? path : '$path · $server',
                       overflow: TextOverflow.ellipsis,
-                      style:  TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         color: AgColors.textFaint,
                       ),
@@ -1951,10 +2009,10 @@ class _DiagnosticsDialog extends StatelessWidget {
                 ],
               ),
             ),
-             Divider(height: 1, color: AgColors.border),
+            Divider(height: 1, color: AgColors.border),
             Expanded(
               child: diagnostics.isEmpty
-                  ?  Center(
+                  ? Center(
                       child: Text(
                         'No problems reported.',
                         style: TextStyle(
@@ -1966,7 +2024,7 @@ class _DiagnosticsDialog extends StatelessWidget {
                   : ListView.separated(
                       itemCount: diagnostics.length,
                       separatorBuilder: (_, __) =>
-                           Divider(height: 1, color: AgColors.border),
+                          Divider(height: 1, color: AgColors.border),
                       itemBuilder: (context, index) {
                         final diagnostic = diagnostics[index];
                         final color = switch (diagnostic.severity) {
@@ -1991,13 +2049,12 @@ class _DiagnosticsDialog extends StatelessWidget {
                             '${diagnostic.line}:${diagnostic.column}'
                             '${diagnostic.code.isEmpty ? '' : ' · ${diagnostic.code}'}'
                             '${diagnostic.source.isEmpty ? '' : ' · ${diagnostic.source}'}',
-                            style:  TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               color: AgColors.textFaint,
                             ),
                           ),
-                          onTap: () =>
-                              Navigator.of(context).pop(diagnostic),
+                          onTap: () => Navigator.of(context).pop(diagnostic),
                         );
                       },
                     ),
@@ -2051,19 +2108,19 @@ class _LocationsDialog extends StatelessWidget {
                 ],
               ),
             ),
-             Divider(height: 1, color: AgColors.border),
+            Divider(height: 1, color: AgColors.border),
             Expanded(
               child: ListView.separated(
                 itemCount: locations.length,
                 separatorBuilder: (_, __) =>
-                     Divider(height: 1, color: AgColors.border),
+                    Divider(height: 1, color: AgColors.border),
                 itemBuilder: (context, index) {
                   final location = locations[index];
                   final relative =
                       uriToPath(workspace, location.uri) ?? location.uri;
                   return ListTile(
                     dense: true,
-                    leading:  Icon(
+                    leading: Icon(
                       Icons.short_text,
                       size: 15,
                       color: AgColors.textFaint,
@@ -2079,10 +2136,7 @@ class _LocationsDialog extends StatelessWidget {
                     trailing: Text(
                       '${location.range.start.line + 1}:'
                       '${location.range.start.character + 1}',
-                      style:  TextStyle(
-                        fontSize: 10,
-                        color: AgColors.textFaint,
-                      ),
+                      style: TextStyle(fontSize: 10, color: AgColors.textFaint),
                     ),
                     onTap: () => Navigator.of(context).pop(location),
                   );
@@ -2156,7 +2210,7 @@ class _SymbolsDialogState extends State<_SymbolsDialog> {
             ),
             Expanded(
               child: visible.isEmpty
-                  ?  Center(
+                  ? Center(
                       child: Text(
                         'No symbols match.',
                         style: TextStyle(
@@ -2205,7 +2259,7 @@ class _SymbolsDialogState extends State<_SymbolsDialog> {
                                 ),
                                 Text(
                                   '${symbol.line}',
-                                  style:  TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
                                     color: AgColors.textFaint,
                                   ),
@@ -2255,17 +2309,14 @@ class _DiffDialog extends StatelessWidget {
                 children: [
                   const Text(
                     'Unsaved changes',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       path,
                       overflow: TextOverflow.ellipsis,
-                      style:  TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         fontFamily: 'monospace',
                         color: AgColors.textFaint,
@@ -2274,7 +2325,7 @@ class _DiffDialog extends StatelessWidget {
                   ),
                   Text(
                     '+${stat.added}  −${stat.removed}',
-                    style:  TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       fontFamily: 'monospace',
                       color: AgColors.textDim,
@@ -2289,7 +2340,7 @@ class _DiffDialog extends StatelessWidget {
                 ],
               ),
             ),
-             Divider(height: 1, color: AgColors.border),
+            Divider(height: 1, color: AgColors.border),
             Expanded(
               child: Container(
                 color: AgColors.canvas,
@@ -2329,7 +2380,7 @@ class _DiffDialog extends StatelessWidget {
                 ),
               ),
             ),
-             Divider(height: 1, color: AgColors.border),
+            Divider(height: 1, color: AgColors.border),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
@@ -2369,12 +2420,12 @@ class _RenameDialog extends StatefulWidget {
 }
 
 class _RenameDialogState extends State<_RenameDialog> {
-  late final TextEditingController _name = TextEditingController(
-    text: widget.current,
-  )..selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: widget.current.length,
-    );
+  late final TextEditingController _name =
+      TextEditingController(text: widget.current)
+        ..selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: widget.current.length,
+        );
   final FocusNode _focus = FocusNode();
 
   @override
@@ -2412,7 +2463,7 @@ class _RenameDialogState extends State<_RenameDialog> {
           children: [
             Text(
               widget.path,
-              style:  TextStyle(
+              style: TextStyle(
                 fontSize: 10.5,
                 fontFamily: 'monospace',
                 color: AgColors.textFaint,
@@ -2463,7 +2514,7 @@ class _WorkspaceEditDialog extends StatelessWidget {
           children: [
             Text(
               '${edit.paths.length} files, ${edit.editCount} edits',
-              style:  TextStyle(fontSize: 11.5, color: AgColors.textDim),
+              style: TextStyle(fontSize: 11.5, color: AgColors.textDim),
             ),
             const SizedBox(height: 8),
             ConstrainedBox(
@@ -2477,7 +2528,7 @@ class _WorkspaceEditDialog extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 2),
                         child: Text(
                           '$path  ·  ${edit.changes[path]!.length} edit(s)',
-                          style:  TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontFamily: 'monospace',
                             color: AgColors.textDim,
@@ -2526,7 +2577,7 @@ class _CodeActionsDialog extends StatelessWidget {
           children: [
             Text(
               path,
-              style:  TextStyle(
+              style: TextStyle(
                 fontSize: 10.5,
                 fontFamily: 'monospace',
                 color: AgColors.textFaint,
@@ -2544,9 +2595,7 @@ class _CodeActionsDialog extends StatelessWidget {
                     dense: true,
                     visualDensity: VisualDensity.compact,
                     leading: Icon(
-                      action.preferred
-                          ? Icons.lightbulb
-                          : Icons.build_outlined,
+                      action.preferred ? Icons.lightbulb : Icons.build_outlined,
                       size: 16,
                       color: action.preferred
                           ? AgColors.accent
@@ -2560,7 +2609,7 @@ class _CodeActionsDialog extends StatelessWidget {
                         ? null
                         : Text(
                             action.detail,
-                            style:  TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               color: AgColors.textFaint,
                             ),

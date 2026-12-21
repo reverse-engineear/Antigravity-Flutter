@@ -1,4 +1,4 @@
-# Flutter/Dart
+﻿# Flutter/Dart
 .dart_tool/
 .packages
 build/
@@ -14,3 +14,6 @@ build/
 dist/
 
 __pycache__/
+
+# Golden failure artifacts
+test/failures/

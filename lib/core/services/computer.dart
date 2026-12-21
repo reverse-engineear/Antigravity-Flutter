@@ -284,10 +284,11 @@ class WindowsComputerDriver implements ComputerDriver {
 
   @override
   Future<void> move(int x, int y) async {
-    await _powershell(Add-Type -TypeDefinition 'using System.Runtime.InteropServices;"
+    await _powershell(
+      "Add-Type -TypeDefinition 'using System.Runtime.InteropServices;"
       'public class M{[DllImport("user32.dll")]public static extern bool '
       "SetCursorPos(int x,int y);}';"
-      ''[M]::SetCursorPos($x,$y)',
+          '[M]::SetCursorPos($x,$y)',
     );
   }
 

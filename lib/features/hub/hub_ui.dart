@@ -84,8 +84,8 @@ class HubPalette {
     green: Color(0xFF34A853),
     red: Color(0xFFE5484D),
     amber: Color(0xFFE8B14C),
-    bubble: Color(0xFFE7E7E9),
-    bubbleText: Color(0xFF17171A),
+    bubble: Color(0xFF191919),
+    bubbleText: Color(0xFFE4E4E6),
     input: Color(0xFF141416),
   );
 
@@ -185,6 +185,12 @@ class HubColors {
   static Color get input => _palette.input;
 
   static BorderSide get shapeBorder => BorderSide(color: border, width: 1);
+}
+
+/// Motion duration respecting the app/OS reduced-motion preference.
+Duration hubMotion(BuildContext context, [int milliseconds = 150]) {
+  final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+  return reduce ? Duration.zero : Duration(milliseconds: milliseconds);
 }
 
 /// The UI font family. `AntigravityApp` sets it from the Appearance setting;
@@ -382,6 +388,9 @@ class HubIconButton extends StatefulWidget {
   final Color? color;
   final double box;
 
+  /// Mirrors the glyph horizontally (used for right-panel toggles).
+  final bool flipIcon;
+
   const HubIconButton({
     super.key,
     required this.icon,
@@ -390,6 +399,7 @@ class HubIconButton extends StatefulWidget {
     this.onTap,
     this.color,
     this.box = 28,
+    this.flipIcon = false,
   });
 
   @override
@@ -398,29 +408,71 @@ class HubIconButton extends StatefulWidget {
 
 class _HubIconButtonState extends State<HubIconButton> {
   bool _hover = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
+    final motion = hubMotion(context, 110);
     final child = MouseRegion(
       cursor: widget.onTap == null
           ? SystemMouseCursors.basic
           : SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
+      onExit: (_) => setState(() {
+        _hover = false;
+        _pressed = false;
+      }),
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
-          width: widget.box,
-          height: widget.box,
-          decoration: BoxDecoration(
-            color: _hover ? HubColors.hover : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Icon(
-            widget.icon,
-            size: widget.size,
-            color: widget.color ?? HubColors.textDim,
+        onTapDown: widget.onTap == null
+            ? null
+            : (_) => setState(() => _pressed = true),
+        onTapUp: widget.onTap == null
+            ? null
+            : (_) => setState(() => _pressed = false),
+        onTapCancel: widget.onTap == null
+            ? null
+            : () => setState(() => _pressed = false),
+        child: AnimatedScale(
+          scale: _pressed ? 0.86 : 1,
+          duration: hubMotion(context, 80),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: motion,
+            curve: Curves.easeOut,
+            width: widget.box,
+            height: widget.box,
+            decoration: BoxDecoration(
+              color: _pressed
+                  ? HubColors.selected
+                  : (_hover ? HubColors.hover : Colors.transparent),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: AnimatedSwitcher(
+              duration: motion,
+              child: KeyedSubtree(
+                key: ValueKey('${widget.icon.codePoint}-${widget.flipIcon}'),
+                child: widget.flipIcon
+                    ? Transform.flip(
+                        flipX: true,
+                        child: Icon(
+                          widget.icon,
+                          size: widget.size,
+                          color: _pressed
+                              ? HubColors.text
+                              : (widget.color ?? HubColors.textDim),
+                        ),
+                      )
+                    : Icon(
+                        widget.icon,
+                        size: widget.size,
+                        color: _pressed
+                            ? HubColors.text
+                            : (widget.color ?? HubColors.textDim),
+                      ),
+              ),
+            ),
           ),
         ),
       ),
@@ -479,65 +531,89 @@ class HubRow extends StatefulWidget {
 
 class _HubRowState extends State<HubRow> {
   bool _hover = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
+    final motion = hubMotion(context, 120);
     return MouseRegion(
       cursor: widget.onTap == null
           ? SystemMouseCursors.basic
           : SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
+      onExit: (_) => setState(() {
+        _hover = false;
+        _pressed = false;
+      }),
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
-        child: Container(
-          height: widget.height,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: widget.selected
-                ? HubColors.selected
-                : (_hover ? HubColors.hover : Colors.transparent),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Row(
-            children: [
-              if (widget.leading != null) ...[
-                widget.leading!,
-                const SizedBox(width: 8),
-              ] else if (widget.icon != null) ...[
-                Icon(
-                  widget.icon,
-                  size: 16,
-                  color: widget.disabled
-                      ? HubColors.textFaint
-                      : (widget.color ?? HubColors.textDim),
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: hubText(
-                    13.5,
+        onTapDown: widget.onTap == null
+            ? null
+            : (_) => setState(() => _pressed = true),
+        onTapUp: widget.onTap == null
+            ? null
+            : (_) => setState(() => _pressed = false),
+        onTapCancel: widget.onTap == null
+            ? null
+            : () => setState(() => _pressed = false),
+        child: AnimatedScale(
+          scale: _pressed ? 0.985 : 1,
+          duration: hubMotion(context, 90),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: motion,
+            curve: Curves.easeOut,
+            height: widget.height,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: _pressed
+                  ? HubColors.selected
+                  : widget.selected
+                  ? HubColors.selected
+                  : (_hover ? HubColors.hover : Colors.transparent),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Row(
+              children: [
+                if (widget.leading != null) ...[
+                  widget.leading!,
+                  const SizedBox(width: 8),
+                ] else if (widget.icon != null) ...[
+                  Icon(
+                    widget.icon,
+                    size: 16,
                     color: widget.disabled
                         ? HubColors.textFaint
-                        : (widget.color ?? HubColors.textBody),
+                        : (widget.color ?? HubColors.textDim),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: hubText(
+                      13.5,
+                      color: widget.disabled
+                          ? HubColors.textFaint
+                          : (widget.color ?? HubColors.textBody),
+                    ),
                   ),
                 ),
-              ),
-              if (widget.trailing != null)
-                Text(
-                  widget.trailing!,
-                  style: hubText(11.5, color: HubColors.textFaint),
-                ),
-              if (widget.trailingWidget != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: widget.trailingWidget,
-                ),
-            ],
+                if (widget.trailing != null)
+                  Text(
+                    widget.trailing!,
+                    style: hubText(11.5, color: HubColors.textFaint),
+                  ),
+                if (widget.trailingWidget != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: widget.trailingWidget,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -560,22 +636,39 @@ class HubMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      padding: padding,
-      decoration: BoxDecoration(
-        color: HubColors.menu,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: HubColors.borderHi),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
+    final motion = hubMotion(context, 140);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: motion,
+      curve: Curves.easeOutCubic,
+      builder: (context, value, menu) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+          offset: Offset(0, 6 * (1 - value)),
+          child: Transform.scale(
+            scale: 0.98 + 0.02 * value,
+            alignment: Alignment.topLeft,
+            child: menu,
           ),
-        ],
+        ),
       ),
-      child: child,
+      child: Container(
+        width: width,
+        padding: padding,
+        decoration: BoxDecoration(
+          color: HubColors.menu,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: HubColors.borderHi),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.45),
+              blurRadius: 22,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: child,
+      ),
     );
   }
 }
@@ -632,7 +725,7 @@ class HubSwitch extends StatelessWidget {
       child: GestureDetector(
         onTap: enabled ? () => onChanged!(!value) : null,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: hubMotion(context, 140),
           curve: Curves.easeOut,
           width: 34,
           height: 20,
@@ -646,7 +739,7 @@ class HubSwitch extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
           ),
           child: AnimatedAlign(
-            duration: const Duration(milliseconds: 140),
+            duration: hubMotion(context, 140),
             curve: Curves.easeOut,
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             child: Container(
@@ -722,7 +815,9 @@ class HubSegmented<T> extends StatelessWidget {
           for (final option in options)
             GestureDetector(
               onTap: () => onChanged(option.$1),
-              child: Container(
+              child: AnimatedContainer(
+                duration: hubMotion(context, 140),
+                curve: Curves.easeOut,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 3,
@@ -733,14 +828,15 @@ class HubSegmented<T> extends StatelessWidget {
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: Text(
-                  option.$2,
+                child: AnimatedDefaultTextStyle(
+                  duration: hubMotion(context, 140),
                   style: hubText(
                     12,
                     color: option.$1 == value
                         ? HubColors.text
                         : HubColors.textDim,
                   ),
+                  child: Text(option.$2),
                 ),
               ),
             ),
@@ -751,7 +847,7 @@ class HubSegmented<T> extends StatelessWidget {
 }
 
 /// Small dropdown-looking value chip.
-class HubValueChip extends StatelessWidget {
+class HubValueChip extends StatefulWidget {
   final String label;
   final Widget? leading;
   final VoidCallback? onTap;
@@ -766,26 +862,73 @@ class HubValueChip extends StatelessWidget {
   });
 
   @override
+  State<HubValueChip> createState() => _HubValueChipState();
+}
+
+class _HubValueChipState extends State<HubValueChip> {
+  bool _hover = false;
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: HubColors.cardHi,
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: HubColors.borderHi),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 6)],
-            Text(label, style: hubText(12.5)),
-            if (chevron) ...[
-              const SizedBox(width: 5),
-              Icon(Icons.expand_more, size: 14, color: HubColors.textDim),
-            ],
-          ],
+    return MouseRegion(
+      cursor: widget.onTap == null
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() {
+        _hover = false;
+        _pressed = false;
+      }),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        onTapDown: widget.onTap == null
+            ? null
+            : (_) => setState(() => _pressed = true),
+        onTapUp: widget.onTap == null
+            ? null
+            : (_) => setState(() => _pressed = false),
+        onTapCancel: widget.onTap == null
+            ? null
+            : () => setState(() => _pressed = false),
+        child: AnimatedScale(
+          scale: _pressed ? 0.96 : 1,
+          duration: hubMotion(context, 90),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: hubMotion(context, 130),
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: _hover ? HubColors.selected : HubColors.cardHi,
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(
+                color: _pressed ? HubColors.accent : HubColors.borderHi,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.leading != null) ...[
+                  widget.leading!,
+                  const SizedBox(width: 6),
+                ],
+                Text(widget.label, style: hubText(12.5)),
+                if (widget.chevron) ...[
+                  const SizedBox(width: 5),
+                  AnimatedRotation(
+                    turns: _hover ? 0.5 : 0,
+                    duration: hubMotion(context, 150),
+                    child: Icon(
+                      Icons.expand_more,
+                      size: 14,
+                      color: HubColors.textDim,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -900,6 +1043,9 @@ class HubDialog extends StatelessWidget {
   final List<Widget> children;
   final List<Widget> actions;
 
+  /// When set, a close affordance is shown at the top-right of the title row.
+  final VoidCallback? onClose;
+
   const HubDialog({
     super.key,
     required this.title,
@@ -907,6 +1053,7 @@ class HubDialog extends StatelessWidget {
     this.width = 520,
     required this.children,
     this.actions = const [],
+    this.onClose,
   });
 
   @override
@@ -925,7 +1072,27 @@ class HubDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: hubText(17, weight: FontWeight.w600)),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Text(
+                        title,
+                        style: hubText(17, weight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                  if (onClose != null)
+                    HubIconButton(
+                      icon: Icons.close,
+                      size: 15,
+                      box: 26,
+                      onTap: onClose,
+                    ),
+                ],
+              ),
               if (subtitle != null) ...[
                 const SizedBox(height: 6),
                 Text(subtitle!, style: hubText(12.5, color: HubColors.textDim)),
@@ -952,24 +1119,74 @@ class HubDialog extends StatelessWidget {
   }
 }
 
-class HubPrimaryButton extends StatelessWidget {
-  final String label;
-  final VoidCallback? onTap;
+class _HubPressScale extends StatefulWidget {
+  final Widget child;
+  final bool enabled;
 
-  const HubPrimaryButton({super.key, required this.label, this.onTap});
+  const _HubPressScale({required this.child, required this.enabled});
+
+  @override
+  State<_HubPressScale> createState() => _HubPressScaleState();
+}
+
+class _HubPressScaleState extends State<_HubPressScale> {
+  bool _pressed = false;
+
+  void _set(bool value) {
+    if (!mounted || _pressed == value) return;
+    setState(() => _pressed = value);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return TextButton(
-      onPressed: onTap,
-      style: TextButton.styleFrom(
-        backgroundColor: HubColors.accent,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        textStyle: hubText(12.5, weight: FontWeight.w500),
+    return Listener(
+      onPointerDown: widget.enabled ? (_) => _set(true) : null,
+      onPointerUp: widget.enabled ? (_) => _set(false) : null,
+      onPointerCancel: widget.enabled ? (_) => _set(false) : null,
+      child: AnimatedScale(
+        scale: _pressed ? 0.95 : 1,
+        duration: hubMotion(context, 90),
+        curve: Curves.easeOut,
+        child: widget.child,
       ),
-      child: Text(label),
+    );
+  }
+}
+
+class HubPrimaryButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+
+  const HubPrimaryButton({
+    super.key,
+    required this.label,
+    this.onTap,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _HubPressScale(
+      enabled: onTap != null,
+      child: TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          backgroundColor: HubColors.accent,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          animationDuration: hubMotion(context, 140),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          textStyle: hubText(12.5, weight: FontWeight.w500),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label),
+            if (trailing != null) ...[const SizedBox(width: 6), trailing!],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -982,16 +1199,20 @@ class HubGhostButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextButton(
-      onPressed: onTap,
-      style: TextButton.styleFrom(
-        foregroundColor: HubColors.textBody,
-        backgroundColor: HubColors.cardHi,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        textStyle: hubText(12.5),
+    return _HubPressScale(
+      enabled: onTap != null,
+      child: TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          foregroundColor: HubColors.textBody,
+          backgroundColor: HubColors.cardHi,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          animationDuration: hubMotion(context, 140),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          textStyle: hubText(12.5),
+        ),
+        child: Text(label),
       ),
-      child: Text(label),
     );
   }
 }

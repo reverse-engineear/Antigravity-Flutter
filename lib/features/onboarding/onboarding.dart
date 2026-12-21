@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../core/services/diagnostics.dart';
-import '../../core/state/app_state.dart';
 import '../../core/services/locale.dart';
+import '../../core/state/app_state.dart';
 import '../hub/hub_ui.dart';
 
 /// First-run setup: choose a workspace, connect a provider, pick a sample task.
@@ -94,13 +94,15 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
     if (_provider == 'gemini') {
       return kBuiltinModels.firstWhere((m) => m.provider == 'gemini');
     }
-    if (_provider == 'local') {
-      return kBuiltinModels.firstWhere((m) => m.label == 'Local model');
+    if (_baseUrl.text.trim().contains('opencode.ai')) {
+      return kBuiltinModels.firstWhere(
+        (m) => m.label == kOpenCodeDefaultModelLabel,
+      );
     }
     return kBuiltinModels.firstWhere((m) => m.label == 'GPT-4o mini');
   }
 
-  bool get _needsKey => _provider != 'local';
+  bool get _needsKey => true;
 
   /// Creates the folder and proves it is writable before adopting it. A
   /// read-only workspace would fail on the first tool call, so it is caught
@@ -409,60 +411,40 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
               appL10n(context).providerOpenAi,
               Icons.cloud_outlined,
             ),
-            _providerChip(
-              'local',
-              appL10n(context).providerLocal,
-              Icons.computer,
-            ),
           ],
         ),
         const SizedBox(height: 16),
-        if (_provider == 'local') ...[
+        if (_provider == 'openai') ...[
           TextField(
             key: const Key('onboarding-base'),
             controller: _baseUrl,
             style: hubText(13),
-            decoration: _decoration('http://localhost:11434/v1'),
+            decoration: _decoration(kOpenCodeBaseUrl),
             onChanged: (_) => setState(() => _test = _TestState.idle),
           ),
-          const SizedBox(height: 8),
-          Text(
-            appL10n(context).localBaseNote,
-            style: hubText(11.5, color: HubColors.textFaint, height: 1.45),
-          ),
-        ] else ...[
-          if (_provider == 'openai') ...[
-            TextField(
-              key: const Key('onboarding-base'),
-              controller: _baseUrl,
-              style: hubText(13),
-              decoration: _decoration('https://api.openai.com/v1'),
-              onChanged: (_) => setState(() => _test = _TestState.idle),
-            ),
-            const SizedBox(height: 10),
-          ],
-          TextField(
-            key: const Key('onboarding-key'),
-            controller: _key,
-            obscureText: true,
-            enableSuggestions: false,
-            autocorrect: false,
-            style: hubText(13),
-            decoration: _decoration(
-              _provider == 'gemini'
-                  ? appL10n(context).geminiApiKeyHint
-                  : appL10n(context).apiKeyHint,
-            ),
-            onChanged: (_) => setState(() => _test = _TestState.idle),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _provider == 'gemini'
-                ? appL10n(context).geminiKeyPrivacy
-                : appL10n(context).keyPrivacyBase,
-            style: hubText(11.5, color: HubColors.textFaint, height: 1.45),
-          ),
+          const SizedBox(height: 10),
         ],
+        TextField(
+          key: const Key('onboarding-key'),
+          controller: _key,
+          obscureText: true,
+          enableSuggestions: false,
+          autocorrect: false,
+          style: hubText(13),
+          decoration: _decoration(
+            _provider == 'gemini'
+                ? appL10n(context).geminiApiKeyHint
+                : appL10n(context).apiKeyHint,
+          ),
+          onChanged: (_) => setState(() => _test = _TestState.idle),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _provider == 'gemini'
+              ? appL10n(context).geminiKeyPrivacy
+              : appL10n(context).keyPrivacyBase,
+          style: hubText(11.5, color: HubColors.textFaint, height: 1.45),
+        ),
         const SizedBox(height: 14),
         Row(
           children: [
@@ -586,7 +568,6 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
 
   String _providerLabel(String id) => switch (id) {
     'gemini' => appL10n(context).providerLabelGemini(_model.label),
-    'local' => appL10n(context).providerLabelLocal(_baseUrl.text.trim()),
     _ => appL10n(context).providerLabelOpenAi(_model.label),
   };
 
@@ -666,9 +647,6 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         _test = _TestState.idle;
         _testDetail = '';
         _error = null;
-        if (id == 'local' && _baseUrl.text.trim().isEmpty) {
-          _baseUrl.text = 'http://localhost:11434/v1';
-        }
       }),
       borderRadius: BorderRadius.circular(8),
       child: Container(

@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -521,4 +522,55 @@ class AppLocalizationsEs extends AppLocalizations {
   String tokenSpeedSemantics(String speed) {
     return 'Velocidad de tokens $speed tokens por segundo';
   }
+
+  @override
+  String get copyMessage => 'Copiar mensaje';
+
+  @override
+  String get undoToHere => 'Deshacer hasta aquí';
+
+  @override
+  String get undoToThisPoint => 'Deshacer hasta este punto';
+
+  @override
+  String get confirmUndo => 'Confirmar deshacer';
+
+  @override
+  String get confirm => 'Confirmar';
+
+  @override
+  String get undoWillRestoreWorkspace =>
+      'Deshacer restaura todo el espacio de trabajo a su estado en este punto.';
+
+  @override
+  String get undoWillChangeFiles =>
+      'Confirmar esta acción de deshacer realizará los siguientes cambios:';
+
+  @override
+  String get undoNoCodeChanges =>
+      'Esta acción de deshacer no realizará cambios en el código.';
+
+  @override
+  String get undoFilesWarning =>
+      'Los archivos siguientes fueron modificados por el agente y se revertirán, pero otros archivos también pueden verse afectados si el espacio de trabajo cambió por otros motivos (p. ej., una sincronización) mientras tanto.';
+
+  @override
+  String get undoCannotSending =>
+      'No se puede revertir un mensaje que se está enviando';
+
+  @override
+  String get undoCannotRunning =>
+      'No se puede revertir un mensaje enviado mientras el agente se estaba ejecutando';
+
+  @override
+  String get undoCannotMessage => 'No se puede revertir este mensaje';
+
+  @override
+  String get create => 'Crear';
+
+  @override
+  String get modified => 'Modificado';
+
+  @override
+  String get undoComplete => 'Deshecho hasta este punto';
 }

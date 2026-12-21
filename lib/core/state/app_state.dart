@@ -125,6 +125,73 @@ T? _firstOrNull<T>(Iterable<T> items) {
   return null;
 }
 
+/// What an undo will do to a single workspace file.
+enum UndoFileAction { create, delete, modified }
+
+/// One file shown in the Confirm Undo dialog.
+class UndoFilePreview {
+  final String path;
+  final UndoFileAction action;
+
+  const UndoFilePreview({required this.path, required this.action});
+
+  String get name {
+    final clean = path.replaceAll('\\', '/');
+    final slash = clean.lastIndexOf('/');
+    return slash >= 0 && slash < clean.length - 1
+        ? clean.substring(slash + 1)
+        : clean;
+  }
+}
+
+/// Preview of the workspace changes an Undo to Here would make.
+class ChatUndoPreview {
+  final int messageIndex;
+  final List<UndoFilePreview> files;
+  final int checkpointCount;
+  final bool workspaceSnapshot;
+
+  const ChatUndoPreview({
+    required this.messageIndex,
+    required this.files,
+    required this.checkpointCount,
+    required this.workspaceSnapshot,
+  });
+
+  bool get hasFileChanges => files.isNotEmpty;
+}
+
+/// Result of rewinding a conversation and its workspace to a user message.
+class ChatUndoResult {
+  final bool ok;
+  final String message;
+  final int restored;
+  final int deleted;
+  final List<String> skipped;
+  final int messagesRemoved;
+  final bool filesChanged;
+  final String prompt;
+
+  const ChatUndoResult({
+    required this.ok,
+    this.message = '',
+    this.restored = 0,
+    this.deleted = 0,
+    this.skipped = const [],
+    this.messagesRemoved = 0,
+    this.filesChanged = false,
+    this.prompt = '',
+  });
+
+  String get fileSummary {
+    final parts = <String>[];
+    if (restored > 0) parts.add('$restored restored');
+    if (deleted > 0) parts.add('$deleted removed');
+    if (skipped.isNotEmpty) parts.add('${skipped.length} skipped');
+    return parts.join(', ');
+  }
+}
+
 class AppState extends ChangeNotifier {
   /// Upper bound on model turns per user request. The shipped IDE keeps
   /// working until the task completes; 14 turns cut long builds short, so the
@@ -1141,6 +1208,74 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setConversationPinned(String id, bool pinned) {
+    for (final conversation in conversations) {
+      if (conversation.id != id) continue;
+      conversation.pinned = pinned;
+      _persist();
+      notifyListeners();
+      return;
+    }
+  }
+
+  void setConversationUnread(String id, bool unread) {
+    for (final conversation in conversations) {
+      if (conversation.id != id) continue;
+      conversation.unread = unread;
+      _persist();
+      notifyListeners();
+      return;
+    }
+  }
+
+  void setConversationArchived(String id, bool archived) {
+    for (final conversation in conversations) {
+      if (conversation.id != id) continue;
+      conversation.archived = archived;
+      _persist();
+      notifyListeners();
+      return;
+    }
+  }
+
+  /// Creates a forked copy of [id], optionally overriding the title/workspace,
+  /// and switches to it.
+  Conversation? forkConversation(String id, {
+    String? title,
+    String? workspace,
+  }) {
+    Conversation? source;
+    for (final conversation in conversations) {
+      if (conversation.id == id) {
+        source = conversation;
+        break;
+      }
+    }
+    if (source == null) return null;
+    final now = DateTime.now();
+    final json = source.toJson()
+      ..['id'] = uniqueId()
+      ..['title'] = title ?? '${source.title} (fork)'
+      ..['createdAt'] = now.toIso8601String()
+      ..['updatedAt'] = now.toIso8601String()
+      ..['pinned'] = false
+      ..['unread'] = false
+      ..['archived'] = false;
+    if (workspace != null && workspace
+        .trim()
+        .isNotEmpty) {
+      json['workspace'] = workspace.trim();
+    }
+    final copy = Conversation.fromJson(json);
+    final index = conversations.indexOf(source);
+    conversations.insert(index < 0 ? 0 : index + 1, copy);
+    current = copy;
+    selectedModel = _findModel(copy.modelLabel) ?? selectedModel;
+    _persist();
+    notifyListeners();
+    return copy;
+  }
+
   void deleteConversation(String id) {
     if (streaming) return;
     conversations.removeWhere((c) => c.id == id);
@@ -1341,6 +1476,11 @@ class AppState extends ChangeNotifier {
   }
 
   String _seededPrompt = '';
+
+  /// Draft restored into the composer after an undo. The revision counter lets
+  /// a mounted composer pick up the text without remounting.
+  String pendingComposerText = '';
+  int pendingComposerRevision = 0;
 
   /// A sample task chosen in onboarding, consumed once by the composer so the
   /// first prompt is prefilled instead of sent automatically (the user still
@@ -3034,6 +3174,158 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     compactedCount = 0;
     _persist();
     notifyListeners();
+  }
+
+  /// Computes what reverting to [messageIndex] would change on disk, without
+  /// touching the workspace. Used by the Confirm Undo dialog before the user
+  /// commits.
+  Future<ChatUndoPreview> previewUndoToMessage(int messageIndex) async {
+    final conversation = current;
+    if (conversation == null ||
+        messageIndex < 0 ||
+        messageIndex >= conversation.messages.length) {
+      return ChatUndoPreview(
+        messageIndex: messageIndex,
+        files: const [],
+        checkpointCount: 0,
+        workspaceSnapshot: false,
+      );
+    }
+    final relevant = conversation.checkpoints
+        .where((c) => c.messageIndex >= messageIndex)
+        .toList();
+    // Checkpoints are restored newest-first, so the earliest checkpoint that
+    // touched a path holds the final pre-image the workspace returns to.
+    final finalStates = <String, CheckpointFile>{};
+    for (final checkpoint in relevant) {
+      for (final file in checkpoint.files) {
+        finalStates.putIfAbsent(file.path, () => file);
+      }
+    }
+    final files = <UndoFilePreview>[];
+    for (final entry in finalStates.values) {
+      final action = await _undoActionFor(entry);
+      if (action != null) {
+        files.add(UndoFilePreview(path: entry.path, action: action));
+      }
+    }
+    files.sort((a, b) => a.path.compareTo(b.path));
+    return ChatUndoPreview(
+      messageIndex: messageIndex,
+      files: files,
+      checkpointCount: relevant.length,
+      workspaceSnapshot: relevant.any((c) => c.workspaceSnapshot),
+    );
+  }
+
+  Future<UndoFileAction?> _undoActionFor(CheckpointFile entry) async {
+    if (!entry.complete) return null;
+    try {
+      if (fs.isRemote) {
+        final existsNow = await fs.exists(entry.path);
+        if (!entry.existed) {
+          return existsNow ? UndoFileAction.delete : null;
+        }
+        if (!existsNow) return UndoFileAction.create;
+        final currentText = (await fs.read(entry.path)).text;
+        if (currentText == entry.content) return null;
+        return UndoFileAction.modified;
+      }
+      final file = File(entry.path);
+      final existsNow = await file.exists();
+      if (!entry.existed) {
+        return existsNow ? UndoFileAction.delete : null;
+      }
+      if (!existsNow) return UndoFileAction.create;
+      final currentText = await file.readAsString();
+      if (currentText == entry.content) return null;
+      return UndoFileAction.modified;
+    } catch (_) {
+      return entry.existed ? UndoFileAction.modified : UndoFileAction.delete;
+    }
+  }
+
+  /// Reverts the conversation to just before the user message at
+  /// [messageIndex], restoring workspace files changed by the removed turns.
+  /// The removed prompt is put back into the composer so the user can edit and
+  /// resend it, matching the desktop app's Undo to Here action.
+  Future<ChatUndoResult> undoToMessage(int messageIndex) async {
+    if (streaming) {
+      return const ChatUndoResult(
+        ok: false,
+        message: 'Cannot revert a message sent while the agent was running',
+      );
+    }
+    final conversation = current;
+    if (conversation == null ||
+        messageIndex < 0 ||
+        messageIndex >= conversation.messages.length) {
+      return const ChatUndoResult(
+        ok: false,
+        message: 'Cannot revert this message',
+      );
+    }
+    final message = conversation.messages[messageIndex];
+    if (message.role != ChatRole.user) {
+      return const ChatUndoResult(
+        ok: false,
+        message: 'Cannot revert this message',
+      );
+    }
+    final preview = await previewUndoToMessage(messageIndex);
+    final relevant = conversation.checkpoints
+        .where((c) => c.messageIndex >= messageIndex)
+        .toList();
+    final skipped = <String>[];
+    for (final checkpoint in relevant.reversed) {
+      final result = await CheckpointService.restore(
+        checkpoint,
+        remoteFs: fs.isRemote ? fs : null,
+      );
+      skipped.addAll(result.skipped);
+    }
+    // Count unique files rather than restore passes: a file edited by several
+    // removed turns is still one reverted file in the summary.
+    final restored = preview.files
+        .where((file) => file.action != UndoFileAction.delete)
+        .length;
+    final deleted = preview.files
+        .where((file) => file.action == UndoFileAction.delete)
+        .length;
+    final removed = conversation.messages.length - messageIndex;
+    conversation.messages.removeRange(
+      messageIndex,
+      conversation.messages.length,
+    );
+    conversation.checkpoints.removeWhere((c) => c.messageIndex >= messageIndex);
+    conversation.updatedAt = DateTime.now();
+    final filesChanged = preview.hasFileChanges;
+    runStatus = filesChanged
+        ? 'Undid to this point \u00b7 ${preview.files.length} files'
+        : 'Undid to this point';
+    compactedCount = 0;
+    final prompt = message.text;
+    if (prompt
+        .trim()
+        .isNotEmpty) {
+      pendingComposerText = prompt;
+      pendingComposerRevision++;
+    }
+    _persist();
+    notifyListeners();
+    if (filesChanged) {
+      unawaited(refreshGit());
+    }
+    return ChatUndoResult(
+      ok: true,
+      message: 'Undid to this point',
+      restored: restored,
+      deleted: deleted,
+      skipped: skipped,
+      messagesRemoved: removed,
+      filesChanged: filesChanged,
+      prompt: prompt,
+    );
   }
 
   // -------------------------------------------------------------------------

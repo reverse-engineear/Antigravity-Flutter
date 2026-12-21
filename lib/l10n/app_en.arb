@@ -281,5 +281,20 @@
         "type": "String"
       }
     }
-  }
+  },
+  "copyMessage": "Copy Message",
+  "undoToHere": "Undo to Here",
+  "undoToThisPoint": "Undo to this point",
+  "confirmUndo": "Confirm Undo",
+  "confirm": "Confirm",
+  "undoWillRestoreWorkspace": "Undo restores your entire workspace to its state at this point.",
+  "undoWillChangeFiles": "Confirming this undo action will make the following changes:",
+  "undoNoCodeChanges": "This undo action will not make any code changes.",
+  "undoFilesWarning": "The files below were changed by the agent and will be reverted, but other files may also be affected if your workspace changed for other reasons (e.g. a sync) in the meantime.",
+  "undoCannotSending": "Cannot revert a message that is still being sent",
+  "undoCannotRunning": "Cannot revert a message sent while the agent was running",
+  "undoCannotMessage": "Cannot revert this message",
+  "create": "Create",
+  "modified": "Modified",
+  "undoComplete": "Undid to this point"
 }

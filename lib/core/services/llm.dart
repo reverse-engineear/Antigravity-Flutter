@@ -38,11 +38,8 @@ class LlmUsage extends LlmEvent {
   final int input;
   final int output;
   final int cached;
-  const LlmUsage({
-    this.input = 0,
-    this.output = 0,
-    this.cached = 0,
-  });
+
+  const LlmUsage({this.input = 0, this.output = 0, this.cached = 0});
 }
 
 class LlmFailure extends LlmEvent {
@@ -132,8 +129,8 @@ List<Map<String, dynamic>> mergeRoleTurns(List<Map<String, dynamic>> turns) {
 }
 
 Iterable<ChatMessage> _dialogue(List<ChatMessage> history) => history.where(
-      (m) => !m.isError && (m.text.trim().isNotEmpty || m.toolCalls.isNotEmpty),
-    );
+  (m) => !m.isError && (m.text.trim().isNotEmpty || m.toolCalls.isNotEmpty),
+);
 
 // ---------------------------------------------------------------------------
 // Gemini
@@ -155,13 +152,13 @@ class GeminiClient implements LlmClient {
     Uri? endpoint,
     http.Client? client,
     this.workspace = '',
-  })  : endpoint = endpoint ?? Uri.parse(defaultEndpoint),
-        _client = client ?? http.Client();
+  }) : endpoint = endpoint ?? Uri.parse(defaultEndpoint),
+       _client = client ?? http.Client();
 
   Uri _url(String path, [Map<String, String>? query]) => endpoint.replace(
-        path: '${endpoint.path}/$path'.replaceAll('//', '/'),
-        queryParameters: query,
-      );
+    path: '${endpoint.path}/$path'.replaceAll('//', '/'),
+    queryParameters: query,
+  );
 
   @override
   Stream<LlmEvent> stream({
@@ -181,10 +178,7 @@ class GeminiClient implements LlmClient {
     for (final message in _dialogue(history)) {
       switch (message.role) {
         case ChatRole.user:
-          contents.add({
-            'role': 'user',
-            'parts': await _userParts(message),
-          });
+          contents.add({'role': 'user', 'parts': await _userParts(message)});
           break;
         case ChatRole.assistant:
           final flat = flattenToolCalls(message).trim();
@@ -253,9 +247,10 @@ class GeminiClient implements LlmClient {
     String? finishReason;
     LlmUsage? reportedUsage;
 
-    await for (final line in response.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())) {
+    await for (final line
+        in response.stream
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())) {
       final trimmed = line.trim();
       if (trimmed.isEmpty) continue;
       if (!trimmed.startsWith('data:')) {
@@ -491,9 +486,10 @@ class OpenAiClient implements LlmClient {
     String? finishReason;
     LlmUsage? reportedUsage;
 
-    await for (final line in response.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())) {
+    await for (final line
+        in response.stream
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())) {
       final trimmed = line.trim();
       if (trimmed.isEmpty) continue;
       if (!trimmed.startsWith('data:')) {
@@ -603,16 +599,34 @@ class OpenAiClient implements LlmClient {
     }
     final json = jsonDecode(response.body) as Map<String, dynamic>;
     final data = json['data'] as List? ?? const [];
-    return [
-      for (final raw in data)
+    final result = <ModelInfo>[];
+    for (final raw in data) {
+      if (raw is! Map) continue;
+      final id = raw['id'] as String? ?? '';
+      if (id.isEmpty) continue;
+      final name = (raw['name'] as String? ?? '').trim();
+      final owned = (raw['owned_by'] as String? ?? '').trim();
+      final limitObj = raw['limit'];
+      final rawContext =
+          raw['context_length'] ??
+          raw['context_window'] ??
+          raw['max_context_length'] ??
+          (limitObj is Map ? limitObj['context'] : null);
+      final context = (rawContext is num ? rawContext.toInt() : 0);
+      final contextTokens = context > 0 ? context : 256000;
+      result.add(
         ModelInfo(
-          label: ((raw as Map)['id'] as String? ?? '').split('/').last,
-          modelId: raw['id'] as String? ?? '',
+          label: name.isNotEmpty ? name : id.split('/').last,
+          modelId: id,
           provider: 'openai',
-          group: 'OpenAI-compatible',
+          group: owned.isNotEmpty ? owned : 'OpenAI-compatible',
+          contextTokens: contextTokens,
+          maxTokensUntilCompaction: (contextTokens * 0.75).round(),
           baseUrl: baseUrl,
         ),
-    ]..removeWhere((m) => m.modelId.isEmpty);
+      );
+    }
+    return result;
   }
 }
 

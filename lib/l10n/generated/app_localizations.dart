@@ -1015,6 +1015,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Token speed {speed} tokens per second'**
   String tokenSpeedSemantics(String speed);
+
+  /// No description provided for @copyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Message'**
+  String get copyMessage;
+
+  /// No description provided for @undoToHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo to Here'**
+  String get undoToHere;
+
+  /// No description provided for @undoToThisPoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo to this point'**
+  String get undoToThisPoint;
+
+  /// No description provided for @confirmUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm Undo'**
+  String get confirmUndo;
+
+  /// No description provided for @confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get confirm;
+
+  /// No description provided for @undoWillRestoreWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo restores your entire workspace to its state at this point.'**
+  String get undoWillRestoreWorkspace;
+
+  /// No description provided for @undoWillChangeFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming this undo action will make the following changes:'**
+  String get undoWillChangeFiles;
+
+  /// No description provided for @undoNoCodeChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'This undo action will not make any code changes.'**
+  String get undoNoCodeChanges;
+
+  /// No description provided for @undoFilesWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'The files below were changed by the agent and will be reverted, but other files may also be affected if your workspace changed for other reasons (e.g. a sync) in the meantime.'**
+  String get undoFilesWarning;
+
+  /// No description provided for @undoCannotSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot revert a message that is still being sent'**
+  String get undoCannotSending;
+
+  /// No description provided for @undoCannotRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot revert a message sent while the agent was running'**
+  String get undoCannotRunning;
+
+  /// No description provided for @undoCannotMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot revert this message'**
+  String get undoCannotMessage;
+
+  /// No description provided for @create.
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get create;
+
+  /// No description provided for @modified.
+  ///
+  /// In en, this message translates to:
+  /// **'Modified'**
+  String get modified;
+
+  /// No description provided for @undoComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Undid to this point'**
+  String get undoComplete;
 }
 
 class _AppLocalizationsDelegate

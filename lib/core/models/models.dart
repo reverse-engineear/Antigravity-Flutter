@@ -107,8 +107,38 @@ class ModelInfo {
       );
 }
 
+/// FreeAI OpenAI-compatible endpoint defaults.
+const String kFreeAiBaseUrl = 'https://www.freeai.com/api/v1';
+const String kFreeAiDefaultModelId = 'auto/coding:free';
+const String kFreeAiDefaultModelLabel = 'Auto: best free for coding';
+
+/// OpenCode inference endpoint defaults. The model keeps its explicit base URL
+/// so selecting it works even when the global OpenAI-compatible URL points
+/// somewhere else.
+const String kOpenCodeBaseUrl = 'https://opencode.ai/inference/openai/v1';
+const String kOpenCodeDefaultModelId = 'deepseek-v4.1-flash-free';
+const String kOpenCodeDefaultModelLabel = 'DeepSeek V4.1 Flash (Free)';
+
 /// Built-in catalog. Real API ids, so a configured key actually works.
 const List<ModelInfo> kBuiltinModels = [
+  ModelInfo(
+    label: kFreeAiDefaultModelLabel,
+    modelId: kFreeAiDefaultModelId,
+    provider: 'openai',
+    group: 'FreeAI',
+    contextTokens: 128000,
+    maxTokensUntilCompaction: 96000,
+    baseUrl: kFreeAiBaseUrl,
+  ),
+  ModelInfo(
+    label: kOpenCodeDefaultModelLabel,
+    modelId: kOpenCodeDefaultModelId,
+    provider: 'openai',
+    group: 'OpenCode',
+    contextTokens: 200000,
+    maxTokensUntilCompaction: 128000,
+    baseUrl: kOpenCodeBaseUrl,
+  ),
   ModelInfo(
     label: 'Gemini 3 Pro',
     modelId: 'gemini-3-pro-preview',
@@ -160,19 +190,21 @@ const List<ModelInfo> kBuiltinModels = [
     maxTokensUntilCompaction: 64000,
     features: ModelFeatures(thinking: false),
   ),
-  ModelInfo(
-    label: 'Local model',
-    modelId: 'local-model',
-    provider: 'openai',
-    group: 'OpenAI-compatible',
-    baseUrl: 'http://localhost:11434/v1',
-    contextTokens: 32000,
-    maxTokensUntilCompaction: 16000,
-    features: ModelFeatures(images: false, thinking: false),
-  ),
 ];
 
+/// Human-readable provider/group name shown to the left of a model label.
+String modelProviderName(ModelInfo model) {
+  final group = model.group.trim();
+  if (group.isNotEmpty) return group;
+  return model.provider == 'gemini' ? 'Gemini' : 'OpenAI-compatible';
+}
+
+/// Provider-qualified display name, e.g. `OpenCode/DeepSeek V4.1 Flash (Free)`.
+String modelQualifiedName(ModelInfo model) =>
+    '${modelProviderName(model)}/${model.label}';
+
 const Set<String> kKnownModelIds = {
+  'deepseek-v4.1-flash-free',
   'gemini-3-pro-preview',
   'gemini-3-flash-preview',
   'gemini-2.5-pro',
@@ -1444,6 +1476,9 @@ class Conversation {
   final List<Checkpoint> checkpoints;
   final List<Artifact> artifacts;
   final List<TaskItem> tasks;
+  bool pinned;
+  bool unread;
+  bool archived;
 
   Conversation({
     required this.id,
@@ -1456,6 +1491,9 @@ class Conversation {
     List<Checkpoint>? checkpoints,
     List<Artifact>? artifacts,
     List<TaskItem>? tasks,
+    this.pinned = false,
+    this.unread = false,
+    this.archived = false,
   }) : messages = messages ?? [],
        checkpoints = checkpoints ?? [],
        artifacts = artifacts ?? [],
@@ -1472,6 +1510,9 @@ class Conversation {
     'checkpoints': checkpoints.map((c) => c.toJson()).toList(),
     'artifacts': artifacts.map((a) => a.toJson()).toList(),
     'tasks': tasks.map((t) => t.toJson()).toList(),
+    'pinned': pinned,
+    'unread': unread,
+    'archived': archived,
   };
 
   factory Conversation.fromJson(Map<String, dynamic> json) => Conversation(
@@ -1483,6 +1524,9 @@ class Conversation {
         DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? DateTime.now(),
     workspace: json['workspace'] as String? ?? '',
     modelLabel: json['modelLabel'] as String? ?? 'Gemini 3 Pro',
+    pinned: json['pinned'] as bool? ?? false,
+    unread: json['unread'] as bool? ?? false,
+    archived: json['archived'] as bool? ?? false,
     messages:
         (json['messages'] as List?)
             ?.map(
@@ -1975,11 +2019,11 @@ class AppSettings {
   AppSettings({
     this.geminiApiKey = '',
     this.openaiApiKey = '',
-    this.openaiBaseUrl = 'https://api.openai.com/v1',
+    this.openaiBaseUrl = kFreeAiBaseUrl,
     Map<String, String>? modelApiKeys,
     this.workspacePath = '',
     this.autoApproveTools = false,
-    this.defaultModelLabel = 'Gemini 3 Pro',
+    this.defaultModelLabel = kFreeAiDefaultModelLabel,
     List<ModelInfo>? customModels,
     List<McpServerConfig>? mcpServers,
     this.checkpointsEnabled = true,
@@ -2166,8 +2210,7 @@ class AppSettings {
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
     geminiApiKey: json['geminiApiKey'] as String? ?? '',
     openaiApiKey: json['openaiApiKey'] as String? ?? '',
-    openaiBaseUrl:
-        json['openaiBaseUrl'] as String? ?? 'https://api.openai.com/v1',
+    openaiBaseUrl: json['openaiBaseUrl'] as String? ?? kFreeAiBaseUrl,
     modelApiKeys:
         (json['modelApiKeys'] as Map?)?.map(
           (key, value) => MapEntry('$key', '$value'),
@@ -2175,7 +2218,8 @@ class AppSettings {
         <String, String>{},
     workspacePath: json['workspacePath'] as String? ?? '',
     autoApproveTools: json['autoApproveTools'] as bool? ?? false,
-    defaultModelLabel: json['defaultModelLabel'] as String? ?? 'Gemini 3 Pro',
+    defaultModelLabel:
+        json['defaultModelLabel'] as String? ?? kFreeAiDefaultModelLabel,
     customModels:
         (json['customModels'] as List?)
             ?.map((e) => ModelInfo.fromJson((e as Map).cast<String, dynamic>()))
