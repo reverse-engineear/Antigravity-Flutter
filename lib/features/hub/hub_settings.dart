@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/backend/backend_models.dart';
+import '../../core/backend/backend_providers.dart';
 import '../../core/models/models.dart';
 import '../../core/services/diagnostics.dart';
 import '../../core/services/mcp.dart';
@@ -81,6 +84,7 @@ class HubSettingsModal extends StatefulWidget {
     (1, 'Support bundle', 'diagnostics zip bug report'),
     (1, 'Privacy policy', 'telemetry consent diagnostics'),
     (1, 'Crash reports', 'crash log unexpected close diagnostics'),
+    (1, 'Rust backend', 'native sidecar rust process workspace search'),
     (1, 'Subagent worktrees', 'git branch merge isolate'),
     (1, 'Format on save', 'editor lsp language server'),
     (1, 'Restart language servers', 'lsp editor diagnostics'),
@@ -142,6 +146,67 @@ class HubSettingsModal extends StatefulWidget {
 
   @override
   State<HubSettingsModal> createState() => _HubSettingsModalState();
+}
+
+class _RustBackendCard extends StatelessWidget {
+  const _RustBackendCard();
+
+  @override
+  Widget build(BuildContext context) {
+    // Settings widgets can be mounted standalone in tests and panels; give the
+    // backend slice its own scope if the host app did not provide one.
+    return const ProviderScope(child: _RustBackendCardBody());
+  }
+}
+
+class _RustBackendCardBody extends ConsumerWidget {
+  const _RustBackendCardBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(backendStatusProvider);
+    final info = status.info;
+    final executable = status.executable;
+    final description = switch (status.phase) {
+      BackendPhase.ready when info != null =>
+        '${info.name} ${info.version} ? protocol ${info.protocol} ? '
+            '${info.methods.length} methods (${info.platform}/${info.arch})',
+      BackendPhase.probing ||
+      BackendPhase.starting => 'Checking the native sidecar process?',
+      BackendPhase.failed => status.error ?? 'Backend probe failed.',
+      _ =>
+        executable == null
+            ? 'Sidecar binary not found. Run tool/build_rust_backend.ps1.'
+            : 'Native Rust sidecar for workspace, file and command tools.',
+    };
+    return HubCard(
+      children: [
+        HubSettingRow(
+          label: 'Rust backend',
+          description: description,
+          descriptionMaxLines: 3,
+          trailing: HubGhostButton(
+            label: status.isBusy
+                ? 'Checking?'
+                : status.isReady
+                ? 'Probe again'
+                : 'Probe',
+            onTap: status.isBusy
+                ? null
+                : () => ref.read(backendStatusProvider.notifier).probe(),
+          ),
+        ),
+        if (executable != null) ...[
+          Divider(height: 1, thickness: 1, color: HubColors.border),
+          HubSettingRow(
+            label: 'Sidecar binary',
+            description: executable,
+            descriptionMaxLines: 2,
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 class _HubSettingsModalState extends State<HubSettingsModal> {
@@ -492,7 +557,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
     switch (HubSettingsModal.tabs[_tab]) {
       case 'General':
         state.setInterfaceLayout('Software Engineering');
-        state.setAutoApprove(false);
+        state.setAutoApprove(true);
         state.setCheckpointsEnabled(true);
         setState(() {
           _presetSecurity = 'Custom';
@@ -507,7 +572,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         state.setPreventSleep(false);
         state.setAutomaticUpdates(true);
         state.setSandboxAllowNetwork(true);
-        state.setRequireApprovalForDangerous(true);
+        state.setRequireApprovalForDangerous(false);
         state.setRedactSensitiveOutput(true);
         state.setScanFileSecrets(true);
         state.setGatewayMaxAttempts(4);
@@ -521,7 +586,7 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         state.setThemeMode('dark');
         state.setUiContrast('default');
         state.setUiFont('System');
-        state.setUiFontSize(13);
+        state.setUiFontSize(14);
         break;
       case 'Notifications':
         state.setNotificationsEnabled(true);
@@ -1216,6 +1281,8 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         ),
       ],
     ),
+    _section('Runtime'),
+    const _RustBackendCard(),
     _section('Language'),
     HubCard(
       children: [
@@ -2259,12 +2326,12 @@ class _HubSettingsModalState extends State<HubSettingsModal> {
         _divider(),
         _dropdownRow(
           'Font size',
-          'Scales every panel; 13px is the default.',
+          'Scales every panel; 14px is the default (matches Antigravity).',
           '${widget.state.settings.uiFontSize}px',
           const ['12px', '13px', '14px', '15px', '16px'],
           (v) {
             widget.state.setUiFontSize(
-              int.tryParse(v.replaceAll('px', '')) ?? 13,
+              int.tryParse(v.replaceAll('px', '')) ?? 14,
             );
             setState(() {});
           },

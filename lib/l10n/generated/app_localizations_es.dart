@@ -27,12 +27,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String emptyGreeting(String name) {
-    return 'Hola $name, ¿qué construimos hoy?';
+    return 'Me alegra verte, $name. ¿Qué sigue?';
   }
 
   @override
   String emptyGreetingReturning(String name) {
-    return 'Bienvenido de nuevo, $name. ¿Dónde seguimos?';
+    return 'Bienvenido de nuevo, $name. ¿Por dónde seguimos?';
   }
 
   @override

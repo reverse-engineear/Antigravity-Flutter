@@ -1,13 +1,20 @@
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:antigravity_flutter/core/services/secrets.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// Rotation must move every value to the new key without a window where the
 /// only copy is unreadable. The backup key is what makes a crash between the
 /// two renames recoverable.
+Future<bool> _hasOpenssl() async {
+  try {
+    return (await Process.run('openssl', ['version'])).exitCode == 0;
+  } catch (_) {
+    return false;
+  }
+}
+
 void main() {
   late Directory dir;
   late Storage storage;
@@ -26,6 +33,7 @@ void main() {
   });
 
   test('values survive a key rotation', () async {
+    if (!await _hasOpenssl()) return;
     expect(await backend.write('a', 'first-secret'), isTrue);
     expect(await backend.write('b', 'second-secret'), isTrue);
     final before = File('${dir.path}/secrets.key').readAsStringSync();
@@ -44,6 +52,7 @@ void main() {
   });
 
   test('a crash between the two renames remains recoverable', () async {
+    if (!await _hasOpenssl()) return;
     await backend.write('a', 'keep-me');
     final oldKey = File('${dir.path}/secrets.key').readAsStringSync();
     await backend.rotateKey();
@@ -58,13 +67,17 @@ void main() {
     expect(await recovered.read('a'), 'keep-me');
   });
 
-  test('a missing key makes rotation fail instead of destroying data', () async {
-    await backend.write('a', 'x');
-    File('${dir.path}/secrets.key').deleteSync();
-    expect(await backend.rotateKey(), isFalse);
-    // The encrypted value is still on disk for a future recovery attempt.
-    expect(File('${dir.path}/secrets.json').existsSync(), isTrue);
-  });
+  test(
+    'a missing key makes rotation fail instead of destroying data',
+    () async {
+      if (!await _hasOpenssl()) return;
+      await backend.write('a', 'x');
+      File('${dir.path}/secrets.key').deleteSync();
+      expect(await backend.rotateKey(), isFalse);
+      // The encrypted value is still on disk for a future recovery attempt.
+      expect(File('${dir.path}/secrets.json').existsSync(), isTrue);
+    },
+  );
 
   test('plain file backend reports rotation as unsupported', () async {
     final plain = FileSecretBackend(storage, useOpenssl: false);

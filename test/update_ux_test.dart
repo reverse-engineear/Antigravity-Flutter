@@ -1,24 +1,29 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:archive/archive.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-
 import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
 import 'package:antigravity_flutter/core/services/update_installer.dart';
 import 'package:antigravity_flutter/core/services/updates.dart';
 import 'package:antigravity_flutter/core/state/app_state.dart';
 import 'package:antigravity_flutter/features/hub/hub_settings.dart';
+import 'package:archive/archive.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 /// UX-09: channel selection, a progress-reporting download, and an install that
 /// goes through the bundle's own versioned installer so a failed start can be
 /// rolled back.
 void main() {
   late Directory dir;
+
+  // The in-app updater extracts a release tarball and runs its POSIX
+  // `install.sh` with a POSIX prefix; Windows installers are not supported.
+  final posixInstallerSkip = Platform.isWindows
+      ? 'The in-app updater installs a POSIX install.sh bundle.'
+      : null;
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('agy-update-');
@@ -250,7 +255,7 @@ void main() {
       expect(result.ok, isTrue, reason: result.detail);
       expect(File('$prefix/INSTALLED').readAsStringSync().trim(), 'installed');
       expect(result.detail, contains('Installed'));
-    });
+    }, skip: posixInstallerSkip);
 
     test('an unsafe path aborts without writing outside staging', () async {
       final tarball = '${dir.path}/evil.tar.gz';
@@ -262,7 +267,7 @@ void main() {
       expect(result.ok, isFalse);
       expect(result.detail, contains('unsafe path'));
       expect(File('${dir.path}/escape.txt').existsSync(), isFalse);
-    });
+    }, skip: posixInstallerSkip);
 
     test('a failing install.sh is reported', () async {
       final tarball = '${dir.path}/fail.tar.gz';
@@ -275,7 +280,7 @@ void main() {
       );
       expect(result.ok, isFalse);
       expect(result.detail, contains('exited 4'));
-    });
+    }, skip: posixInstallerSkip);
 
     test('infers the prefix for versioned, legacy and development builds', () {
       final versioned = '${dir.path}/opt/versions/1.2.3';
@@ -362,6 +367,7 @@ void main() {
         expect(state.updatePhase, UpdatePhase.idle);
         expect(state.availableUpdate, isNull);
       },
+      skip: posixInstallerSkip,
     );
 
     test(

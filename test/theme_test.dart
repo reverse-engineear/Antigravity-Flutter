@@ -1,9 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
 import 'package:antigravity_flutter/core/state/app_state.dart';
@@ -11,16 +8,15 @@ import 'package:antigravity_flutter/core/theme.dart';
 import 'package:antigravity_flutter/features/hub/hub_settings.dart';
 import 'package:antigravity_flutter/features/hub/hub_ui.dart';
 import 'package:antigravity_flutter/features/hub/syntax.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// WCAG relative luminance and contrast ratio, so the palette audit is a
 /// measurement rather than an opinion.
 double _luminance(Color c) {
-  double channel(double v) => v <= 0.03928
-      ? v / 12.92
-      : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
-  return 0.2126 * channel(c.r) +
-      0.7152 * channel(c.g) +
-      0.0722 * channel(c.b);
+  double channel(double v) =>
+      v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+  return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
 }
 
 double _ratio(Color a, Color b) {
@@ -161,10 +157,7 @@ void main() {
       final light = buildTheme(AgPalette.light);
       expect(light.brightness, Brightness.light);
       expect(light.scaffoldBackgroundColor, AgPalette.light.canvas);
-      expect(
-        light.inputDecorationTheme.fillColor,
-        AgPalette.light.surface,
-      );
+      expect(light.inputDecorationTheme.fillColor, AgPalette.light.surface);
       expect(light.colorScheme.primary, AgPalette.light.accent);
       final dark = buildTheme(AgPalette.dark);
       expect(dark.brightness, Brightness.dark);
@@ -193,15 +186,17 @@ void main() {
         } catch (_) {}
       });
       final storage = Storage(directory: dir, enforcePermissions: false);
-      final state =
-          AppState(SettingsStore(storage), ConversationStore(storage));
+      final state = AppState(
+        SettingsStore(storage),
+        ConversationStore(storage),
+      );
       addTearDown(state.dispose);
       await state.init();
 
       expect(state.settings.themeMode, 'dark');
       expect(state.settings.uiContrast, 'default');
       expect(state.settings.uiFont, 'System');
-      expect(state.settings.uiFontSize, 13);
+      expect(state.settings.uiFontSize, 14);
 
       state.setThemeMode('Light');
       state.setUiContrast('Strong');
@@ -215,8 +210,11 @@ void main() {
       state.setUiFontSize(1);
       state.setThemeMode('sepia');
       expect(state.settings.uiFontSize, 11);
-      expect(state.settings.themeMode, 'light',
-          reason: 'an unknown mode is ignored, not stored');
+      expect(
+        state.settings.themeMode,
+        'light',
+        reason: 'an unknown mode is ignored, not stored',
+      );
       state.setUiFont('  ');
       expect(state.settings.uiFont, 'System');
     });
@@ -238,7 +236,7 @@ void main() {
       expect(legacy.themeMode, 'dark');
       expect(legacy.uiContrast, 'default');
       expect(legacy.uiFont, 'System');
-      expect(legacy.uiFontSize, 13);
+      expect(legacy.uiFontSize, 14);
     });
   });
 

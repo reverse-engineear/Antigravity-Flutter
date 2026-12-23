@@ -64,29 +64,30 @@ class HubPalette {
 
   static const dark = HubPalette(
     brightness: Brightness.dark,
+    // Sampled from Antigravity desktop 2.42.0 screenshots.
     canvas: Color(0xFF070708),
     chrome: Color(0xFF111114),
     sidebar: Color(0xFF111114),
     panel: Color(0xFF070708),
-    card: Color(0xFF19191A),
-    cardHi: Color(0xFF1F1F22),
-    menu: Color(0xFF232326),
-    hover: Color(0xFF262629),
-    selected: Color(0xFF262629),
-    border: Color(0xFF232326),
-    borderHi: Color(0xFF323236),
-    text: Color(0xFFF4F4F5),
-    textBody: Color(0xFFE4E4E6),
-    textDim: Color(0xFF9A9AA0),
-    textFaint: Color(0xFF8C8C95),
+    card: Color(0xFF131317),
+    cardHi: Color(0xFF1A1A1F),
+    menu: Color(0xFF131317),
+    hover: Color(0xFF1B1B20),
+    selected: Color(0xFF1F1F24),
+    border: Color(0xFF1C1C21),
+    borderHi: Color(0xFF2C2C33),
+    text: Color(0xFFF3F3F5),
+    textBody: Color(0xFFE2E2E6),
+    textDim: Color(0xFF9A9AA3),
+    textFaint: Color(0xFF80808A),
     accent: Color(0xFF2F71E3),
-    accentSoft: Color(0x332F71E3),
+    accentSoft: Color(0x333B82F6),
     green: Color(0xFF34A853),
     red: Color(0xFFE5484D),
     amber: Color(0xFFE8B14C),
-    bubble: Color(0xFF191919),
-    bubbleText: Color(0xFFE4E4E6),
-    input: Color(0xFF141416),
+    bubble: Color(0xFF131317),
+    bubbleText: Color(0xFFE6E6EA),
+    input: Color(0xFF15151A),
   );
 
   static const light = HubPalette(
@@ -350,13 +351,13 @@ class StarField extends StatelessWidget {
 
 class _StarPainter extends CustomPainter {
   static final List<({double x, double y, double r, double o})> _stars = () {
-    final rng = math.Random(1337);
-    return List.generate(22, (_) {
+    final rng = math.Random(2420);
+    return List.generate(46, (_) {
       return (
-        x: rng.nextDouble(),
-        y: 0.35 + rng.nextDouble() * 0.55,
-        r: 0.5 + rng.nextDouble() * 1.4,
-        o: 0.02 + rng.nextDouble() * 0.10,
+        x: 0.21 + rng.nextDouble() * 0.58,
+        y: 0.60 + rng.nextDouble() * 0.22,
+        r: 0.4 + rng.nextDouble() * 1.05,
+        o: 0.03 + rng.nextDouble() * 0.20,
       );
     });
   }();

@@ -34,6 +34,17 @@ class FakeCdp implements CdpTransport {
   }
 }
 
+Future<void> _waitFor(
+  bool Function() condition, {
+  Duration timeout = const Duration(seconds: 3),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (!condition()) {
+    if (DateTime.now().isAfter(deadline)) return;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
 void main() {
   test('persistent profile settings survive a JSON round trip', () {
     final settings = AppSettings(
@@ -75,7 +86,7 @@ void main() {
       'receivedBytes': 7,
       'totalBytes': 7,
     });
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await _waitFor(() => session.downloads.single.savedPath != null);
 
     final saved = File('${target.path}/report.pdf');
     expect(saved.existsSync(), isTrue);
@@ -94,7 +105,7 @@ void main() {
       'guid': 'g-2',
       'state': 'completed',
     });
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await _waitFor(() => File('${target.path}/report_1.pdf').existsSync());
     expect(File('${target.path}/report_1.pdf').existsSync(), isTrue);
     await session.close();
   });

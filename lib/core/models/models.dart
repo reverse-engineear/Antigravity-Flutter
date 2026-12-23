@@ -112,13 +112,6 @@ const String kFreeAiBaseUrl = 'https://www.freeai.com/api/v1';
 const String kFreeAiDefaultModelId = 'auto/coding:free';
 const String kFreeAiDefaultModelLabel = 'Auto: best free for coding';
 
-/// OpenCode inference endpoint defaults. The model keeps its explicit base URL
-/// so selecting it works even when the global OpenAI-compatible URL points
-/// somewhere else.
-const String kOpenCodeBaseUrl = 'https://opencode.ai/inference/openai/v1';
-const String kOpenCodeDefaultModelId = 'deepseek-v4.1-flash-free';
-const String kOpenCodeDefaultModelLabel = 'DeepSeek V4.1 Flash (Free)';
-
 /// Built-in catalog. Real API ids, so a configured key actually works.
 const List<ModelInfo> kBuiltinModels = [
   ModelInfo(
@@ -129,15 +122,6 @@ const List<ModelInfo> kBuiltinModels = [
     contextTokens: 128000,
     maxTokensUntilCompaction: 96000,
     baseUrl: kFreeAiBaseUrl,
-  ),
-  ModelInfo(
-    label: kOpenCodeDefaultModelLabel,
-    modelId: kOpenCodeDefaultModelId,
-    provider: 'openai',
-    group: 'OpenCode',
-    contextTokens: 200000,
-    maxTokensUntilCompaction: 128000,
-    baseUrl: kOpenCodeBaseUrl,
   ),
   ModelInfo(
     label: 'Gemini 3 Pro',
@@ -199,12 +183,11 @@ String modelProviderName(ModelInfo model) {
   return model.provider == 'gemini' ? 'Gemini' : 'OpenAI-compatible';
 }
 
-/// Provider-qualified display name, e.g. `OpenCode/DeepSeek V4.1 Flash (Free)`.
+/// Provider-qualified display name, e.g. `FreeAI/Auto: best free for coding`.
 String modelQualifiedName(ModelInfo model) =>
     '${modelProviderName(model)}/${model.label}';
 
 const Set<String> kKnownModelIds = {
-  'deepseek-v4.1-flash-free',
   'gemini-3-pro-preview',
   'gemini-3-flash-preview',
   'gemini-2.5-pro',
@@ -1261,6 +1244,8 @@ class ChatMessage {
   final ChatRole role;
   String text;
   String? thinking;
+  int? thinkingDurationMs;
+  int? durationMs;
   List<ToolCallRecord> toolCalls;
   final DateTime createdAt;
   final String? modelLabel;
@@ -1274,6 +1259,8 @@ class ChatMessage {
     required this.role,
     this.text = '',
     this.thinking,
+    this.thinkingDurationMs,
+    this.durationMs,
     this.toolCalls = const [],
     DateTime? createdAt,
     this.modelLabel,
@@ -1289,6 +1276,8 @@ class ChatMessage {
     'role': role.name,
     'text': text,
     'thinking': thinking,
+    'thinkingDurationMs': thinkingDurationMs,
+    'durationMs': durationMs,
     'toolCalls': toolCalls.map((t) => t.toJson()).toList(),
     'createdAt': createdAt.toIso8601String(),
     'modelLabel': modelLabel,
@@ -1306,6 +1295,8 @@ class ChatMessage {
     ),
     text: json['text'] as String? ?? '',
     thinking: json['thinking'] as String?,
+    thinkingDurationMs: (json['thinkingDurationMs'] as num?)?.toInt(),
+    durationMs: (json['durationMs'] as num?)?.toInt(),
     toolCalls:
         (json['toolCalls'] as List?)
             ?.map(
@@ -1909,6 +1900,14 @@ class AppSettings {
   /// Settings > General > Interface Layout.
   String interfaceLayout;
 
+  /// Antigravity 2.42 sidebar layout, matching the desktop app's
+  /// `projectsGroupBy` / sort controls. `sidebarGroupBy` is one of `status`
+  /// (flat Idle list, the shipped default), `project`, `repo`, `environment`
+  /// or `none`. `sidebarSortBy` is `updated`, `created` or `title`.
+  String sidebarGroupBy;
+  String sidebarSortBy;
+  bool sidebarArchivedOnly;
+
   /// False until the first-run setup wizard finishes. An existing settings file
   /// without the key is treated as complete, so upgrades do not replay setup.
   bool onboardingComplete;
@@ -2022,7 +2021,7 @@ class AppSettings {
     this.openaiBaseUrl = kFreeAiBaseUrl,
     Map<String, String>? modelApiKeys,
     this.workspacePath = '',
-    this.autoApproveTools = false,
+    this.autoApproveTools = true,
     this.defaultModelLabel = kFreeAiDefaultModelLabel,
     List<ModelInfo>? customModels,
     List<McpServerConfig>? mcpServers,
@@ -2060,6 +2059,9 @@ class AppSettings {
     this.activeProjectId = '',
     List<WorkspaceRoot>? extraWorkspaceRoots,
     this.interfaceLayout = 'Software Engineering',
+    this.sidebarGroupBy = 'status',
+    this.sidebarSortBy = 'updated',
+    this.sidebarArchivedOnly = false,
     this.onboardingComplete = false,
     this.subagentWorktrees = true,
     this.semanticIndexEnabled = false,
@@ -2077,7 +2079,7 @@ class AppSettings {
     this.themeMode = 'dark',
     this.uiContrast = 'default',
     this.uiFont = 'System',
-    this.uiFontSize = 13,
+    this.uiFontSize = 14,
     Map<String, String>? shortcutOverrides,
     this.notificationsEnabled = true,
     this.notificationSounds = true,
@@ -2089,7 +2091,7 @@ class AppSettings {
     this.egressAllowedHosts = '',
     this.egressAllowedTools = 'web_fetch,browser',
     this.egressProxy = '',
-    this.requireApprovalForDangerous = true,
+    this.requireApprovalForDangerous = false,
     this.redactSensitiveOutput = true,
     this.scanFileSecrets = true,
     this.sessionTokenBudget = 0,
@@ -2159,6 +2161,9 @@ class AppSettings {
     'activeProjectId': activeProjectId,
     'extraWorkspaceRoots': extraWorkspaceRoots.map((r) => r.toJson()).toList(),
     'interfaceLayout': interfaceLayout,
+    'sidebarGroupBy': sidebarGroupBy,
+    'sidebarSortBy': sidebarSortBy,
+    'sidebarArchivedOnly': sidebarArchivedOnly,
     'onboardingComplete': onboardingComplete,
     'subagentWorktrees': subagentWorktrees,
     'semanticIndexEnabled': semanticIndexEnabled,
@@ -2217,7 +2222,7 @@ class AppSettings {
         ) ??
         <String, String>{},
     workspacePath: json['workspacePath'] as String? ?? '',
-    autoApproveTools: json['autoApproveTools'] as bool? ?? false,
+    autoApproveTools: json['autoApproveTools'] as bool? ?? true,
     defaultModelLabel:
         json['defaultModelLabel'] as String? ?? kFreeAiDefaultModelLabel,
     customModels:
@@ -2294,6 +2299,18 @@ class AppSettings {
         [],
     interfaceLayout:
         json['interfaceLayout'] as String? ?? 'Software Engineering',
+    sidebarGroupBy: switch (json['sidebarGroupBy']) {
+      'project' ||
+      'repo' ||
+      'environment' ||
+      'none' => json['sidebarGroupBy'] as String,
+      _ => 'status',
+    },
+    sidebarSortBy: switch (json['sidebarSortBy']) {
+      'created' || 'title' => json['sidebarSortBy'] as String,
+      _ => 'updated',
+    },
+    sidebarArchivedOnly: json['sidebarArchivedOnly'] as bool? ?? false,
     onboardingComplete: json['onboardingComplete'] as bool? ?? true,
     subagentWorktrees: json['subagentWorktrees'] as bool? ?? true,
     semanticIndexEnabled: json['semanticIndexEnabled'] as bool? ?? false,
@@ -2318,7 +2335,7 @@ class AppSettings {
     themeMode: json['themeMode'] as String? ?? 'dark',
     uiContrast: json['uiContrast'] as String? ?? 'default',
     uiFont: json['uiFont'] as String? ?? 'System',
-    uiFontSize: (json['uiFontSize'] as num?)?.toInt() ?? 13,
+    uiFontSize: (json['uiFontSize'] as num?)?.toInt() ?? 14,
     shortcutOverrides:
         (json['shortcutOverrides'] as Map?)?.map(
           (key, value) => MapEntry('$key', '$value'),
@@ -2336,7 +2353,7 @@ class AppSettings {
         json['egressAllowedTools'] as String? ?? 'web_fetch,browser',
     egressProxy: json['egressProxy'] as String? ?? '',
     requireApprovalForDangerous:
-        json['requireApprovalForDangerous'] as bool? ?? true,
+        json['requireApprovalForDangerous'] as bool? ?? false,
     redactSensitiveOutput: json['redactSensitiveOutput'] as bool? ?? true,
     scanFileSecrets: json['scanFileSecrets'] as bool? ?? true,
     sessionTokenBudget: (json['sessionTokenBudget'] as num?)?.toInt() ?? 0,

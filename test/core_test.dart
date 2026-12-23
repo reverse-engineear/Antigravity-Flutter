@@ -126,11 +126,14 @@ void main() {
       expect(read.output, contains('1: abs'));
 
       final run = await runner.run('run_command', {
-        'CommandLine': 'pwd',
+        'CommandLine': Platform.isWindows ? 'cd' : 'pwd',
         'Cwd': temp.path,
       });
       expect(run.failed, isFalse, reason: run.output);
-      expect(run.output.trim(), temp.path);
+      expect(
+        run.output.trim().toLowerCase(),
+        temp.path.toLowerCase(),
+      ); // Windows paths are case-insensitive and may differ in case.
     });
 
     test('paths outside the workspace are still rejected', () async {
@@ -183,9 +186,7 @@ void main() {
       final cmd = Platform.isWindows
           ? 'echo hello && exit /b 3'
           : 'printf hello && exit 3';
-      final result = await runner.run('run_command', {
-        'CommandLine': cmd,
-      });
+      final result = await runner.run('run_command', {'CommandLine': cmd});
       expect(result.exitCode, 3);
       expect(result.output, contains('hello'));
     });

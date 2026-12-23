@@ -129,7 +129,11 @@ List<Map<String, dynamic>> mergeRoleTurns(List<Map<String, dynamic>> turns) {
 }
 
 Iterable<ChatMessage> _dialogue(List<ChatMessage> history) => history.where(
-  (m) => !m.isError && (m.text.trim().isNotEmpty || m.toolCalls.isNotEmpty),
+  (m) =>
+      !m.isError &&
+      (m.role == ChatRole.tool ||
+          m.text.trim().isNotEmpty ||
+          m.toolCalls.isNotEmpty),
 );
 
 // ---------------------------------------------------------------------------
@@ -413,30 +417,81 @@ class OpenAiClient implements LlmClient {
     final messages = <Map<String, dynamic>>[
       {'role': 'system', 'content': systemPrompt},
     ];
-    for (final m in _dialogue(history)) {
-      if (m.role == ChatRole.user && m.attachments.isNotEmpty) {
-        final content = <Map<String, dynamic>>[
-          {'type': 'text', 'text': m.text},
-        ];
-        for (final attachment in m.attachments) {
-          final bytes = await readAttachmentBytes(attachment);
-          if (bytes == null || !attachment.mime.startsWith('image/')) continue;
-          content.add({
-            'type': 'image_url',
-            'image_url': {
-              'url': 'data:${attachment.mime};base64,${base64Encode(bytes)}',
-            },
+    final dialogue = _dialogue(history).toList();
+    final hasToolTurns = dialogue.any(
+      (m) => m.role == ChatRole.tool || m.toolCalls.isNotEmpty,
+    );
+    // OpenAI-compatible APIs support the native tool protocol. Sending tool
+    // calls as flattened transcript text makes models echo "[tool call] ..."
+    // as plain text on the next round instead of calling tools again.
+    final nativeTools = tools.isNotEmpty || hasToolTurns;
+    final pendingToolIds = <String>[];
+    String? lastToolId;
+    for (final m in dialogue) {
+      if (m.role == ChatRole.user) {
+        if (m.attachments.isNotEmpty) {
+          final content = <Map<String, dynamic>>[
+            {'type': 'text', 'text': m.text},
+          ];
+          for (final attachment in m.attachments) {
+            final bytes = await readAttachmentBytes(attachment);
+            if (bytes == null || !attachment.mime.startsWith('image/')) {
+              continue;
+            }
+            content.add({
+              'type': 'image_url',
+              'image_url': {
+                'url': 'data:${attachment.mime};base64,${base64Encode(bytes)}',
+              },
+            });
+          }
+          messages.add({'role': 'user', 'content': content});
+        } else {
+          messages.add({'role': 'user', 'content': m.text});
+        }
+      } else if (m.role == ChatRole.assistant) {
+        if (!nativeTools || m.toolCalls.isEmpty) {
+          messages.add({
+            'role': 'assistant',
+            'content': nativeTools ? m.text : flattenToolCalls(m),
+          });
+          continue;
+        }
+        final calls = <Map<String, dynamic>>[];
+        for (final call in m.toolCalls) {
+          calls.add({
+            'id': call.id,
+            'type': 'function',
+            'function': {'name': call.name, 'arguments': jsonEncode(call.args)},
           });
         }
-        messages.add({'role': 'user', 'content': content});
-      } else {
+        pendingToolIds
+          ..clear()
+          ..addAll(m.toolCalls.map((call) => call.id));
+        lastToolId = m.toolCalls.last.id;
         messages.add({
-          'role': m.role == ChatRole.assistant ? 'assistant' : 'user',
-          'content': switch (m.role) {
-            ChatRole.assistant => flattenToolCalls(m),
-            ChatRole.tool => 'Tool result (${m.toolName}): ${m.text}',
-            _ => m.text,
-          },
+          'role': 'assistant',
+          if (m.text.trim().isNotEmpty) 'content': m.text,
+          'tool_calls': calls,
+        });
+      } else if (m.role == ChatRole.tool) {
+        if (!nativeTools) {
+          messages.add({
+            'role': 'user',
+            'content': 'Tool result (${m.toolName}): ${m.text}',
+          });
+          continue;
+        }
+        var callId = m.toolCallId;
+        if ((callId == null || callId.isEmpty) && pendingToolIds.isNotEmpty) {
+          callId = pendingToolIds.removeAt(0);
+        } else if (pendingToolIds.contains(callId)) {
+          pendingToolIds.remove(callId);
+        }
+        messages.add({
+          'role': 'tool',
+          'tool_call_id': callId ?? lastToolId ?? 'call_unknown',
+          'content': m.text.trim().isEmpty ? '(no output)' : m.text,
         });
       }
     }
@@ -533,6 +588,12 @@ class OpenAiClient implements LlmClient {
       finishReason = choice['finish_reason'] as String? ?? finishReason;
       final delta = (choice['delta'] as Map?)?.cast<String, dynamic>();
       if (delta == null) continue;
+
+      final reasoning =
+          (delta['reasoning_content'] ?? delta['reasoning']) as String?;
+      if (reasoning != null && reasoning.isNotEmpty) {
+        yield LlmThinking(reasoning);
+      }
 
       final text = delta['content'] as String?;
       if (text != null && text.isNotEmpty) yield LlmText(text);

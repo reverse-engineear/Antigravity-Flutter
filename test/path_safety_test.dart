@@ -1,16 +1,39 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:antigravity_flutter/core/services/run_store.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
 import 'package:antigravity_flutter/core/services/workspace.dart';
 import 'package:antigravity_flutter/core/services/workspace_fs.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// Path containment is a security boundary: the model chooses these strings.
 /// Every escape shape the agent can produce is enumerated here rather than
 /// trusted to the happy-path symlink review.
+String _inside(Directory root, String relative) =>
+    [root.path, ...relative.split('/')].join(Platform.pathSeparator);
+
+String _forward(Directory root, String relative) {
+  final base = root.path.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+  return '$base/$relative';
+}
+
+/// Symlink creation needs Developer Mode or an elevated token on Windows;
+/// skip the link-shaped cases only when the host refuses to make one.
+final String? _symlinkSkip = () {
+  final probe = Directory.systemTemp.createTempSync('agy-symlink-probe-');
+  try {
+    Link('${probe.path}/link').createSync(probe.path);
+    return null;
+  } catch (_) {
+    return 'Creating symlinks is not permitted on this host.';
+  } finally {
+    try {
+      probe.deleteSync(recursive: true);
+    } catch (_) {}
+  }
+}();
+
 void main() {
   late Directory root;
   late Directory outside;
@@ -32,16 +55,22 @@ void main() {
 
   group('resolveInsideWorkspace', () {
     test('accepts plain relative paths', () {
-      expect(resolveInsideWorkspace(root.path, 'a.txt'),
-          '${root.path}/a.txt');
-      expect(resolveInsideWorkspace(root.path, 'deep/nested/a.txt'),
-          '${root.path}/deep/nested/a.txt');
+      expect(
+        resolveInsideWorkspace(root.path, 'a.txt'),
+        _inside(root, 'a.txt'),
+      );
+      expect(
+        resolveInsideWorkspace(root.path, 'deep/nested/a.txt'),
+        _inside(root, 'deep/nested/a.txt'),
+      );
     });
 
     test('normalizes redundant separators and dots', () {
-      expect(resolveInsideWorkspace(root.path, './a//b/./c'),
-          '${root.path}/a/b/c');
-      expect(resolveInsideWorkspace(root.path, 'a/../b'), '${root.path}/b');
+      expect(
+        resolveInsideWorkspace(root.path, './a//b/./c'),
+        _inside(root, 'a/b/c'),
+      );
+      expect(resolveInsideWorkspace(root.path, 'a/../b'), _inside(root, 'b'));
     });
 
     test('accepts the empty path as the root itself', () {
@@ -50,8 +79,10 @@ void main() {
 
     test('rejects absolute POSIX paths', () {
       expect(resolveInsideWorkspace(root.path, '/etc/passwd'), isNull);
-      expect(resolveInsideWorkspace(root.path, '${outside.path}/secret.txt'),
-          isNull);
+      expect(
+        resolveInsideWorkspace(root.path, '${outside.path}/secret.txt'),
+        isNull,
+      );
     });
 
     test('rejects Windows drive and UNC paths', () {
@@ -67,36 +98,43 @@ void main() {
     });
 
     test('allows .. that stays inside the workspace', () {
-      expect(resolveInsideWorkspace(root.path, 'a/../a.txt'),
-          '${root.path}/a.txt');
+      expect(
+        resolveInsideWorkspace(root.path, 'a/../a.txt'),
+        _inside(root, 'a.txt'),
+      );
     });
 
     test('rejects a symlink that points outside', () {
       Link('${root.path}/link').createSync(outside.path);
       expect(resolveInsideWorkspace(root.path, 'link/secret.txt'), isNull);
       expect(resolveInsideWorkspace(root.path, 'link'), isNull);
-    });
+    }, skip: _symlinkSkip);
 
     test('allows a symlink that points inside', () {
       Directory('${root.path}/real').createSync();
       Link('${root.path}/alias').createSync('${root.path}/real');
-      expect(resolveInsideWorkspace(root.path, 'alias/x.txt'),
-          '${root.path}/alias/x.txt');
-    });
+      expect(
+        resolveInsideWorkspace(root.path, 'alias/x.txt'),
+        _inside(root, 'alias/x.txt'),
+      );
+    }, skip: _symlinkSkip);
 
     test('rejects a dangling symlink', () {
       Link('${root.path}/dead').createSync('${outside.path}/gone');
       expect(resolveInsideWorkspace(root.path, 'dead/file'), isNull);
-    });
+    }, skip: _symlinkSkip);
 
     test('rejects a symlink loop', () {
       Link('${root.path}/loop').createSync('${root.path}/loop');
       expect(resolveInsideWorkspace(root.path, 'loop/file'), isNull);
-    });
+    }, skip: _symlinkSkip);
 
     test('a non-existent root is treated as trusted (new workspace)', () {
-      final missing = '${root.path}/new-project';
-      expect(resolveInsideWorkspace(missing, 'a.txt'), '$missing/a.txt');
+      final missing = _inside(root, 'new-project');
+      expect(
+        resolveInsideWorkspace(missing, 'a.txt'),
+        '$missing${Platform.pathSeparator}a.txt',
+      );
     });
   });
 
@@ -104,36 +142,50 @@ void main() {
     test('lexical join refuses absolute paths and escapes', () {
       expect(joinInside(root.path, '/etc/passwd'), isNull);
       expect(joinInside(root.path, '../x'), isNull);
-      expect(joinInside(root.path, 'a/b'), '${root.path}/a/b');
+      expect(joinInside(root.path, 'a/b'), _forward(root, 'a/b'));
     });
 
     test('secure join adds the symlink check', () {
       Link('${root.path}/link').createSync(outside.path);
       expect(joinInsideSecure(root.path, 'link/secret.txt'), isNull);
-      expect(joinInsideSecure(root.path, 'inside.txt'),
-          '${root.path}/inside.txt');
-      expect(joinInsideSecure(root.path, 'new/dir/file.txt'),
-          '${root.path}/new/dir/file.txt');
-    });
+      expect(
+        joinInsideSecure(root.path, 'inside.txt'),
+        _forward(root, 'inside.txt'),
+      );
+      expect(
+        joinInsideSecure(root.path, 'new/dir/file.txt'),
+        _forward(root, 'new/dir/file.txt'),
+      );
+    }, skip: _symlinkSkip);
   });
 
   group('readWorkspaceText and writeWorkspaceText', () {
     test('round-trips a file', () async {
-      expect(await writeWorkspaceText(root.path, 'notes/today.md', 'hi'), isNull);
+      expect(
+        await writeWorkspaceText(root.path, 'notes/today.md', 'hi'),
+        isNull,
+      );
       final read = await readWorkspaceText(root.path, 'notes/today.md');
       expect(read.text, 'hi');
       expect(read.error, isNull);
     });
 
     test('refuses an escape without touching the outside file', () async {
-      final error = await writeWorkspaceText(root.path, '../secret.txt', 'pwned');
+      final error = await writeWorkspaceText(
+        root.path,
+        '../secret.txt',
+        'pwned',
+      );
       expect(error, isNotNull);
       expect(File('${outside.path}/secret.txt').readAsStringSync(), 'secret');
     });
 
     test('refuses binary and oversized files', () async {
       File('${root.path}/bin.dat').writeAsBytesSync([1, 0, 2]);
-      expect((await readWorkspaceText(root.path, 'bin.dat')).error, 'Binary file.');
+      expect(
+        (await readWorkspaceText(root.path, 'bin.dat')).error,
+        'Binary file.',
+      );
 
       final big = List<int>.filled(2 * 1024 * 1024 + 10, 65);
       File('${root.path}/big.txt').writeAsBytesSync(big);

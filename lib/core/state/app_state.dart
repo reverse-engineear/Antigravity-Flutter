@@ -1240,7 +1240,8 @@ class AppState extends ChangeNotifier {
 
   /// Creates a forked copy of [id], optionally overriding the title/workspace,
   /// and switches to it.
-  Conversation? forkConversation(String id, {
+  Conversation? forkConversation(
+    String id, {
     String? title,
     String? workspace,
   }) {
@@ -1261,9 +1262,7 @@ class AppState extends ChangeNotifier {
       ..['pinned'] = false
       ..['unread'] = false
       ..['archived'] = false;
-    if (workspace != null && workspace
-        .trim()
-        .isNotEmpty) {
+    if (workspace != null && workspace.trim().isNotEmpty) {
       json['workspace'] = workspace.trim();
     }
     final copy = Conversation.fromJson(json);
@@ -1495,6 +1494,14 @@ class AppState extends ChangeNotifier {
     return text;
   }
 
+  /// Restores [text] into a mounted composer as its draft, keeping the cursor
+  /// at the end. Used by the side panel's Side Question flow.
+  void seedPendingComposer(String text) {
+    pendingComposerText = text;
+    pendingComposerRevision++;
+    notifyListeners();
+  }
+
   /// Extra workspace roots mounted beside the primary folder.
   List<WorkspaceRoot> get extraWorkspaceRoots => settings.extraWorkspaceRoots;
 
@@ -1630,6 +1637,73 @@ class AppState extends ChangeNotifier {
 
   void setShowArchivedProjects(bool value) {
     showArchivedProjects = value;
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------------
+  // Sidebar layout (Group By / Sort By / Archived Only), matching the desktop
+  // app's status-grouped sidebar.
+  // -------------------------------------------------------------------------
+
+  void setSidebarGroupBy(String value) {
+    const allowed = ['status', 'project', 'repo', 'environment', 'none'];
+    settings.sidebarGroupBy = allowed.contains(value) ? value : 'status';
+    _persist();
+    notifyListeners();
+  }
+
+  void setSidebarSortBy(String value) {
+    const allowed = ['updated', 'created', 'title'];
+    settings.sidebarSortBy = allowed.contains(value) ? value : 'updated';
+    _persist();
+    notifyListeners();
+  }
+
+  void setSidebarArchivedOnly(bool value) {
+    settings.sidebarArchivedOnly = value;
+    _persist();
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------------
+  // Local permission preset (Request Review / Default / Auto / Turbo)
+  // -------------------------------------------------------------------------
+
+  /// The compact preset label shown next to the shield in the composer.
+  /// Full control (Turbo) is the default: tools run without approval prompts.
+  String get permissionPreset {
+    if (settings.autoApproveTools) return 'turbo';
+    if (!settings.requireApprovalForDangerous) return 'default';
+    return 'review';
+  }
+
+  /// The terminal sandbox is only usable on hosts that can actually confine
+  /// commands; on Windows (this host) Auto is offered but disabled with the
+  /// same notice the desktop app shows.
+  bool get autoPermissionAvailable =>
+      !Platform.isWindows && sandboxMode != SandboxMode.off;
+
+  /// Applies one of the four desktop permission presets to the underlying
+  /// approval settings so tool gating behaves the same way.
+  void setPermissionPreset(String preset) {
+    switch (preset) {
+      case 'review':
+        settings.autoApproveTools = false;
+        settings.requireApprovalForDangerous = true;
+      case 'default':
+        settings.autoApproveTools = false;
+        settings.requireApprovalForDangerous = false;
+      case 'auto':
+        if (!autoPermissionAvailable) return;
+        settings.autoApproveTools = false;
+        settings.requireApprovalForDangerous = false;
+      case 'turbo':
+        settings.autoApproveTools = true;
+        settings.requireApprovalForDangerous = false;
+      default:
+        return;
+    }
+    _persist();
     notifyListeners();
   }
 
@@ -3305,9 +3379,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
         : 'Undid to this point';
     compactedCount = 0;
     final prompt = message.text;
-    if (prompt
-        .trim()
-        .isNotEmpty) {
+    if (prompt.trim().isNotEmpty) {
       pendingComposerText = prompt;
       pendingComposerRevision++;
     }
@@ -5192,6 +5264,8 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           role: ChatRole.assistant,
           modelLabel: selectedModel.label,
         );
+        final roundWatch = Stopwatch()..start();
+        DateTime? thinkingStarted;
         conversation.messages.add(assistant);
         final history = conversation.messages.sublist(
           0,
@@ -5216,17 +5290,30 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
             if (run.cancelled) break;
             switch (event) {
               case LlmText(:final text):
+                if (thinkingStarted != null) {
+                  assistant.thinkingDurationMs = DateTime.now()
+                      .difference(thinkingStarted)
+                      .inMilliseconds;
+                  thinkingStarted = null;
+                }
                 textBuffer.write(text);
                 assistant.text = textBuffer.toString();
                 runStatus = 'Streaming';
                 tokenSpeed.addTokens(estimateTokens(text));
                 _notifyThrottled();
               case LlmThinking(:final text):
+                thinkingStarted ??= DateTime.now();
                 thinkingBuffer.write(text);
                 assistant.thinking = thinkingBuffer.toString();
                 tokenSpeed.addTokens(estimateTokens(text));
                 _notifyThrottled();
               case LlmToolCall(:final id, :final name, :final args):
+                if (thinkingStarted != null) {
+                  assistant.thinkingDurationMs = DateTime.now()
+                      .difference(thinkingStarted)
+                      .inMilliseconds;
+                  thinkingStarted = null;
+                }
                 calls.add(ToolCallRecord(id: id, name: name, args: args));
                 _notifyThrottled();
               case LlmUsage(:final input, :final output, :final cached):
@@ -5246,6 +5333,11 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           }
         } finally {
           tokenSpeed.finish();
+          if (thinkingStarted != null) {
+            assistant.thinkingDurationMs = DateTime.now()
+                .difference(thinkingStarted)
+                .inMilliseconds;
+          }
         }
 
         assistant.toolCalls = calls;
@@ -5642,6 +5734,7 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
           runner.journal = null;
           _activeJournal = null;
         }
+        assistant.durationMs = roundWatch.elapsedMilliseconds;
         // Every call in the batch now has its result, so a queued user message
         // can be appended without interleaving tool messages.
         if (_steering.isNotEmpty && !run.cancelled) {
@@ -5719,15 +5812,30 @@ ${after.length > 3000 ? after.substring(0, 3000) : after}
     final title = conversation.title.trim().isEmpty
         ? 'Antigravity'
         : conversation.title.trim();
-    unawaited(notifier.send(title, 'The agent finished its response.'));
-    if (settings.notificationSounds) {
+    if (settings.notificationsEnabled) {
+      // The Windows toast already plays one system chime; running the extra
+      // PowerShell beep as well caused two sounds per completed turn.
+      unawaited(
+        notifier.send(
+          title,
+          'The agent finished its response.',
+          sound: settings.notificationSounds,
+        ),
+      );
+    } else if (settings.notificationSounds) {
       unawaited(notifier.play(settings.notificationVolume));
     }
   }
 
   /// Backs the Test button in Settings > Notifications.
   Future<String> testNotification() async {
-    await notifier.send('Antigravity', 'Notifications are enabled.');
+    if (settings.notificationsEnabled) {
+      return notifier.send(
+        'Antigravity',
+        'Notifications are enabled.',
+        sound: settings.notificationSounds,
+      );
+    }
     if (settings.notificationSounds) {
       await notifier.play(settings.notificationVolume);
     }

@@ -5,6 +5,22 @@ import 'package:antigravity_flutter/core/services/workspace.dart';
 import 'package:antigravity_flutter/core/services/workspace_fs.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// Symlink creation needs Developer Mode or an elevated token on Windows;
+/// skip the link-shaped cases only when the host refuses to make one.
+final String? _symlinkSkip = () {
+  final probe = Directory.systemTemp.createTempSync('agy-symlink-probe-');
+  try {
+    Link('${probe.path}/link').createSync(probe.path);
+    return null;
+  } catch (_) {
+    return 'Creating symlinks is not permitted on this host.';
+  } finally {
+    try {
+      probe.deleteSync(recursive: true);
+    } catch (_) {}
+  }
+}();
+
 void main() {
   late Directory root;
   late Directory outside;
@@ -108,6 +124,7 @@ void main() {
         }
       }
     },
+    skip: _symlinkSkip,
   );
 
   test(
@@ -123,5 +140,6 @@ void main() {
       expect(error, contains('outside the workspace'));
       expect(File('${outside.path}/secret.txt').readAsStringSync(), 'private');
     },
+    skip: _symlinkSkip,
   );
 }

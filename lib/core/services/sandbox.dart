@@ -41,10 +41,10 @@ class SandboxPlan {
   bool get enforced => mode == SandboxMode.bwrap;
 
   String describe() => switch (mode) {
-        SandboxMode.bwrap => 'bubblewrap namespace sandbox',
-        SandboxMode.rlimit => 'resource-limit sandbox (no filesystem isolation)',
-        SandboxMode.off => 'sandbox disabled',
-      };
+    SandboxMode.bwrap => 'bubblewrap namespace sandbox',
+    SandboxMode.rlimit => 'resource-limit sandbox (no filesystem isolation)',
+    SandboxMode.off => 'sandbox disabled',
+  };
 }
 
 class CommandSandbox {
@@ -76,6 +76,35 @@ class CommandSandbox {
     'PUB_CACHE',
   };
 
+  /// Extra variables required to start `cmd.exe` and let tools find Windows
+  /// system DLLs, user profiles and temporary folders. Matched
+  /// case-insensitively because Windows environment names are.
+  static const Set<String> _windowsEnvAllow = {
+    'SYSTEMROOT',
+    'COMSPEC',
+    'PATHEXT',
+    'WINDIR',
+    'SYSTEMDRIVE',
+    'USERPROFILE',
+    'HOMEDRIVE',
+    'HOMEPATH',
+    'USERNAME',
+    'USERDOMAIN',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'PROGRAMDATA',
+    'PROGRAMFILES',
+    'PROGRAMFILES(X86)',
+    'COMMONPROGRAMFILES',
+    'COMMONPROGRAMFILES(X86)',
+    'OS',
+    'PROCESSOR_ARCHITECTURE',
+    'NUMBER_OF_PROCESSORS',
+    'TEMP',
+    'TMP',
+    'SESSIONNAME',
+  };
+
   static final RegExp _sensitiveEnv = RegExp(
     r'(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE[_-]?KEY'
     r'|AUTH|SESSION|COOKIE)',
@@ -85,14 +114,32 @@ class CommandSandbox {
   /// Environment for a sandboxed child: allowlisted names only, minus anything
   /// that looks like a credential.
   static Map<String, String> scrubEnvironment(Map<String, String> source) {
+    final windows = Platform.isWindows;
     final result = <String, String>{};
+    var hasPath = false;
     for (final entry in source.entries) {
-      if (!_envAllow.contains(entry.key)) continue;
-      if (_sensitiveEnv.hasMatch(entry.key)) continue;
+      final upper = entry.key.toUpperCase();
+      final allowed =
+          _envAllow.contains(entry.key) ||
+          (windows && _windowsEnvAllow.contains(upper));
+      if (!allowed) continue;
+      if (_sensitiveEnv.hasMatch(upper)) continue;
       result[entry.key] = entry.value;
+      if (upper == 'PATH') hasPath = true;
     }
-    result.putIfAbsent('PATH', () => '/usr/local/bin:/usr/bin:/bin');
-    result['HOME'] = result['HOME'] ?? '';
+    if (!hasPath) {
+      result['PATH'] = windows
+          ? r'C:\Windows\System32;C:\Windows'
+          : '/usr/local/bin:/usr/bin:/bin';
+    }
+    if (windows) {
+      result.putIfAbsent(
+        'HOME',
+        () => source['USERPROFILE'] ?? source['HOMEPATH'] ?? '',
+      );
+    } else {
+      result['HOME'] = result['HOME'] ?? '';
+    }
     return result;
   }
 
@@ -105,14 +152,20 @@ class CommandSandbox {
     required int fileSizeKb,
   }) {
     final args = <String>[
-      '--ro-bind', '/', '/',
-      '--bind', workspace, workspace,
+      '--ro-bind',
+      '/',
+      '/',
+      '--bind',
+      workspace,
+      workspace,
       '--unshare-pid',
       '--die-with-parent',
       '--new-session',
-      '--cap-drop', 'ALL',
+      '--cap-drop',
+      'ALL',
       if (!allowNetwork) '--unshare-net',
-      '--chdir', cwd,
+      '--chdir',
+      cwd,
     ];
     // rlimits are applied by the child shell because bwrap has no flags for
     // them; the sandbox still provides the namespace isolation.
@@ -132,35 +185,43 @@ class CommandSandbox {
   /// root actually holds: a canary outside the workspace must not be writable
   /// from inside. A version check or a successful `--ro-bind` is not enough —
   /// some container kernels accept the mount and still leave `/` writable.
-  static Future<bool> probeBwrap(String workspace,
-      {Duration timeout = const Duration(seconds: 8)}) async {
+  static Future<bool> probeBwrap(
+    String workspace, {
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
     if (!Platform.isLinux) return false;
     final ws = workspace.trim().isEmpty ? Directory.current.path : workspace;
     if (!Directory(ws).existsSync()) return false;
     final canary = _canaryOutside(ws);
     if (canary == null) return false;
     try {
-      final process = await Process.start(
-        'bwrap',
-        [
-          '--ro-bind', '/', '/',
-          '--bind', ws, ws,
-          '--unshare-pid',
-          '--die-with-parent',
-          '--new-session',
-          '--cap-drop', 'ALL',
-          '--chdir', ws,
-          '/bin/sh',
-          '-c',
-          'touch "\$1" 2>/dev/null || true',
-          'probe',
-          canary,
-        ],
+      final process = await Process.start('bwrap', [
+        '--ro-bind',
+        '/',
+        '/',
+        '--bind',
+        ws,
+        ws,
+        '--unshare-pid',
+        '--die-with-parent',
+        '--new-session',
+        '--cap-drop',
+        'ALL',
+        '--chdir',
+        ws,
+        '/bin/sh',
+        '-c',
+        'touch "\$1" 2>/dev/null || true',
+        'probe',
+        canary,
+      ]);
+      final code = await process.exitCode.timeout(
+        timeout,
+        onTimeout: () {
+          process.kill(ProcessSignal.sigkill);
+          return -1;
+        },
       );
-      final code = await process.exitCode.timeout(timeout, onTimeout: () {
-        process.kill(ProcessSignal.sigkill);
-        return -1;
-      });
       if (code != 0) return false;
       // If the file appeared on the host, the sandbox did not confine writes.
       if (File(canary).existsSync()) {
@@ -193,7 +254,8 @@ class CommandSandbox {
       if (!Directory(candidate).existsSync()) continue;
       final normalized = _normalize(candidate);
       if (normalized == root || normalized.startsWith('$root/')) continue;
-      final path = '$candidate/.agy-bwrap-probe-'
+      final path =
+          '$candidate/.agy-bwrap-probe-'
           '${DateTime.now().microsecondsSinceEpoch}';
       try {
         File(path).writeAsStringSync('');
@@ -223,7 +285,9 @@ class CommandSandbox {
 
   static Future<bool> _hasBinary(String name) async {
     try {
-      final result = await Process.run('which', [name]);
+      final result = await Process.run(Platform.isWindows ? 'where' : 'which', [
+        name,
+      ]);
       return result.exitCode == 0 && result.stdout.toString().trim().isNotEmpty;
     } catch (_) {
       return false;
@@ -242,7 +306,9 @@ class CommandSandbox {
     }
     if (value == 'rlimit') return SandboxMode.rlimit;
     if (value == 'bwrap') {
-      return await probeBwrap(workspace) ? SandboxMode.bwrap : SandboxMode.rlimit;
+      return await probeBwrap(workspace)
+          ? SandboxMode.bwrap
+          : SandboxMode.rlimit;
     }
     if (!Platform.isLinux) return SandboxMode.rlimit;
     return await probeBwrap(workspace) ? SandboxMode.bwrap : SandboxMode.rlimit;
@@ -257,9 +323,11 @@ class CommandSandbox {
     int cpuSeconds = 900,
     int fileSizeKb = 256 * 1024,
   }) {
-    final root =
-        workspace.trim().isEmpty ? Directory.current.path : workspace.trim();
+    final root = workspace.trim().isEmpty
+        ? Directory.current.path
+        : workspace.trim();
     final env = scrubEnvironment(Platform.environment);
+    final windows = Platform.isWindows;
     switch (mode) {
       case SandboxMode.bwrap:
         final working = cwd.trim().isEmpty ? root : cwd;
@@ -279,27 +347,31 @@ class CommandSandbox {
       case SandboxMode.rlimit:
         return SandboxPlan(
           mode: SandboxMode.rlimit,
-          executable: '/bin/sh',
-          arguments: [
-            '-c',
-            'ulimit -t $cpuSeconds 2>/dev/null; '
-                'ulimit -f $fileSizeKb 2>/dev/null; '
-                'ulimit -n 1024 2>/dev/null; '
-                'exec /bin/sh -c "\$1"',
-            'sandbox',
-            command,
-          ],
+          executable: windows ? 'cmd.exe' : '/bin/sh',
+          arguments: windows
+              ? ['/c', command]
+              : [
+                  '-c',
+                  'ulimit -t $cpuSeconds 2>/dev/null; '
+                      'ulimit -f $fileSizeKb 2>/dev/null; '
+                      'ulimit -n 1024 2>/dev/null; '
+                      'exec /bin/sh -c "\$1"',
+                  'sandbox',
+                  command,
+                ],
           environment: env,
-          limitation: 'No filesystem or network isolation on this host; '
+          limitation:
+              'No filesystem or network isolation on this host; '
               'commands can still write outside the workspace.',
         );
       case SandboxMode.off:
         return SandboxPlan(
           mode: SandboxMode.off,
-          executable: '/bin/sh',
-          arguments: ['-c', command],
+          executable: windows ? 'cmd.exe' : '/bin/sh',
+          arguments: windows ? ['/c', command] : ['-c', command],
           environment: env,
-          limitation: 'Sandbox explicitly disabled; commands run with the '
+          limitation:
+              'Sandbox explicitly disabled; commands run with the '
               "app's full user permissions.",
         );
     }

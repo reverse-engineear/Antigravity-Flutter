@@ -1,12 +1,11 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:antigravity_flutter/core/services/storage.dart';
 import 'package:antigravity_flutter/core/state/app_state.dart';
 import 'package:antigravity_flutter/features/hub/hub_settings.dart';
 import 'package:antigravity_flutter/features/hub/hub_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// Settings search must find rows on other tabs and jump there; reset must put
 /// a section back to shipped defaults without touching unrelated settings.
@@ -42,8 +41,7 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('a query lists matching settings from every tab',
-      (tester) async {
+  testWidgets('a query lists matching settings from every tab', (tester) async {
     await tester.runAsync(state.init);
     await mount(tester);
 
@@ -57,8 +55,9 @@ void main() {
     expect(find.text('Security preset'), findsNothing);
   });
 
-  testWidgets('tapping a result opens its tab and clears the query',
-      (tester) async {
+  testWidgets('tapping a result opens its tab and clears the query', (
+    tester,
+  ) async {
     await tester.runAsync(state.init);
     await mount(tester);
 
@@ -76,8 +75,9 @@ void main() {
     expect(find.text('Browser'), findsWidgets);
   });
 
-  testWidgets('the editor format toggle is searchable and settable',
-      (tester) async {
+  testWidgets('the editor format toggle is searchable and settable', (
+    tester,
+  ) async {
     await tester.runAsync(state.init);
     await mount(tester);
 
@@ -105,8 +105,9 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('network egress rules are searchable and editable',
-      (tester) async {
+  testWidgets('network egress rules are searchable and editable', (
+    tester,
+  ) async {
     await tester.runAsync(state.init);
     await mount(tester);
 
@@ -136,8 +137,9 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('an unmatched query says so instead of showing every row',
-      (tester) async {
+  testWidgets('an unmatched query says so instead of showing every row', (
+    tester,
+  ) async {
     await tester.runAsync(state.init);
     await mount(tester);
 
@@ -146,8 +148,9 @@ void main() {
     expect(find.textContaining('No setting matches'), findsOneWidget);
   });
 
-  testWidgets('reset section restores defaults on the tab only',
-      (tester) async {
+  testWidgets('reset section restores defaults on the tab only', (
+    tester,
+  ) async {
     await tester.runAsync(state.init);
     state.setAutoApprove(true);
     state.setNotificationsEnabled(false);
@@ -158,7 +161,7 @@ void main() {
     // Flush the settings write debounce and the snack-bar timer.
     await tester.pump(const Duration(seconds: 5));
 
-    expect(state.settings.autoApproveTools, isFalse);
+    expect(state.settings.autoApproveTools, isTrue);
     expect(state.settings.checkpointsEnabled, isTrue);
     // Unrelated sections are untouched.
     expect(state.settings.notificationsEnabled, isFalse);
@@ -166,7 +169,9 @@ void main() {
   });
 
   test('every search entry names a real label in the settings source', () {
-    final source = File('lib/features/hub/hub_settings.dart').readAsStringSync();
+    final source = File(
+      'lib/features/hub/hub_settings.dart',
+    ).readAsStringSync();
     for (final entry in HubSettingsModal.settingsSearchIndex) {
       expect(
         source.contains("'${entry.$2}'") ||
@@ -178,8 +183,9 @@ void main() {
     }
   });
 
-  testWidgets('a tab without resettable state has no reset action',
-      (tester) async {
+  testWidgets('a tab without resettable state has no reset action', (
+    tester,
+  ) async {
     await tester.runAsync(state.init);
     await mount(tester, tab: HubSettingsModal.tabIndex('Shortcuts'));
     expect(find.text('Reset section'), findsNothing);

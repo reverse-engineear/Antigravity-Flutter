@@ -5,7 +5,7 @@
   "newConversation": "New conversation",
   "search": "Search",
   "composerHint": "Ask anything, @ to mention, / for actions",
-  "emptyGreeting": "Hey {name}, what should we build today?",
+  "emptyGreeting": "Good to see you, {name}. What's next?",
   "@emptyGreeting": {
     "placeholders": {
       "name": {

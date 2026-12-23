@@ -5,6 +5,17 @@ import 'package:antigravity_flutter/core/services/pipeline.dart';
 import 'package:antigravity_flutter/core/services/workspace_fs.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+// The pipeline runs its build and test commands through the workspace shell:
+// cmd.exe on Windows, /bin/sh elsewhere. Keep the fixture commands native so
+// the same stages are exercised on both hosts.
+final String _python = Platform.isWindows ? 'python' : 'python3';
+final String _buildCommand = Platform.isWindows
+    ? 'if not exist dist mkdir dist && echo built>dist\\out.txt && '
+          '$_python -c "import main"'
+    : 'mkdir -p dist && echo built > dist/out.txt && $_python -c "import main"';
+final String _testCommand =
+    '$_python -c "import main; assert main.add(2, 3) == 5"';
+
 /// A scripted model: replies depend on the prompt, so the whole pipeline runs
 /// without a network. Every reply is a real string the parser has to accept.
 class ScriptedAgent {
@@ -43,9 +54,8 @@ class ScriptedAgent {
           },
         ],
         'install': '',
-        'build': 'mkdir -p dist && echo built > dist/out.txt && '
-            'python3 -c "import main"',
-        'test': 'python3 -c "import main; assert main.add(2, 3) == 5"',
+        'build': _buildCommand,
+        'test': _testCommand,
         'run': '',
       });
     }
@@ -78,10 +88,7 @@ class ScriptedAgent {
       return jsonEncode({
         'explanation': 'Close the expression in add().',
         'files': [
-          {
-            'path': 'main.py',
-            'content': 'def add(a, b):\n    return a + b\n',
-          },
+          {'path': 'main.py', 'content': 'def add(a, b):\n    return a + b\n'},
         ],
       });
     }
@@ -128,7 +135,8 @@ void main() {
     });
 
     test('keeps an envelope whose file content contains fences', () {
-      const reply = '{"files":[{"path":"README.md","content":"# App\\n\\n'
+      const reply =
+          '{"files":[{"path":"README.md","content":"# App\\n\\n'
           'Run:\\n```bash\\npython -m app\\n```\\n"}]}';
       final json = extractJsonObject(reply);
       final files = json?['files'] as List?;
@@ -141,7 +149,13 @@ void main() {
   group('task ordering', () {
     test('places dependencies first', () {
       const tasks = [
-        DevTask(id: 'b', title: 'b', instructions: '', files: ['b'], dependsOn: ['a']),
+        DevTask(
+          id: 'b',
+          title: 'b',
+          instructions: '',
+          files: ['b'],
+          dependsOn: ['a'],
+        ),
         DevTask(id: 'a', title: 'a', instructions: '', files: ['a']),
       ];
       final ordered = topologicalOrder(tasks);
@@ -150,8 +164,20 @@ void main() {
 
     test('breaks cycles instead of hanging', () {
       const tasks = [
-        DevTask(id: 'a', title: 'a', instructions: '', files: ['a'], dependsOn: ['b']),
-        DevTask(id: 'b', title: 'b', instructions: '', files: ['b'], dependsOn: ['a']),
+        DevTask(
+          id: 'a',
+          title: 'a',
+          instructions: '',
+          files: ['a'],
+          dependsOn: ['b'],
+        ),
+        DevTask(
+          id: 'b',
+          title: 'b',
+          instructions: '',
+          files: ['b'],
+          dependsOn: ['a'],
+        ),
       ];
       final ordered = topologicalOrder(tasks);
       expect(ordered.length, 2);
@@ -168,14 +194,16 @@ void main() {
     });
 
     test('parses TypeScript errors', () {
-      final out = 'src/App.tsx:10:3 - error TS2339: Property "x" does not exist.';
+      final out =
+          'src/App.tsx:10:3 - error TS2339: Property "x" does not exist.';
       final diagnostics = parseDiagnostics('node', out);
       expect(diagnostics.single.file, 'src/App.tsx');
       expect(diagnostics.single.message, contains('TS2339'));
     });
 
     test('parses Python tracebacks', () {
-      final out = 'Traceback (most recent call last):\n'
+      final out =
+          'Traceback (most recent call last):\n'
           '  File "app.py", line 4, in <module>\n'
           '    print(missing)\n'
           'NameError: name "missing" is not defined\n';
@@ -230,10 +258,10 @@ void main() {
     });
 
     DevRequest request() => const DevRequest(
-          title: 'Calculator',
-          brief: 'A tiny Python calculator with a test.',
-          platform: 'python',
-        );
+      title: 'Calculator',
+      brief: 'A tiny Python calculator with a test.',
+      platform: 'python',
+    );
 
     test('runs every stage and verifies a repaired build', () async {
       final agent = ScriptedAgent();
@@ -346,8 +374,8 @@ void main() {
                 'instructions': '',
               },
             ],
-            'build': 'python3 -c "print(1)"',
-            'test': 'python3 -c "print(2)"',
+            'build': '$_python -c "print(1)"',
+            'test': '$_python -c "print(2)"',
           });
         }
         if (user.contains('Your task (')) {

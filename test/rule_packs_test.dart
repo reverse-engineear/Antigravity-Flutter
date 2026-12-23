@@ -2,14 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:antigravity_flutter/core/services/llm.dart';
 import 'package:antigravity_flutter/core/services/pack_probe.dart';
 import 'package:antigravity_flutter/core/services/rules.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
 import 'package:antigravity_flutter/core/state/app_state.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 class ScriptedClient implements LlmClient {
   final List<List<LlmEvent>> turns;
@@ -38,6 +37,20 @@ class ScriptedClient implements LlmClient {
 }
 
 /// Rule packs: front-matter, active-pack selection and the model binding.
+final String? _symlinkSkip = () {
+  final probe = Directory.systemTemp.createTempSync('agy-symlink-probe-');
+  try {
+    Link('${probe.path}/link').createSync(probe.path);
+    return null;
+  } catch (_) {
+    return 'Creating symlinks is not permitted on this host.';
+  } finally {
+    try {
+      probe.deleteSync(recursive: true);
+    } catch (_) {}
+  }
+}();
+
 void main() {
   group('front-matter', () {
     test('a yaml block sets the model and is removed from the body', () {
@@ -184,7 +197,7 @@ void main() {
       Link('${dir.path}/rules/evil.md').createSync(outside.path);
       final rules = await loadProjectRules(dir.path, '');
       expect(rules.files.map((f) => f.path), isNot(contains('rules/evil.md')));
-    });
+    }, skip: _symlinkSkip);
   });
 
   group('probe evaluation', () {

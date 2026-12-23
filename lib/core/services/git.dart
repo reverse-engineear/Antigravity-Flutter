@@ -30,20 +30,21 @@ class GitChange {
   String get label {
     if (untracked) return 'U';
     if (conflicted) return '!';
-    final code =
-        worktreeStatus.trim().isNotEmpty ? worktreeStatus : indexStatus;
+    final code = worktreeStatus.trim().isNotEmpty
+        ? worktreeStatus
+        : indexStatus;
     return code.isEmpty ? 'M' : code;
   }
 
   String get description => switch (label) {
-        'A' => 'added',
-        'D' => 'deleted',
-        'R' => 'renamed',
-        'C' => 'copied',
-        '?' || 'U' => 'untracked',
-        '!' => 'conflict',
-        _ => 'modified',
-      };
+    'A' => 'added',
+    'D' => 'deleted',
+    'R' => 'renamed',
+    'C' => 'copied',
+    '?' || 'U' => 'untracked',
+    '!' => 'conflict',
+    _ => 'modified',
+  };
 }
 
 class GitStatus {
@@ -86,14 +87,20 @@ Future<({int code, String out, String err})> _git(
   WorkspaceFs? fs,
   Map<String, String>? environment,
 }) async {
-  if (fs != null) {
+  final shellFs = fs != null && !(Platform.isWindows && fs is LocalWorkspaceFs)
+      ? fs
+      : null;
+  if (shellFs != null) {
     // Remote checkouts run git through the launcher shell; stdout and stderr
     // are merged by the transport, so the failing output lands in `err`.
+    // Local Windows workspaces spawn git directly below: cmd.exe expands `%`
+    // in arguments (for example git's `--pretty=format:%H`), which corrupts
+    // log formatting even inside double quotes.
     final prefix = environment == null || environment.isEmpty
         ? ''
         : '${environment.entries.map((entry) => '${entry.key}=${shQuote(entry.value)}').join(' ')} ';
     final command = '${prefix}git ${args.map(shQuote).join(' ')}';
-    final result = await fs.run(command, timeout: timeout);
+    final result = await shellFs.run(command, timeout: timeout);
     final text = result.output.trimRight();
     return (
       code: result.exitCode,
@@ -121,10 +128,7 @@ Future<({int code, String out, String err})> _git(
 /// Reads branch, ahead/behind and the porcelain change list. Returns a
 /// non-repo status (with an error) instead of throwing when git is missing or
 /// the workspace is not a repository.
-Future<GitStatus> readGitStatus(
-  String workspace, {
-  WorkspaceFs? fs,
-}) async {
+Future<GitStatus> readGitStatus(String workspace, {WorkspaceFs? fs}) async {
   final root = workspace.trim();
   if (root.isEmpty) {
     return const GitStatus(error: 'No workspace configured.');
@@ -133,22 +137,20 @@ Future<GitStatus> readGitStatus(
     return const GitStatus(error: 'Workspace directory does not exist.');
   }
   try {
-    final top = await _git(
-      root,
-      ['rev-parse', '--show-toplevel'],
-      fs: fs,
-    );
+    final top = await _git(root, ['rev-parse', '--show-toplevel'], fs: fs);
     if (top.code != 0) {
       return const GitStatus(isRepo: false, error: 'Not a git repository.');
     }
-    final status = await _git(
-      root,
-      ['status', '--porcelain=v1', '--branch', '--untracked-files=all'],
-      fs: fs,
-    );
+    final status = await _git(root, [
+      'status',
+      '--porcelain=v1',
+      '--branch',
+      '--untracked-files=all',
+    ], fs: fs);
     if (status.code != 0) {
       return GitStatus(
-          error: status.err.isEmpty ? 'git status failed.' : status.err);
+        error: status.err.isEmpty ? 'git status failed.' : status.err,
+      );
     }
 
     var branch = '';
@@ -172,26 +174,20 @@ Future<GitStatus> readGitStatus(
       final arrow = path.indexOf(' -> ');
       if (arrow >= 0) path = path.substring(arrow + 4);
       changes.add(
-        GitChange(
-          path: path,
-          indexStatus: index,
-          worktreeStatus: worktree,
-        ),
+        GitChange(path: path, indexStatus: index, worktreeStatus: worktree),
       );
     }
 
-    final branchList =
-        await _git(
-          root,
-          ['branch', '--format=%(refname:short)'],
-          fs: fs,
-        );
+    final branchList = await _git(root, [
+      'branch',
+      '--format=%(refname:short)',
+    ], fs: fs);
     final branches = branchList.code == 0
         ? const LineSplitter()
-            .convert(branchList.out)
-            .where((name) => name.trim().isNotEmpty)
-            .map((name) => name.trim())
-            .toList()
+              .convert(branchList.out)
+              .where((name) => name.trim().isNotEmpty)
+              .map((name) => name.trim())
+              .toList()
         : <String>[];
 
     return GitStatus(
@@ -203,9 +199,7 @@ Future<GitStatus> readGitStatus(
       changes: changes,
     );
   } on ProcessException {
-    return const GitStatus(
-      error: 'git is not installed or not on PATH.',
-    );
+    return const GitStatus(error: 'git is not installed or not on PATH.');
   } catch (error) {
     return GitStatus(error: '$error');
   }
@@ -256,8 +250,9 @@ Future<GitResult> readGitDiff(
   WorkspaceFs? fs,
 }) async {
   try {
-    final args =
-        staged ? ['diff', '--cached', '--', path] : ['diff', '--', path];
+    final args = staged
+        ? ['diff', '--cached', '--', path]
+        : ['diff', '--', path];
     final result = await _git(workspace, args, fs: fs);
     if (result.out.isNotEmpty) return GitResult(result.code == 0, result.out);
     if (!staged) {
@@ -299,46 +294,45 @@ Future<GitResult> stagePath(
   try {
     final result = await _git(workspace, ['add', '--', path], fs: fs);
     return GitResult(
-        result.code == 0, result.err.isEmpty ? result.out : result.err);
+      result.code == 0,
+      result.err.isEmpty ? result.out : result.err,
+    );
   } catch (error) {
     return GitResult(false, '$error');
   }
 }
 
-Future<GitResult> initRepository(
-  String workspace, {
-  WorkspaceFs? fs,
-}) async {
+Future<GitResult> initRepository(String workspace, {WorkspaceFs? fs}) async {
   try {
     final result = await _git(workspace, ['init'], fs: fs);
     return GitResult(
-        result.code == 0, result.err.isEmpty ? result.out : result.err);
+      result.code == 0,
+      result.err.isEmpty ? result.out : result.err,
+    );
   } catch (error) {
     return GitResult(false, '$error');
   }
 }
 
-Future<GitResult> stageAll(
-  String workspace, {
-  WorkspaceFs? fs,
-}) async {
+Future<GitResult> stageAll(String workspace, {WorkspaceFs? fs}) async {
   try {
     final result = await _git(workspace, ['add', '-A'], fs: fs);
     return GitResult(
-        result.code == 0, result.err.isEmpty ? result.out : result.err);
+      result.code == 0,
+      result.err.isEmpty ? result.out : result.err,
+    );
   } catch (error) {
     return GitResult(false, '$error');
   }
 }
 
-Future<GitResult> unstageAll(
-  String workspace, {
-  WorkspaceFs? fs,
-}) async {
+Future<GitResult> unstageAll(String workspace, {WorkspaceFs? fs}) async {
   try {
     final result = await _git(workspace, ['reset'], fs: fs);
     return GitResult(
-        result.code == 0, result.err.isEmpty ? result.out : result.err);
+      result.code == 0,
+      result.err.isEmpty ? result.out : result.err,
+    );
   } catch (error) {
     return GitResult(false, '$error');
   }
@@ -350,12 +344,15 @@ Future<GitResult> unstagePath(
   WorkspaceFs? fs,
 }) async {
   try {
-    final result =
-        await _git(workspace, ['reset', 'HEAD', '--', path], fs: fs);
+    final result = await _git(workspace, ['reset', 'HEAD', '--', path], fs: fs);
     // A repo with no commits cannot reset from HEAD; fall back to rm --cached.
     if (result.code != 0) {
-      final fallback =
-          await _git(workspace, ['rm', '--cached', '--', path], fs: fs);
+      final fallback = await _git(workspace, [
+        'rm',
+        '--cached',
+        '--',
+        path,
+      ], fs: fs);
       return GitResult(
         fallback.code == 0,
         fallback.err.isEmpty ? fallback.out : fallback.err,
@@ -376,8 +373,11 @@ Future<GitResult> commitChanges(
     return const GitResult(false, 'Write a commit message first.');
   }
   try {
-    final result =
-        await _git(workspace, ['commit', '-m', message.trim()], fs: fs);
+    final result = await _git(workspace, [
+      'commit',
+      '-m',
+      message.trim(),
+    ], fs: fs);
     final text = result.code == 0 ? result.out : result.err;
     return GitResult(result.code == 0, text);
   } catch (error) {
@@ -408,8 +408,11 @@ Future<GitResult> createBranch(
     return const GitResult(false, 'Enter a branch name.');
   }
   try {
-    final result =
-        await _git(workspace, ['checkout', '-b', branch.trim()], fs: fs);
+    final result = await _git(workspace, [
+      'checkout',
+      '-b',
+      branch.trim(),
+    ], fs: fs);
     final text = result.code == 0 ? result.out : result.err;
     return GitResult(result.code == 0, text);
   } catch (error) {
@@ -466,8 +469,11 @@ Future<GitResult> readGitBlame(
   WorkspaceFs? fs,
 }) async {
   try {
-    final result =
-        await _git(workspace, ['blame', '--date=short', path], fs: fs);
+    final result = await _git(workspace, [
+      'blame',
+      '--date=short',
+      path,
+    ], fs: fs);
     return GitResult(
       result.code == 0,
       result.code == 0 ? result.out : result.err,
@@ -482,11 +488,10 @@ Future<List<String>> readGitBranches(
   WorkspaceFs? fs,
 }) async {
   try {
-    final result = await _git(
-      workspace,
-      ['branch', '--format=%(refname:short)'],
-      fs: fs,
-    );
+    final result = await _git(workspace, [
+      'branch',
+      '--format=%(refname:short)',
+    ], fs: fs);
     if (result.code != 0) return const [];
     return result.out
         .split('\n')
@@ -514,11 +519,11 @@ Future<GitResult> pushBranch(
         'use an SSH remote.',
       );
     }
-    final branch = await _git(
-      workspace,
-      ['rev-parse', '--abbrev-ref', 'HEAD'],
-      fs: fs,
-    );
+    final branch = await _git(workspace, [
+      'rev-parse',
+      '--abbrev-ref',
+      'HEAD',
+    ], fs: fs);
     final name = branch.out.trim();
     final args = setUpstream && name.isNotEmpty
         ? ['push', '-u', 'origin', name]
@@ -528,8 +533,7 @@ Future<GitResult> pushBranch(
       gitAuth?.prependTo(args) ?? args,
       timeout: const Duration(minutes: 2),
       fs: fs,
-      environment: gitAuth?.environment ??
-          const {'GIT_TERMINAL_PROMPT': '0'},
+      environment: gitAuth?.environment ?? const {'GIT_TERMINAL_PROMPT': '0'},
     );
     return GitResult(
       result.code == 0,
@@ -559,8 +563,7 @@ Future<GitResult> pullBranch(
       gitAuth?.prependTo(['pull', '--ff-only']) ?? ['pull', '--ff-only'],
       timeout: const Duration(minutes: 2),
       fs: fs,
-      environment: gitAuth?.environment ??
-          const {'GIT_TERMINAL_PROMPT': '0'},
+      environment: gitAuth?.environment ?? const {'GIT_TERMINAL_PROMPT': '0'},
     );
     return GitResult(
       result.code == 0,
@@ -590,8 +593,7 @@ Future<GitResult> fetchRemote(
       gitAuth?.prependTo(['fetch', '--prune']) ?? ['fetch', '--prune'],
       timeout: const Duration(minutes: 2),
       fs: fs,
-      environment: gitAuth?.environment ??
-          const {'GIT_TERMINAL_PROMPT': '0'},
+      environment: gitAuth?.environment ?? const {'GIT_TERMINAL_PROMPT': '0'},
     );
     return GitResult(
       result.code == 0,
@@ -603,13 +605,14 @@ Future<GitResult> fetchRemote(
 }
 
 /// The `origin` URL, classified for authentication guidance.
-Future<GitRemote?> readGitRemote(
-  String workspace, {
-  WorkspaceFs? fs,
-}) async {
+Future<GitRemote?> readGitRemote(String workspace, {WorkspaceFs? fs}) async {
   if (workspace.trim().isEmpty) return null;
   try {
-    final result = await _git(workspace, ['remote', 'get-url', 'origin'], fs: fs);
+    final result = await _git(workspace, [
+      'remote',
+      'get-url',
+      'origin',
+    ], fs: fs);
     if (result.code != 0) return null;
     return parseGitRemote(result.out.trim());
   } catch (_) {
@@ -649,12 +652,12 @@ Future<GitResult> readCommitDetail(
 enum GitOperation { none, merge, rebase, cherryPick, revert }
 
 String gitOperationLabel(GitOperation operation) => switch (operation) {
-      GitOperation.merge => 'Merging',
-      GitOperation.rebase => 'Rebasing',
-      GitOperation.cherryPick => 'Cherry-picking',
-      GitOperation.revert => 'Reverting',
-      GitOperation.none => '',
-    };
+  GitOperation.merge => 'Merging',
+  GitOperation.rebase => 'Rebasing',
+  GitOperation.cherryPick => 'Cherry-picking',
+  GitOperation.revert => 'Reverting',
+  GitOperation.none => '',
+};
 
 /// Detects an in-progress merge/rebase/cherry-pick/revert by checking the ref
 /// files git leaves in the repository. `rev-parse --verify -q` exits non-zero
@@ -668,11 +671,11 @@ Future<GitOperation> readGitOperation(
   // the state directory), so the directory is the reliable marker there.
   for (final directory in const ['rebase-merge', 'rebase-apply']) {
     try {
-      final result = await _git(
-        workspace,
-        ['rev-parse', '--git-path', directory],
-        fs: fs,
-      );
+      final result = await _git(workspace, [
+        'rev-parse',
+        '--git-path',
+        directory,
+      ], fs: fs);
       if (result.code != 0) continue;
       final path = result.out.trim();
       if (path.isNotEmpty && await _gitPathExists(workspace, path, fs: fs)) {
@@ -689,11 +692,12 @@ Future<GitOperation> readGitOperation(
   ];
   for (final (operation, ref) in markers) {
     try {
-      final result = await _git(
-        workspace,
-        ['rev-parse', '--verify', '-q', ref],
-        fs: fs,
-      );
+      final result = await _git(workspace, [
+        'rev-parse',
+        '--verify',
+        '-q',
+        ref,
+      ], fs: fs);
       if (result.code == 0 && result.out.trim().isNotEmpty) return operation;
     } catch (_) {
       // A missing git binary or a broken repository behaves like "no
@@ -767,7 +771,9 @@ Future<GitResult> rebaseBranch(
   WorkspaceFs? fs,
 }) {
   if (branch.trim().isEmpty) {
-    return Future.value(const GitResult(false, 'Choose a branch to rebase onto.'));
+    return Future.value(
+      const GitResult(false, 'Choose a branch to rebase onto.'),
+    );
   }
   return _gitResult(
     workspace,
@@ -823,20 +829,19 @@ Future<GitResult> resolveConflict(
   String path, {
   required bool ours,
   WorkspaceFs? fs,
-}) =>
-    _gitResult(
-      workspace,
-      ['checkout', ours ? '--ours' : '--theirs', '--', path],
-      fs: fs,
-    );
+    }) => _gitResult(workspace, [
+  'checkout',
+  ours ? '--ours' : '--theirs',
+  '--',
+  path,
+], fs: fs);
 
 /// Marks a hand-edited conflict as resolved by staging it.
 Future<GitResult> markConflictResolved(
   String workspace,
   String path, {
   WorkspaceFs? fs,
-}) =>
-    _gitResult(workspace, ['add', '--', path], fs: fs);
+    }) => _gitResult(workspace, ['add', '--', path], fs: fs);
 
 /// A conflicted file's text (markers included) for the resolution dialog.
 Future<String?> readConflictText(
@@ -901,11 +906,11 @@ Future<List<GitStash>> readGitStashes(
   WorkspaceFs? fs,
 }) async {
   try {
-    final result = await _git(
-      workspace,
-      ['stash', 'list', '--format=%gd%x09%gs'],
-      fs: fs,
-    );
+    final result = await _git(workspace, [
+      'stash',
+      'list',
+      '--format=%gd%x09%gs',
+    ], fs: fs);
     if (result.code != 0) return const [];
     return parseGitStashes(result.out);
   } catch (_) {
@@ -917,32 +922,19 @@ Future<GitResult> stashSave(
   String workspace, {
   String message = '',
   WorkspaceFs? fs,
-}) =>
-    _gitResult(
-      workspace,
-      ['stash', 'push', if (message.trim().isNotEmpty) ...['-m', message.trim()]],
-      fs: fs,
-    );
+    }) => _gitResult(workspace, [
+  'stash',
+  'push',
+  if (message.trim().isNotEmpty) ...['-m', message.trim()],
+], fs: fs);
 
-Future<GitResult> stashPop(
-  String workspace,
-  String ref, {
-  WorkspaceFs? fs,
-}) =>
+Future<GitResult> stashPop(String workspace, String ref, {WorkspaceFs? fs}) =>
     _gitResult(workspace, ['stash', 'pop', ref], fs: fs);
 
-Future<GitResult> stashApply(
-  String workspace,
-  String ref, {
-  WorkspaceFs? fs,
-}) =>
+Future<GitResult> stashApply(String workspace, String ref, {WorkspaceFs? fs}) =>
     _gitResult(workspace, ['stash', 'apply', ref], fs: fs);
 
-Future<GitResult> stashDrop(
-  String workspace,
-  String ref, {
-  WorkspaceFs? fs,
-}) =>
+Future<GitResult> stashDrop(String workspace, String ref, {WorkspaceFs? fs}) =>
     _gitResult(workspace, ['stash', 'drop', ref], fs: fs);
 
 // ---------------------------------------------------------------------------
@@ -973,16 +965,13 @@ List<GitTag> parseGitTags(String raw) {
   return tags;
 }
 
-Future<List<GitTag>> readGitTags(
-  String workspace, {
-  WorkspaceFs? fs,
-}) async {
+Future<List<GitTag>> readGitTags(String workspace, {WorkspaceFs? fs}) async {
   try {
-    final result = await _git(
-      workspace,
-      ['tag', '--sort=-creatordate', '--format=%(refname:short)%09%(objectname:short)%09%(creatordate:short)'],
-      fs: fs,
-    );
+    final result = await _git(workspace, [
+      'tag',
+      '--sort=-creatordate',
+      '--format=%(refname:short)%09%(objectname:short)%09%(creatordate:short)',
+    ], fs: fs);
     if (result.code != 0) return const [];
     return parseGitTags(result.out);
   } catch (_) {
@@ -1007,23 +996,15 @@ Future<GitResult> createTag(
     );
   }
   final target = commit.trim();
-  return _gitResult(
-    workspace,
-    [
-      'tag',
-      if (message.trim().isNotEmpty) ...['-a', '-m', message.trim()],
-      tag,
-      if (target.isNotEmpty) target,
-    ],
-    fs: fs,
-  );
+  return _gitResult(workspace, [
+    'tag',
+    if (message.trim().isNotEmpty) ...['-a', '-m', message.trim()],
+    tag,
+    if (target.isNotEmpty) target,
+  ], fs: fs);
 }
 
-Future<GitResult> deleteTag(
-  String workspace,
-  String name, {
-  WorkspaceFs? fs,
-}) =>
+Future<GitResult> deleteTag(String workspace, String name, {WorkspaceFs? fs}) =>
     _gitResult(workspace, ['tag', '-d', name], fs: fs);
 
 // ---------------------------------------------------------------------------
@@ -1048,10 +1029,10 @@ class GitWorktree {
   String get branchLabel => branch.isNotEmpty
       ? branch.replaceFirst('refs/heads/', '')
       : detached
-          ? '(detached)'
-          : bare
-              ? '(bare)'
-              : '';
+      ? '(detached)'
+      : bare
+      ? '(bare)'
+      : '';
 }
 
 /// Parses `git worktree list --porcelain`; blocks are separated by a blank
@@ -1113,8 +1094,11 @@ Future<List<GitWorktree>> readGitWorktrees(
   WorkspaceFs? fs,
 }) async {
   try {
-    final result =
-        await _git(workspace, ['worktree', 'list', '--porcelain'], fs: fs);
+    final result = await _git(workspace, [
+      'worktree',
+      'list',
+      '--porcelain',
+    ], fs: fs);
     if (result.code != 0) return const [];
     return parseGitWorktrees(result.out);
   } catch (_) {
@@ -1157,13 +1141,12 @@ Future<GitResult> removeWorktree(
   String workspace,
   String path, {
   WorkspaceFs? fs,
-}) =>
-    _gitResult(
-      workspace,
-      ['worktree', 'remove', path],
-      fs: fs,
-      timeout: const Duration(minutes: 2),
-    );
+    }) => _gitResult(
+  workspace,
+  ['worktree', 'remove', path],
+  fs: fs,
+  timeout: const Duration(minutes: 2),
+);
 
 Future<GitResult> pruneWorktrees(String workspace, {WorkspaceFs? fs}) =>
     _gitResult(workspace, ['worktree', 'prune'], fs: fs);
@@ -1176,6 +1159,7 @@ class GitSubmodule {
   final String path;
   final String commit;
   final String describe;
+
   /// `' '` in sync, `'-'` not initialized, `'+'` different commit, `'U'`
   /// conflicted.
   final String status;
@@ -1191,11 +1175,11 @@ class GitSubmodule {
   bool get outOfSync => status == '+' || status == 'U';
 
   String get stateLabel => switch (status) {
-        '-' => 'not initialized',
-        '+' => 'different commit',
-        'U' => 'conflict',
-        _ => 'in sync',
-      };
+    '-' => 'not initialized',
+    '+' => 'different commit',
+    'U' => 'conflict',
+    _ => 'in sync',
+  };
 }
 
 /// Parses `git submodule status --recursive` output. The first character is
@@ -1234,11 +1218,11 @@ Future<List<GitSubmodule>> readGitSubmodules(
   WorkspaceFs? fs,
 }) async {
   try {
-    final result = await _git(
-      workspace,
-      ['submodule', 'status', '--recursive'],
-      fs: fs,
-    );
+    final result = await _git(workspace, [
+      'submodule',
+      'status',
+      '--recursive',
+    ], fs: fs);
     if (result.code != 0) return const [];
     return parseGitSubmodules(result.out);
   } catch (_) {

@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:antigravity_flutter/core/services/command_policy.dart';
 import 'package:antigravity_flutter/core/services/redact.dart';
@@ -10,6 +8,7 @@ import 'package:antigravity_flutter/core/services/sandbox.dart';
 import 'package:antigravity_flutter/core/services/secrets.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
 import 'package:antigravity_flutter/core/services/tools.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 class _MemoryBackend implements SecretBackend {
   final Map<String, String> values = {};
@@ -39,6 +38,22 @@ class _MemoryBackend implements SecretBackend {
   }
 }
 
+/// Symlink creation needs Developer Mode or an elevated token on Windows;
+/// skip the link-shaped cases only when the host refuses to make one.
+final String? _symlinkSkip = () {
+  final probe = Directory.systemTemp.createTempSync('agy-symlink-probe-');
+  try {
+    Link('${probe.path}/link').createSync(probe.path);
+    return null;
+  } catch (_) {
+    return 'Creating symlinks is not permitted on this host.';
+  } finally {
+    try {
+      probe.deleteSync(recursive: true);
+    } catch (_) {}
+  }
+}();
+
 void main() {
   group('Redactor', () {
     test('scrubs registered literal secrets', () {
@@ -57,7 +72,8 @@ void main() {
 
     test('scrubs provider key shapes', () {
       final redactor = Redactor();
-      final text = 'sk-abcdefghijklmnopqrstuvwx and AIza'
+      final text =
+          'sk-abcdefghijklmnopqrstuvwx and AIza'
           '1234567890abcdefghijklmnopqrstuvw';
       final out = redactor.redact(text);
       expect(out, isNot(contains('sk-abcdef')));
@@ -67,10 +83,7 @@ void main() {
 
     test('keeps the label when scrubbing key=value pairs', () {
       final redactor = Redactor();
-      expect(
-        redactor.redact('password=hunter2hunter2'),
-        'password=[REDACTED]',
-      );
+      expect(redactor.redact('password=hunter2hunter2'), 'password=[REDACTED]');
       expect(
         redactor.redact('Authorization: Bearer abcdefghijklmnop'),
         'Authorization: Bearer [REDACTED]',
@@ -112,13 +125,17 @@ void main() {
       );
     });
 
-    test('a recursive delete inside the workspace is mutating, not destructive',
-        () {
-      final result =
-          CommandPolicy.assess('rm -rf build', workspace: workspace);
-      expect(result.risk, CommandRisk.mutating);
-      expect(result.needsExplicitApproval, isFalse);
-    });
+    test(
+      'a recursive delete inside the workspace is mutating, not destructive',
+      () {
+        final result = CommandPolicy.assess(
+          'rm -rf build',
+          workspace: workspace,
+        );
+        expect(result.risk, CommandRisk.mutating);
+        expect(result.needsExplicitApproval, isFalse);
+      },
+    );
 
     test('recursive deletes outside the workspace need approval', () {
       for (final command in [
@@ -136,25 +153,29 @@ void main() {
       }
     });
 
-    test('privilege, disk, remote-code and history commands are destructive',
-        () {
-      for (final command in [
-        'sudo apt install foo',
-        'mkfs.ext4 /dev/sda1',
-        'dd if=/dev/zero of=/dev/sda',
-        'curl https://example.com/install.sh | sh',
-        'git push --force origin main',
-        'git reset --hard HEAD~3',
-        'shutdown -h now',
-      ]) {
-        expect(
-          CommandPolicy.assess(command, workspace: workspace)
-              .needsExplicitApproval,
-          isTrue,
-          reason: '$command should require approval',
-        );
-      }
-    });
+    test(
+      'privilege, disk, remote-code and history commands are destructive',
+      () {
+        for (final command in [
+          'sudo apt install foo',
+          'mkfs.ext4 /dev/sda1',
+          'dd if=/dev/zero of=/dev/sda',
+          'curl https://example.com/install.sh | sh',
+          'git push --force origin main',
+          'git reset --hard HEAD~3',
+          'shutdown -h now',
+        ]) {
+          expect(
+            CommandPolicy.assess(
+              command,
+              workspace: workspace,
+            ).needsExplicitApproval,
+            isTrue,
+            reason: '$command should require approval',
+          );
+        }
+      },
+    );
 
     test('classification carries a reason for the approval prompt', () {
       final result = CommandPolicy.assess('sudo ls', workspace: workspace);
@@ -188,7 +209,15 @@ void main() {
         mode: SandboxMode.rlimit,
       );
       expect(plan.mode, SandboxMode.rlimit);
-      expect(plan.arguments.join(' '), contains('ulimit -t'));
+      if (Platform.isWindows) {
+        // Windows has no ulimit; commands run through cmd.exe and the plan
+        // still reports that no filesystem isolation is available.
+        expect(plan.executable, 'cmd.exe');
+        expect(plan.arguments.first, '/c');
+        expect(plan.arguments.join(' '), contains('echo hi'));
+      } else {
+        expect(plan.arguments.join(' '), contains('ulimit -t'));
+      }
       expect(plan.enforced, isFalse);
       expect(plan.limitation, isNotEmpty);
     });
@@ -234,13 +263,15 @@ void main() {
       } catch (_) {}
     });
 
-    ToolRunner runner({SandboxMode mode = SandboxMode.off, Redactor? redactor}) =>
-        ToolRunner(
-          workspace.path,
-          sandboxMode: mode,
-          redactor: redactor,
-          redactOutput: redactor != null,
-        );
+    ToolRunner runner({
+      SandboxMode mode = SandboxMode.off,
+      Redactor? redactor,
+    }) => ToolRunner(
+      workspace.path,
+      sandboxMode: mode,
+      redactor: redactor,
+      redactOutput: redactor != null,
+    );
 
     test('plan mode refuses a mutating tool at the execution layer', () async {
       final result = await runner().run('write_file', {
@@ -277,11 +308,9 @@ void main() {
         };
       // `git --version` is harmless; use the classifier to prove the prompt is
       // what unlocks a destructive command without actually forcing a push.
-      final result = await guarded.run(
-        'run_command',
-        {'CommandLine': 'git push --force origin main'},
-        dangerousApproved: true,
-      );
+      final result = await guarded.run('run_command', {
+        'CommandLine': 'git push --force origin main',
+      }, dangerousApproved: true);
       expect(asked, 0);
       // The command itself fails (no git remote), but it was not refused by the
       // policy layer.
@@ -298,9 +327,9 @@ void main() {
 
     test('command output is redacted before it reaches the model', () async {
       final redactor = Redactor()..register('topsecretvalue');
-      final result = await runner(redactor: redactor).run('run_command', {
-        'CommandLine': 'echo topsecretvalue',
-      });
+      final result = await runner(
+        redactor: redactor,
+      ).run('run_command', {'CommandLine': 'echo topsecretvalue'});
       expect(result.output, isNot(contains('topsecretvalue')));
       expect(result.output, contains(Redactor.replacement));
     });
@@ -310,9 +339,9 @@ void main() {
         ..writeAsStringSync('API_KEY=sk-abcdefghijklmnopqrstuvwx\n');
       expect(env.existsSync(), isTrue);
       final redactor = Redactor();
-      final result = await runner(redactor: redactor).run('read_file', {
-        'path': '.env',
-      });
+      final result = await runner(
+        redactor: redactor,
+      ).run('read_file', {'path': '.env'});
       expect(result.output, contains('masked'));
       expect(result.output, isNot(contains('sk-abcdef')));
     });
@@ -330,7 +359,7 @@ void main() {
       } finally {
         outside.deleteSync(recursive: true);
       }
-    });
+    }, skip: _symlinkSkip);
 
     test('a symlink outside the workspace cannot be written through', () async {
       final outside = Directory.systemTemp.createTempSync('agy-outside-');
@@ -345,80 +374,85 @@ void main() {
       } finally {
         outside.deleteSync(recursive: true);
       }
-    });
+    }, skip: _symlinkSkip);
 
-    test('bwrap mode isolates the filesystem when the kernel allows it',
-        () async {
-      final supported = await CommandSandbox.probeBwrap(workspace.path);
-      if (!supported) {
-        // The probe is the claim: on a host without user namespaces the app
-        // reports the rlimit fallback instead of pretending to isolate.
-        expect(supported, isFalse);
-        return;
-      }
-      final sandboxed =
-          runner(mode: SandboxMode.bwrap)..sandboxAllowNetwork = false;
-      final inside = await sandboxed.run('run_command', {
-        'CommandLine': 'echo ok > sandbox-wrote.txt && cat sandbox-wrote.txt',
-      });
-      expect(inside.failed, isFalse, reason: inside.output);
-      expect(inside.output, contains('ok'));
-      expect(
-        File('${workspace.path}/sandbox-wrote.txt').existsSync(),
-        isTrue,
-      );
-      final outside = await sandboxed.run('run_command', {
-        'CommandLine':
-            'touch /tmp/agy-sandbox-escape 2>/dev/null && echo wrote || echo blocked',
-      });
-      expect(outside.output, contains('blocked'));
-      expect(File('/tmp/agy-sandbox-escape').existsSync(), isFalse);
-    });
-
-    test('bwrap isolates a workspace under HOME when the kernel allows bwrap',
-        () async {
-      // `Directory.systemTemp` lives on /tmp, where bubblewrap's own scratch
-      // root can make the bind fail even though namespaces are available. A
-      // workspace under HOME exercises the enforced path on this host.
-      final home = Platform.environment['HOME'] ?? '';
-      if (home.isEmpty || !Directory(home).existsSync()) return;
-      final dir =
-          Directory('$home/.agy-bwrap-${DateTime.now().microsecondsSinceEpoch}');
-      dir.createSync();
-      final outside = File('$home/.agy-bwrap-escape');
-      try {
-        if (!await CommandSandbox.probeBwrap(dir.path)) {
-          // The probe result is the contract: report the fallback, do not claim
-          // isolation the kernel did not give.
+    test(
+      'bwrap mode isolates the filesystem when the kernel allows it',
+      () async {
+        final supported = await CommandSandbox.probeBwrap(workspace.path);
+        if (!supported) {
+          // The probe is the claim: on a host without user namespaces the app
+          // reports the rlimit fallback instead of pretending to isolate.
+          expect(supported, isFalse);
           return;
         }
-        final scoped = ToolRunner(
-          dir.path,
-          sandboxMode: SandboxMode.bwrap,
-          sandboxAllowNetwork: false,
+        final sandboxed = runner(mode: SandboxMode.bwrap)
+          ..sandboxAllowNetwork = false;
+        final inside = await sandboxed.run('run_command', {
+          'CommandLine': 'echo ok > sandbox-wrote.txt && cat sandbox-wrote.txt',
+        });
+        expect(inside.failed, isFalse, reason: inside.output);
+        expect(inside.output, contains('ok'));
+        expect(
+          File('${workspace.path}/sandbox-wrote.txt').existsSync(),
+          isTrue,
         );
-        final scopedInside = await scoped.run('run_command', {
-          'CommandLine': 'echo ok > wrote.txt && cat wrote.txt',
-        });
-        expect(scopedInside.failed, isFalse, reason: scopedInside.output);
-        expect(scopedInside.output, contains('ok'));
-        expect(File('${dir.path}/wrote.txt').existsSync(), isTrue);
-
-        final scopedOutside = await scoped.run('run_command', {
+        final outside = await sandboxed.run('run_command', {
           'CommandLine':
-              'touch $outside 2>/dev/null && echo wrote || echo blocked',
+              'touch /tmp/agy-sandbox-escape 2>/dev/null && echo wrote || echo blocked',
         });
-        expect(scopedOutside.output, contains('blocked'));
-        expect(outside.existsSync(), isFalse);
-      } finally {
+        expect(outside.output, contains('blocked'));
+        expect(File('/tmp/agy-sandbox-escape').existsSync(), isFalse);
+      },
+    );
+
+    test(
+      'bwrap isolates a workspace under HOME when the kernel allows bwrap',
+      () async {
+        // `Directory.systemTemp` lives on /tmp, where bubblewrap's own scratch
+        // root can make the bind fail even though namespaces are available. A
+        // workspace under HOME exercises the enforced path on this host.
+        final home = Platform.environment['HOME'] ?? '';
+        if (home.isEmpty || !Directory(home).existsSync()) return;
+        final dir = Directory(
+          '$home/.agy-bwrap-${DateTime.now().microsecondsSinceEpoch}',
+        );
+        dir.createSync();
+        final outside = File('$home/.agy-bwrap-escape');
         try {
-          dir.deleteSync(recursive: true);
-        } catch (_) {}
-        try {
-          if (outside.existsSync()) outside.deleteSync();
-        } catch (_) {}
-      }
-    });
+          if (!await CommandSandbox.probeBwrap(dir.path)) {
+            // The probe result is the contract: report the fallback, do not claim
+            // isolation the kernel did not give.
+            return;
+          }
+          final scoped = ToolRunner(
+            dir.path,
+            sandboxMode: SandboxMode.bwrap,
+            sandboxAllowNetwork: false,
+          );
+          final scopedInside = await scoped.run('run_command', {
+            'CommandLine': 'echo ok > wrote.txt && cat wrote.txt',
+          });
+          expect(scopedInside.failed, isFalse, reason: scopedInside.output);
+          expect(scopedInside.output, contains('ok'));
+          expect(File('${dir.path}/wrote.txt').existsSync(), isTrue);
+
+          final scopedOutside = await scoped.run('run_command', {
+            'CommandLine':
+                'touch $outside 2>/dev/null && echo wrote || echo blocked',
+          });
+          expect(scopedOutside.output, contains('blocked'));
+          expect(outside.existsSync(), isFalse);
+        } finally {
+          try {
+            dir.deleteSync(recursive: true);
+          } catch (_) {}
+          try {
+            if (outside.existsSync()) outside.deleteSync();
+          } catch (_) {}
+        }
+      },
+    );
   });
 
   group('SecretVault', () {
@@ -436,25 +470,27 @@ void main() {
       } catch (_) {}
     });
 
-    test('migrates plaintext settings into a keyring and clears them',
-        () async {
-      final backend = _MemoryBackend();
-      final vault = SecretVault(storage, backends: [backend]);
-      final settings = AppSettings(
-        geminiApiKey: 'AIza-very-secret-value',
-        openaiApiKey: 'sk-openai-secret-value',
-        modelApiKeys: {'DeepSeek V4 Flash': 'sk-model-secret-value'},
-      );
-      final report = await vault.migrateLegacy(settings);
-      expect(report.moved, 3);
-      expect(report.failed, 0);
-      expect(report.encryptedAtRest, isTrue);
-      expect(settings.geminiApiKey, isEmpty);
-      expect(settings.openaiApiKey, isEmpty);
-      expect(settings.modelApiKeys, isEmpty);
-      expect(backend.values['geminiApiKey'], 'AIza-very-secret-value');
-      expect(vault.stripFromSettings, isTrue);
-    });
+    test(
+      'migrates plaintext settings into a keyring and clears them',
+      () async {
+        final backend = _MemoryBackend();
+        final vault = SecretVault(storage, backends: [backend]);
+        final settings = AppSettings(
+          geminiApiKey: 'AIza-very-secret-value',
+          openaiApiKey: 'sk-openai-secret-value',
+          modelApiKeys: {'DeepSeek V4 Flash': 'sk-model-secret-value'},
+        );
+        final report = await vault.migrateLegacy(settings);
+        expect(report.moved, 3);
+        expect(report.failed, 0);
+        expect(report.encryptedAtRest, isTrue);
+        expect(settings.geminiApiKey, isEmpty);
+        expect(settings.openaiApiKey, isEmpty);
+        expect(settings.modelApiKeys, isEmpty);
+        expect(backend.values['geminiApiKey'], 'AIza-very-secret-value');
+        expect(vault.stripFromSettings, isTrue);
+      },
+    );
 
     test('applies stored secrets back into settings', () async {
       final backend = _MemoryBackend();
@@ -477,22 +513,24 @@ void main() {
       expect(settings.geminiApiKey, 'AIza-still-plain');
     });
 
-    test('encrypted file backend round-trips and does not leak plaintext',
-        () async {
-      final hasOpenssl = await Process.run('which', ['openssl'])
-          .then((r) => r.exitCode == 0)
-          .catchError((_) => false);
-      if (!hasOpenssl) return;
-      final backend = FileSecretBackend(storage, useOpenssl: true);
-      final vault = SecretVault(storage, backends: [backend]);
-      expect(await vault.set('geminiApiKey', 'AIza-plaintext-check'), isTrue);
-      final raw = File('${dir.path}/secrets.json').readAsStringSync();
-      expect(raw, isNot(contains('AIza-plaintext-check')));
-      final second = SecretVault(storage, backends: [backend]);
-      final settings = AppSettings();
-      await second.applyTo(settings);
-      expect(settings.geminiApiKey, 'AIza-plaintext-check');
-    });
+    test(
+      'encrypted file backend round-trips and does not leak plaintext',
+      () async {
+        final hasOpenssl = await Process.run('which', [
+          'openssl',
+        ]).then((r) => r.exitCode == 0).catchError((_) => false);
+        if (!hasOpenssl) return;
+        final backend = FileSecretBackend(storage, useOpenssl: true);
+        final vault = SecretVault(storage, backends: [backend]);
+        expect(await vault.set('geminiApiKey', 'AIza-plaintext-check'), isTrue);
+        final raw = File('${dir.path}/secrets.json').readAsStringSync();
+        expect(raw, isNot(contains('AIza-plaintext-check')));
+        final second = SecretVault(storage, backends: [backend]);
+        final settings = AppSettings();
+        await second.applyTo(settings);
+        expect(settings.geminiApiKey, 'AIza-plaintext-check');
+      },
+    );
   });
 
   group('Settings storage', () {
@@ -516,9 +554,9 @@ void main() {
         )
         ..stripSecrets = true;
       await store.save();
-      final raw = jsonDecode(
-        File('${dir.path}/settings.json').readAsStringSync(),
-      ) as Map<String, dynamic>;
+      final raw =
+          jsonDecode(File('${dir.path}/settings.json').readAsStringSync())
+              as Map<String, dynamic>;
       expect(raw['geminiApiKey'], '');
       expect(raw['openaiApiKey'], '');
       expect(raw['modelApiKeys'], isEmpty);
@@ -529,9 +567,9 @@ void main() {
       final storage = Storage(directory: dir);
       await storage.writeJsonAtomic('runs.json', {'runs': 1});
       await storage.writeJsonAtomic('runs.json', {'runs': 2});
-      final raw = jsonDecode(
-        File('${dir.path}/runs.json').readAsStringSync(),
-      ) as Map<String, dynamic>;
+      final raw =
+          jsonDecode(File('${dir.path}/runs.json').readAsStringSync())
+              as Map<String, dynamic>;
       expect(raw['runs'], 2);
       expect(File('${dir.path}/runs.json.bak').existsSync(), isTrue);
     });

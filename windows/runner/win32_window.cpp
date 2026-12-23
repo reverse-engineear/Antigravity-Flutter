@@ -144,6 +144,17 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
+    // Drop the native caption so the Dart-drawn top bar is the only chrome.
+    // WM_NCCALCSIZE alone can be intercepted by the Flutter view's window
+    // procedure; removing WS_CAPTION before the view is attached guarantees
+    // the client area fills the whole window while WS_THICKFRAME keeps DWM
+    // shadows/snapping alive.
+    const LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
+    SetWindowLongPtr(window, GWL_STYLE, style & ~WS_CAPTION);
+    SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED |
+                 SWP_NOACTIVATE);
+
   UpdateTheme(window);
 
   return OnCreate();
@@ -179,6 +190,42 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+// The app draws its own 44px top bar (logo, navigation, breadcrumb, window
+// controls), matching the Antigravity desktop window. Returning 0 here
+// removes the native caption and borders while WS_THICKFRAME stays on the
+// window so DWM shadows, snapping and animations keep working.
+case WM_NCCALCSIZE: {
+if (wparam) {
+auto params = reinterpret_cast<NCCALCSIZE_PARAMS *>(lparam);
+if (
+IsZoomed(hwnd)
+) {
+HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+MONITORINFO info{};
+info.
+cbSize = sizeof(info);
+if (
+GetMonitorInfo(monitor, &info
+)) {
+params->rgrc[0] = info.
+rcWork;
+}
+}
+return 0;
+}
+break;
+}
+
+case WM_GETMINMAXINFO: {
+auto info = reinterpret_cast<MINMAXINFO *>(lparam);
+const UINT dpi = GetDpiForWindow(hwnd);
+info->ptMinTrackSize.
+x = MulDiv(820, dpi, 96);
+info->ptMinTrackSize.
+y = MulDiv(560, dpi, 96);
+return 0;
+}
+
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();

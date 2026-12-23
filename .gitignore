@@ -4,6 +4,7 @@
 build/
 .flutter-plugins
 .flutter-plugins-dependencies
+coverage/
 
 # Editors
 .idea/
@@ -14,6 +15,19 @@ build/
 dist/
 
 __pycache__/
+*.pyc
 
 # Golden failure artifacts
 test/failures/
+
+# OS / tooling noise
+.DS_Store
+Thumbs.db
+*.pdb
+*.ilk
+*.exp
+*.log
+
+# Rust backend build artifacts
+backend/target/
+backend/**/target/

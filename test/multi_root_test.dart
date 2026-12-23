@@ -52,7 +52,7 @@ Directory _tree() {
   ).writeAsStringSync('String util() => "needle package";\n');
   Directory('${dir.path}/pkg/rules').createSync();
   File('${dir.path}/pkg/rules/style.md').writeAsStringSync(
-    '---\nmodel: Gemini 3 Pro\n---\nPackage rule: use spaces.\n',
+    '---\nmodel: $kFreeAiDefaultModelLabel\n---\nPackage rule: use spaces.\n',
   );
   return dir;
 }
@@ -89,7 +89,7 @@ void main() {
     final pack = rules.files.firstWhere((f) => f.label == 'pkg/rules/style.md');
     expect(pack.path, 'root:pkgroot/rules/style.md');
     expect(pack.rootPath, '${dir.path}/pkg/rules/style.md');
-    expect(pack.model, 'Gemini 3 Pro');
+    expect(pack.model, kFreeAiDefaultModelLabel);
     expect(pack.isPack, isTrue);
     final composed = rules.compose();
     expect(composed, contains('Primary rule: use tabs.'));

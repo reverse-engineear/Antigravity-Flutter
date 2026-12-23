@@ -94,9 +94,9 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
     if (_provider == 'gemini') {
       return kBuiltinModels.firstWhere((m) => m.provider == 'gemini');
     }
-    if (_baseUrl.text.trim().contains('opencode.ai')) {
+    if (_baseUrl.text.trim().contains('freeai.com')) {
       return kBuiltinModels.firstWhere(
-        (m) => m.label == kOpenCodeDefaultModelLabel,
+        (m) => m.label == kFreeAiDefaultModelLabel,
       );
     }
     return kBuiltinModels.firstWhere((m) => m.label == 'GPT-4o mini');
@@ -419,7 +419,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
             key: const Key('onboarding-base'),
             controller: _baseUrl,
             style: hubText(13),
-            decoration: _decoration(kOpenCodeBaseUrl),
+            decoration: _decoration(kFreeAiBaseUrl),
             onChanged: (_) => setState(() => _test = _TestState.idle),
           ),
           const SizedBox(height: 10),

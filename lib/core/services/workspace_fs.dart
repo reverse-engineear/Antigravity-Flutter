@@ -30,24 +30,29 @@ class WorkspaceTarget {
   bool get isRemote => kind != WorkspaceKind.local;
 
   String get label => switch (kind) {
-        WorkspaceKind.local => root,
-        WorkspaceKind.ssh => 'ssh://${host.isEmpty ? '?' : host}$root',
-        WorkspaceKind.wsl => 'wsl://${distro.isEmpty ? 'default' : distro}$root',
-        WorkspaceKind.container =>
-          'container://${container.isEmpty ? '?' : container}$root',
-      };
+    WorkspaceKind.local => root,
+    WorkspaceKind.ssh => 'ssh://${host.isEmpty ? '?' : host}$root',
+    WorkspaceKind.wsl => 'wsl://${distro.isEmpty ? 'default' : distro}$root',
+    WorkspaceKind.container =>
+    'container://${container.isEmpty ? '?' : container}$root',
+  };
 
   /// Missing pieces that make a remote target unusable.
   String? get problem => switch (kind) {
-        WorkspaceKind.local => null,
-        WorkspaceKind.ssh =>
-          host.trim().isEmpty ? 'Choose an SSH host.' : null,
-        WorkspaceKind.wsl =>
-          root.trim().isEmpty ? 'Set the path inside the distribution.' : null,
-        WorkspaceKind.container => container.trim().isEmpty
-            ? 'Choose a running container.'
-            : null,
-      };
+    WorkspaceKind.local => null,
+    WorkspaceKind.ssh =>
+    host
+        .trim()
+        .isEmpty ? 'Choose an SSH host.' : null,
+    WorkspaceKind.wsl =>
+    root
+        .trim()
+        .isEmpty ? 'Set the path inside the distribution.' : null,
+    WorkspaceKind.container =>
+    container
+        .trim()
+        .isEmpty ? 'Choose a running container.' : null,
+  };
 
   WorkspaceTarget copyWith({
     WorkspaceKind? kind,
@@ -65,12 +70,12 @@ class WorkspaceTarget {
       );
 
   Map<String, dynamic> toJson() => {
-        'kind': kind.name,
-        'root': root,
-        'host': host,
-        'distro': distro,
-        'container': container,
-      };
+    'kind': kind.name,
+    'root': root,
+    'host': host,
+    'distro': distro,
+    'container': container,
+  };
 
   factory WorkspaceTarget.fromJson(Map<String, dynamic> json) {
     final kindName = json['kind']?.toString() ?? 'local';
@@ -122,8 +127,15 @@ class FsCommandResult {
 }
 
 /// Quoting for POSIX shells: wrap in single quotes and escape embedded ones.
-String shQuote(String value) =>
-    "'${value.replaceAll("'", "'\"'\"'")}'";
+String shQuote(String value) => "'${value.replaceAll("'", "'\"'\"'")}'";
+
+/// Quoting for one argument passed to `cmd.exe /c` on Windows. Arguments
+/// without shell metacharacters are left bare so git output stays readable.
+String cmdQuote(String value) {
+  if (value.isEmpty) return '""';
+  if (!RegExp(r'[\s"&|<>^()%!]').hasMatch(value)) return value;
+  return '"${value.replaceAll('"', r'\"')}"';
+}
 
 /// Lexically joins [relative] onto [root] without leaving it. Returns `null`
 /// for absolute paths and `..` escapes, matching the local sandbox rules.
@@ -293,11 +305,12 @@ class LocalWorkspaceFs implements WorkspaceFs {
   }
 
   @override
-  Future<WorkspaceEntry> tree({
-    int maxDepth = 6,
-    int maxEntries = 1200,
-  }) =>
-      buildWorkspaceTree(_rootPath(), maxDepth: maxDepth, maxEntries: maxEntries);
+  Future<WorkspaceEntry> tree({int maxDepth = 6, int maxEntries = 1200}) =>
+      buildWorkspaceTree(
+        _rootPath(),
+        maxDepth: maxDepth,
+        maxEntries: maxEntries,
+      );
 
   @override
   Future<List<String>> files({
@@ -352,7 +365,8 @@ class LocalWorkspaceFs implements WorkspaceFs {
     final directory = cwd == null || cwd.trim().isEmpty
         ? _rootPath()
         : _absolute(cwd) ?? _rootPath();
-    final useSetsid = !Platform.isWindows &&
+    final useSetsid =
+        !Platform.isWindows &&
         plan.mode != SandboxMode.bwrap &&
         _setsidAvailable;
     final executable = useSetsid ? 'setsid' : plan.executable;
@@ -378,17 +392,46 @@ class LocalWorkspaceFs implements WorkspaceFs {
     Map<String, String>? environment,
   }) async {
     final buffer = StringBuffer();
+    Directory? scriptDir;
     try {
-      final process = await Process.start(
-        executable,
-        arguments,
-        workingDirectory: workingDirectory,
-        environment: environment,
-      );
-      final outFuture =
-          process.stdout.transform(utf8.decoder).forEach(buffer.write);
-      final errFuture =
-          process.stderr.transform(utf8.decoder).forEach(buffer.write);
+      Process process;
+      if (Platform.isWindows &&
+          executable.toLowerCase() == 'cmd.exe' &&
+          arguments.length >= 2 &&
+          arguments.first.toLowerCase() == '/c') {
+        // Passing a command with embedded quotes as a `cmd.exe /c` argument
+        // breaks because Dart quotes arguments for the C runtime, not for cmd:
+        // `python -c "import main"` arrives with a literal quote around
+        // `import`. A temporary batch file keeps the command text intact and
+        // still runs in cmd.exe with its normal syntax and exit code.
+        scriptDir = await Directory.systemTemp.createTemp('agy-shell-');
+        final script = File(
+            '${scriptDir.path}${Platform.pathSeparator}run.cmd');
+        final command = arguments.sublist(1).join(' ');
+        await script.writeAsString(
+          '@echo off\r\n$command\r\nexit /b %errorlevel%\r\n',
+          flush: true,
+        );
+        process = await Process.start(
+          'cmd.exe',
+          ['/d', '/c', script.path],
+          workingDirectory: workingDirectory,
+          environment: environment,
+        );
+      } else {
+        process = await Process.start(
+          executable,
+          arguments,
+          workingDirectory: workingDirectory,
+          environment: environment,
+        );
+      }
+      final outFuture = process.stdout
+          .transform(utf8.decoder)
+          .forEach(buffer.write);
+      final errFuture = process.stderr
+          .transform(utf8.decoder)
+          .forEach(buffer.write);
 
       var timedOut = false;
       int exitCode;
@@ -397,7 +440,17 @@ class LocalWorkspaceFs implements WorkspaceFs {
       } on TimeoutException {
         timedOut = true;
         try {
-          if (killProcessGroup) {
+          if (Platform.isWindows) {
+            // `process.kill` only terminates cmd.exe on Windows and leaves
+            // grandchildren (build tools, git hooks, servers) running. Kill
+            // the whole tree so a timed-out command cannot keep writing.
+            await Process.run('taskkill', [
+              '/PID',
+              '${process.pid}',
+              '/T',
+              '/F',
+            ]);
+          } else if (killProcessGroup) {
             Process.killPid(-process.pid, ProcessSignal.sigkill);
           } else {
             process.kill(ProcessSignal.sigkill);
@@ -411,8 +464,10 @@ class LocalWorkspaceFs implements WorkspaceFs {
           exitCode = -1;
         }
       }
-      await Future.wait([outFuture, errFuture])
-          .timeout(const Duration(seconds: 5), onTimeout: () => const []);
+      await Future.wait([
+        outFuture,
+        errFuture,
+      ]).timeout(const Duration(seconds: 5), onTimeout: () => const []);
       if (timedOut) {
         buffer.write('\nCommand timed out after ${timeout.inSeconds}s.');
         return FsCommandResult(buffer.toString(), -1);
@@ -420,13 +475,19 @@ class LocalWorkspaceFs implements WorkspaceFs {
       return FsCommandResult(buffer.toString(), exitCode);
     } catch (error) {
       return FsCommandResult('$error', -1);
+    } finally {
+      if (scriptDir != null) {
+        try {
+          await scriptDir.delete(recursive: true);
+        } catch (_) {}
+      }
     }
   }
 
   static final bool _setsidAvailable = Platform.isWindows
       ? false
       : File('/usr/bin/setsid').existsSync() ||
-          File('/bin/setsid').existsSync();
+      File('/bin/setsid').existsSync();
 
   @override
   Future<String> grep(
@@ -525,9 +586,9 @@ class LocalWorkspaceFs implements WorkspaceFs {
 
 /// The filename glob used by `find`: `*` and `?` only, anchored, ci.
 RegExp globRegExp(String pattern) => RegExp(
-      '^${RegExp.escape(pattern).replaceAll(r'\*', '.*').replaceAll(r'\?', '.')}\$',
-      caseSensitive: false,
-    );
+  '^${RegExp.escape(pattern).replaceAll(r'\*', '.*').replaceAll(r'\?', '.')}\$',
+  caseSensitive: false,
+);
 
 String _basename(String path) {
   final normalized = path.replaceAll('\\', '/');
@@ -596,11 +657,10 @@ class RemoteWorkspaceFs implements WorkspaceFs {
   }) async {
     Process process;
     try {
-      process = await Process.start(
-        prefix.first,
-        [...prefix.sublist(1), script],
-        workingDirectory: localDirectory,
-      );
+      process = await Process.start(prefix.first, [
+        ...prefix.sublist(1),
+        script,
+      ], workingDirectory: localDirectory);
     } catch (error) {
       return FsCommandResult('Could not launch ${prefix.first}: $error', -1);
     }
@@ -637,7 +697,9 @@ class RemoteWorkspaceFs implements WorkspaceFs {
   @override
   Future<FsText> read(String relative, {int maxBytes = 2 * 1024 * 1024}) async {
     final path = _remotePath(relative);
-    if (path == null) return const FsText.missing('Path is outside the workspace.');
+    if (path == null) {
+      return const FsText.missing('Path is outside the workspace.');
+    }
     final stat = await _exec('wc -c < ${shQuote(path)} 2>/dev/null');
     if (stat.exitCode == -1) {
       return FsText(null, stat.output.trim());
@@ -656,9 +718,14 @@ class RemoteWorkspaceFs implements WorkspaceFs {
     // base64 keeps the pipe 7-bit clean regardless of the file's encoding.
     final encoded = await _exec('base64 < ${shQuote(path)}');
     if (!encoded.ok) {
-      return FsText(null, encoded.output.trim().isEmpty
-          ? 'Could not read the file.'
-          : encoded.output.trim());
+      return FsText(
+        null,
+        encoded.output
+            .trim()
+            .isEmpty
+            ? 'Could not read the file.'
+            : encoded.output.trim(),
+      );
     }
     try {
       final bytes = base64Decode(encoded.output.replaceAll(RegExp(r'\s'), ''));
@@ -750,10 +817,14 @@ class RemoteWorkspaceFs implements WorkspaceFs {
     if (!result.ok) return (dirs: <String>{}, files: const <String>[]);
     final marker = result.output.indexOf('--FILES--');
     final dirText = marker < 0 ? '' : result.output.substring(0, marker);
-    final fileText = marker < 0 ? result.output : result.output.substring(marker + 9);
+    final fileText = marker < 0
+        ? result.output
+        : result.output.substring(marker + 9);
     String rel(String line) {
       final normalized = line.replaceAll('\\', '/');
-      final base = path.endsWith('/') ? path.substring(0, path.length - 1) : path;
+      final base = path.endsWith('/')
+          ? path.substring(0, path.length - 1)
+          : path;
       if (normalized == base) return '';
       final prefix = '$base/';
       if (!normalized.startsWith(prefix)) return normalized;
@@ -777,10 +848,7 @@ class RemoteWorkspaceFs implements WorkspaceFs {
   }
 
   @override
-  Future<WorkspaceEntry> tree({
-    int maxDepth = 6,
-    int maxEntries = 1200,
-  }) async {
+  Future<WorkspaceEntry> tree({int maxDepth = 6, int maxEntries = 1200}) async {
     final walked = await _walk('', maxDepth);
     var count = 0;
     final rootNode = _MutableNode(
@@ -1048,10 +1116,11 @@ Future<List<String>> detectWslDistros() async {
 /// Running containers as `name — image`, for the settings picker.
 Future<List<String>> detectContainers() async {
   try {
-    final result = await Process.run(
-      'docker',
-      ['ps', '--format', '{{.Names}}\t{{.Image}}'],
-    );
+    final result = await Process.run('docker', [
+      'ps',
+      '--format',
+      '{{.Names}}\t{{.Image}}',
+    ]);
     if (result.exitCode != 0) return const [];
     return '${result.stdout}'
         .split('\n')

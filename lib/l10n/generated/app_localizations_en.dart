@@ -26,7 +26,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String emptyGreeting(String name) {
-    return 'Hey $name, what should we build today?';
+    return 'Good to see you, $name. What\'s next?';
   }
 
   @override

@@ -7,6 +7,13 @@ import 'package:antigravity_flutter/core/services/tools.dart';
 import 'package:antigravity_flutter/core/services/workspace_fs.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// These groups emulate a remote POSIX host by running `/bin/sh` locally. That
+/// is the same shell the real ssh/wsl/container launchers use on the far side,
+/// but stock Windows has no `/bin/sh` on PATH.
+final String? _posixShellSkip = Platform.isWindows
+    ? 'Emulated remote hosts require /bin/sh; Windows has no POSIX shell.'
+    : null;
+
 String _sh(String script) => script;
 
 void main() {
@@ -143,19 +150,30 @@ void main() {
       await fs.write('hello.txt', 'hi\n');
       await fs.write('lib/keep.txt', '');
       await Directory('${dir.path}/lib').create(recursive: true);
-      final result = await fs.run('cat hello.txt');
+      final result = await fs.run(
+        Platform.isWindows ? 'type hello.txt' : 'cat hello.txt',
+      );
       expect(result.exitCode, 0);
-      expect(result.output, 'hi\n');
-      final failing = await fs.run('exit 3');
+      expect(result.output.trim(), 'hi');
+      final failing = await fs.run(Platform.isWindows ? 'exit /b 3' : 'exit 3');
       expect(failing.exitCode, 3);
-      final nested = await fs.run('pwd', cwd: 'lib');
-      expect(nested.output.trim(), '${dir.path}/lib');
+      final nested = await fs.run(
+        Platform.isWindows ? 'cd' : 'pwd',
+        cwd: 'lib',
+      );
+      expect(nested.exitCode, 0);
+      expect(
+        nested.output.trim().replaceAll('\\', '/').toLowerCase(),
+        '${dir.path}/lib'.replaceAll('\\', '/').toLowerCase(),
+      );
     });
 
     test('a timed-out command is killed instead of left running', () async {
       final stopwatch = Stopwatch()..start();
       final result = await fs.run(
-        'sleep 5; echo late > late.txt',
+        Platform.isWindows
+            ? 'ping -n 6 127.0.0.1 >nul & echo late > late.txt'
+            : 'sleep 5; echo late > late.txt',
         timeout: const Duration(milliseconds: 400),
       );
       stopwatch.stop();
@@ -247,7 +265,7 @@ void main() {
       expect(await broken.list(''), isEmpty);
       expect(await broken.write('a', 'b'), contains('Could not launch'));
     });
-  });
+  }, skip: _posixShellSkip);
 
   group('createWorkspaceFs', () {
     test('falls back to local when the remote target is incomplete', () {
@@ -317,10 +335,7 @@ void main() {
       });
       expect(grep.output, contains('src/a.dart:2: three'));
 
-      final found = await runner.run('find', {
-        'pattern': '*.dart',
-        'path': '',
-      });
+      final found = await runner.run('find', {'pattern': '*.dart', 'path': ''});
       expect(found.output.trim(), 'src/a.dart');
 
       final sed = await runner.run('sed', {
@@ -349,7 +364,7 @@ void main() {
       expect(missing.failed, isTrue);
       expect(missing.output, 'File not found.');
     });
-  });
+  }, skip: _posixShellSkip);
 
   group('remote search and replace', () {
     late Directory dir;
@@ -392,7 +407,7 @@ void main() {
       final exact = await searchWorkspaceFs(fs, 'THREAD', caseSensitive: true);
       expect(exact.hits, isEmpty);
     });
-  });
+  }, skip: _posixShellSkip);
 
   group('remote checkpoints', () {
     late Directory dir;
@@ -411,20 +426,20 @@ void main() {
     tearDown(() => dir.delete(recursive: true));
 
     Checkpoint checkpointFrom(ChangeJournal journal) => Checkpoint(
-          id: 'cp',
-          label: 'test',
-          messageIndex: 0,
-          createdAt: DateTime.now(),
-          files: [
-            for (final record in journal.records.values)
-              CheckpointFile(
-                path: record.path,
-                existed: record.existed,
-                content: record.content ?? '',
-                complete: record.complete,
-              ),
-          ],
-        );
+      id: 'cp',
+      label: 'test',
+      messageIndex: 0,
+      createdAt: DateTime.now(),
+      files: [
+        for (final record in journal.records.values)
+          CheckpointFile(
+            path: record.path,
+            existed: record.existed,
+            content: record.content ?? '',
+            complete: record.complete,
+          ),
+      ],
+    );
 
     test('captures pre-images and restores them through the backend', () async {
       final journal = ChangeJournal();
@@ -460,10 +475,12 @@ void main() {
       await fs.write('lib/image.png', 'not really a png');
       final snapshot = await CheckpointService.snapshotWorkspaceFs(fs);
       expect(snapshot.map((file) => file.path), contains('lib/a.dart'));
-      expect(snapshot.map((file) => file.path),
-          isNot(contains('lib/image.png')));
+      expect(
+        snapshot.map((file) => file.path),
+        isNot(contains('lib/image.png')),
+      );
     });
-  });
+  }, skip: _posixShellSkip);
 
   // Keeps the analyzer from flagging the unused helper if a case is removed.
   test('helper stays referenced', () {

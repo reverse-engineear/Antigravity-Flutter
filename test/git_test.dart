@@ -13,11 +13,7 @@ Future<bool> hasGit() async {
 }
 
 Future<void> git(Directory dir, List<String> args) async {
-  final result = await Process.run(
-    'git',
-    args,
-    workingDirectory: dir.path,
-  );
+  final result = await Process.run('git', args, workingDirectory: dir.path);
   if (result.exitCode != 0) {
     throw StateError('git ${args.join(' ')} failed: ${result.stderr}');
   }
@@ -75,8 +71,9 @@ void main() {
 
     await File('${dir.path}/a.txt').writeAsString('two\n');
     status = await readGitStatus(dir.path);
-    final modified =
-        status.changes.firstWhere((change) => change.path == 'a.txt');
+    final modified = status.changes.firstWhere(
+      (change) => change.path == 'a.txt',
+    );
     expect(modified.path, 'a.txt');
     expect(modified.label, 'M');
     final diff = await readGitDiff(dir.path, 'a.txt');
@@ -143,14 +140,14 @@ U0000000000000000 conflicted
     expect(tags.first.commit, '2222');
   });
 
-  test('stashes can be saved, applied without dropping, and dropped',
-      () async {
+  test('stashes can be saved, applied without dropping, and dropped', () async {
     if (!await hasGit()) return;
     final dir = await Directory.systemTemp.createTemp('git_stash');
     addTearDown(() => dir.delete(recursive: true));
     await git(dir, ['init']);
     await git(dir, ['config', 'user.email', 'test@example.com']);
     await git(dir, ['config', 'user.name', 'Test']);
+    await git(dir, ['config', 'core.autocrlf', 'false']);
     await File('${dir.path}/a.txt').writeAsString('one\n');
     await git(dir, ['add', '-A']);
     await git(dir, ['commit', '-m', 'base']);
@@ -188,11 +185,7 @@ U0000000000000000 conflicted
 
     var created = await createTag(dir.path, 'v1.0.0');
     expect(created.ok, isTrue, reason: created.output);
-    created = await createTag(
-      dir.path,
-      'v1.1.0',
-      message: 'Release notes',
-    );
+    created = await createTag(dir.path, 'v1.1.0', message: 'Release notes');
     expect(created.ok, isTrue, reason: created.output);
     created = await createTag(dir.path, '-bad');
     expect(created.ok, isFalse);
@@ -203,8 +196,7 @@ U0000000000000000 conflicted
 
     final deleted = await deleteTag(dir.path, 'v1.0.0');
     expect(deleted.ok, isTrue, reason: deleted.output);
-    expect((await readGitTags(dir.path)).map((tag) => tag.name),
-        ['v1.1.0']);
+    expect((await readGitTags(dir.path)).map((tag) => tag.name), ['v1.1.0']);
   });
 
   test('linked worktrees are added, listed and removed', () async {
@@ -226,7 +218,10 @@ U0000000000000000 conflicted
 
     var worktrees = await readGitWorktrees(dir.path);
     expect(worktrees, hasLength(1));
-    expect(worktrees.single.path, dir.path);
+    // Git prints worktree paths with forward slashes even on Windows.
+    String normalize(String path) =>
+        path.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+    expect(normalize(worktrees.single.path), normalize(dir.path));
 
     final added = await addWorktree(
       dir.path,
@@ -242,65 +237,71 @@ U0000000000000000 conflicted
     // The parent checkout is still where it was.
     expect((await readGitStatus(dir.path)).branch, isNotEmpty);
 
-    final removed = await removeWorktree(
-      dir.path,
-      '${other.path}/linked',
-    );
+    final removed = await removeWorktree(dir.path, '${other.path}/linked');
     expect(removed.ok, isTrue, reason: removed.output);
     expect((await readGitWorktrees(dir.path)), hasLength(1));
   });
 
-  test('a merge conflict is detected, resolved by side and committed',
-      () async {
-    if (!await hasGit()) return;
-    final dir = await Directory.systemTemp.createTemp('git_merge');
-    addTearDown(() => dir.delete(recursive: true));
-    await git(dir, ['init']);
-    await git(dir, ['config', 'user.email', 'test@example.com']);
-    await git(dir, ['config', 'user.name', 'Test']);
-    await File('${dir.path}/shared.txt').writeAsString('base\n');
-    await git(dir, ['add', '-A']);
-    await git(dir, ['commit', '-m', 'base']);
-    final main = (await readGitStatus(dir.path)).branch;
+  test(
+    'a merge conflict is detected, resolved by side and committed',
+    () async {
+      if (!await hasGit()) return;
+      final dir = await Directory.systemTemp.createTemp('git_merge');
+      addTearDown(() => dir.delete(recursive: true));
+      await git(dir, ['init']);
+      await git(dir, ['config', 'user.email', 'test@example.com']);
+      await git(dir, ['config', 'user.name', 'Test']);
+      await git(dir, ['config', 'core.autocrlf', 'false']);
+      await File('${dir.path}/shared.txt').writeAsString('base\n');
+      await git(dir, ['add', '-A']);
+      await git(dir, ['commit', '-m', 'base']);
+      final main = (await readGitStatus(dir.path)).branch;
 
-    await git(dir, ['checkout', '-b', 'feature']);
-    await File('${dir.path}/shared.txt').writeAsString('feature\n');
-    await git(dir, ['commit', '-am', 'feature side']);
-    await git(dir, ['checkout', main]);
-    await File('${dir.path}/shared.txt').writeAsString('main\n');
-    await git(dir, ['commit', '-am', 'main side']);
+      await git(dir, ['checkout', '-b', 'feature']);
+      await File('${dir.path}/shared.txt').writeAsString('feature\n');
+      await git(dir, ['commit', '-am', 'feature side']);
+      await git(dir, ['checkout', main]);
+      await File('${dir.path}/shared.txt').writeAsString('main\n');
+      await git(dir, ['commit', '-am', 'main side']);
 
-    expect(await readGitOperation(dir.path), GitOperation.none);
-    final merge = await mergeBranch(dir.path, 'feature');
-    expect(merge.ok, isFalse);
-    expect(await readGitOperation(dir.path), GitOperation.merge);
+      expect(await readGitOperation(dir.path), GitOperation.none);
+      final merge = await mergeBranch(dir.path, 'feature');
+      expect(merge.ok, isFalse);
+      expect(await readGitOperation(dir.path), GitOperation.merge);
 
-    final status = await readGitStatus(dir.path);
-    final conflict =
-        status.changes.firstWhere((change) => change.path == 'shared.txt');
-    expect(conflict.conflicted, isTrue);
-    expect(
-      gitConflictDescription(conflict.indexStatus, conflict.worktreeStatus),
-      'both sides changed this path',
-    );
-    expect(await readConflictText(dir.path, 'shared.txt'), contains('<<<<<<<'));
+      final status = await readGitStatus(dir.path);
+      final conflict = status.changes.firstWhere(
+        (change) => change.path == 'shared.txt',
+      );
+      expect(conflict.conflicted, isTrue);
+      expect(
+        gitConflictDescription(conflict.indexStatus, conflict.worktreeStatus),
+        'both sides changed this path',
+      );
+      expect(
+        await readConflictText(dir.path, 'shared.txt'),
+        contains('<<<<<<<'),
+      );
 
-    final resolved = await resolveConflict(
-      dir.path,
-      'shared.txt',
-      ours: true,
-    );
-    expect(resolved.ok, isTrue, reason: resolved.output);
-    expect(await File('${dir.path}/shared.txt').readAsString(), 'main\n');
-    final staged = await markConflictResolved(dir.path, 'shared.txt');
-    expect(staged.ok, isTrue, reason: staged.output);
+      final resolved = await resolveConflict(
+        dir.path,
+        'shared.txt',
+        ours: true,
+      );
+      expect(resolved.ok, isTrue, reason: resolved.output);
+      expect(await File('${dir.path}/shared.txt').readAsString(), 'main\n');
+      final staged = await markConflictResolved(dir.path, 'shared.txt');
+      expect(staged.ok, isTrue, reason: staged.output);
 
-    final committed = await commitChanges(dir.path, 'merge feature');
-    expect(committed.ok, isTrue, reason: committed.output);
-    expect(await readGitOperation(dir.path), GitOperation.none);
-    expect((await readGitStatus(dir.path)).changes.where((c) => c.conflicted),
-        isEmpty);
-  });
+      final committed = await commitChanges(dir.path, 'merge feature');
+      expect(committed.ok, isTrue, reason: committed.output);
+      expect(await readGitOperation(dir.path), GitOperation.none);
+      expect(
+        (await readGitStatus(dir.path)).changes.where((c) => c.conflicted),
+        isEmpty,
+      );
+    },
+  );
 
   test('a rebase conflict can be resolved and continued', () async {
     if (!await hasGit()) return;
@@ -326,11 +327,7 @@ U0000000000000000 conflicted
     expect(rebase.ok, isFalse);
     expect(await readGitOperation(dir.path), GitOperation.rebase);
 
-    final resolved = await resolveConflict(
-      dir.path,
-      'a.txt',
-      ours: false,
-    );
+    final resolved = await resolveConflict(dir.path, 'a.txt', ours: false);
     expect(resolved.ok, isTrue, reason: resolved.output);
     final staged = await markConflictResolved(dir.path, 'a.txt');
     expect(staged.ok, isTrue, reason: staged.output);

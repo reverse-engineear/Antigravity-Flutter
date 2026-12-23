@@ -135,7 +135,7 @@ void main() {
     expect(conversation.unread, isFalse);
     await openMenu();
     expect(find.text('Mark Unread'), findsOneWidget);
-    await tester.tapAt(const Offset(1200, 120));
+    await tester.tapAt(const Offset(1360, 500));
     await tester.pumpAndSettle();
 
     // Copy submenu copies conversation name, ID and project name.

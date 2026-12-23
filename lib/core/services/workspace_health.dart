@@ -39,8 +39,11 @@ class WorkspaceHealth {
     checks.add(await _workspace(root));
     checks.add(await _writable(root));
     checks.add(_sandbox());
-    checks.add(await _binary('git', 'Git integration and the side-panel review'));
-    checks.add(await _binary('sh', 'Command execution'));
+    checks.add(
+      await _binary('git', 'Git integration and the side-panel review'),
+    );
+    final shell = Platform.isWindows ? 'cmd' : 'sh';
+    checks.add(await _binary(shell, 'Command execution'));
     return checks;
   }
 
@@ -81,8 +84,10 @@ class WorkspaceHealth {
         detail: 'Skipped: no usable workspace.',
       );
     }
-    final probe = File('$root/.antigravity-health-'
-        '${DateTime.now().microsecondsSinceEpoch}');
+    final probe = File(
+      '$root/.antigravity-health-'
+      '${DateTime.now().microsecondsSinceEpoch}',
+    );
     try {
       probe.writeAsStringSync('ok');
       probe.deleteSync();
@@ -105,34 +110,44 @@ class WorkspaceHealth {
   }
 
   HealthCheck _sandbox() => switch (sandboxMode) {
-        SandboxMode.bwrap => const HealthCheck(
-            label: 'Sandbox',
-            ok: true,
-            detail: 'bubblewrap namespace sandbox (probe passed).',
-          ),
-        SandboxMode.rlimit => const HealthCheck(
-            label: 'Sandbox',
-            ok: true,
-            detail: 'Resource limits only; no filesystem isolation on this '
-                'host. Commands can write outside the workspace.',
-            hint: 'Run on a host where the bubblewrap probe passes for real '
-                'confinement.',
-          ),
-        SandboxMode.off => const HealthCheck(
-            label: 'Sandbox',
-            ok: false,
-            detail: 'Sandbox disabled.',
-            hint: 'Enable it in Settings > Security unless you accept that '
-                'commands run with the app\'s full permissions.',
-          ),
-      };
+    SandboxMode.bwrap => const HealthCheck(
+      label: 'Sandbox',
+      ok: true,
+      detail: 'bubblewrap namespace sandbox (probe passed).',
+    ),
+    SandboxMode.rlimit => const HealthCheck(
+      label: 'Sandbox',
+      ok: true,
+      detail:
+          'Resource limits only; no filesystem isolation on this '
+          'host. Commands can write outside the workspace.',
+      hint:
+          'Run on a host where the bubblewrap probe passes for real '
+          'confinement.',
+    ),
+    SandboxMode.off => const HealthCheck(
+      label: 'Sandbox',
+      ok: false,
+      detail: 'Sandbox disabled.',
+      hint:
+          'Enable it in Settings > Security unless you accept that '
+          'commands run with the app\'s full permissions.',
+    ),
+  };
 
   Future<HealthCheck> _binary(String name, String purpose) async {
     try {
-      final result = await Process.run('which', [name]);
-      final path = result.stdout.toString().trim();
-      if (result.exitCode == 0 && path.isNotEmpty) {
-        return HealthCheck(label: name, ok: true, detail: path);
+      final result = await Process.run(Platform.isWindows ? 'where' : 'which', [
+        name,
+      ]);
+      final paths = result.stdout
+          .toString()
+          .split(RegExp(r'\r?\n'))
+          .map((line) => line.trim())
+          .where((line) => line.isNotEmpty)
+          .toList();
+      if (result.exitCode == 0 && paths.isNotEmpty) {
+        return HealthCheck(label: name, ok: true, detail: paths.first);
       }
     } catch (_) {}
     return HealthCheck(

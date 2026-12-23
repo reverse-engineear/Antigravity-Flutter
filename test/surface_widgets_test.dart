@@ -1,8 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:antigravity_flutter/core/services/run_store.dart';
 import 'package:antigravity_flutter/core/services/storage.dart';
@@ -15,6 +12,8 @@ import 'package:antigravity_flutter/features/hub/hub_settings.dart';
 import 'package:antigravity_flutter/features/hub/hub_shell.dart';
 import 'package:antigravity_flutter/features/models/model_picker.dart';
 import 'package:antigravity_flutter/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   late Directory dir;
@@ -146,6 +145,9 @@ void main() {
       ProjectInfo(id: 'p1', name: 'Demo Project', path: dir.path),
     );
     state.settings.activeProjectId = 'p1';
+    // The desktop 2.42 default sidebar groups by status; project rows and
+    // their actions appear in the Group By > Project layout.
+    state.settings.sidebarGroupBy = 'project';
     await pumpShell(tester);
     expect(find.text('Demo Project'), findsWidgets);
     await tester.tap(find.byTooltip('Project actions'), warnIfMissed: false);

@@ -4,21 +4,20 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'features/hub/hub_shell.dart';
-import 'features/hub/hub_ui.dart';
-import 'features/hub/syntax.dart';
-import 'features/onboarding/onboarding.dart';
-import 'features/onboarding/telemetry_consent.dart';
 import 'core/models/models.dart';
 import 'core/services/crash_reporter.dart';
 import 'core/services/launch.dart';
-import 'core/services/storage.dart';
 import 'core/services/locale.dart';
-import 'l10n/generated/app_localizations.dart';
 import 'core/services/startup.dart';
+import 'core/services/storage.dart';
+import 'core/services/window_chrome.dart';
 import 'core/state/app_state.dart';
 import 'core/state/providers.dart';
 import 'core/theme.dart';
+import 'features/hub/hub_shell.dart';
+import 'features/hub/hub_ui.dart';
+import 'features/hub/syntax.dart';
+import 'l10n/generated/app_localizations.dart';
 
 Future<void> main(List<String> args) async {
   StartupTrace.start();
@@ -128,6 +127,8 @@ class _AntigravityAppState extends ConsumerState<AntigravityApp>
         ? 'Liberation Sans'
         : settings.uiFont;
     final scale = settings.uiFontSize.clamp(11, 20) / 13.0;
+    // The main shell always draws the integrated desktop top bar.
+    if (!windowOwnsTopBar.value) windowOwnsTopBar.value = true;
 
     return MaterialApp(
       title: 'Antigravity',
@@ -147,19 +148,16 @@ class _AntigravityAppState extends ConsumerState<AntigravityApp>
             textScale: scale,
             reduceMotion: settings.reduceMotion,
           ),
-          child: child,
+          // Frameless window: HubShell draws its own top bar; first-run
+          // screens get a slim strip, and every screen gets resize edges.
+          child: WindowChromeFrame(child: child),
         );
       },
-      // A fresh install runs setup before the shell exists. Completing (or
-      // skipping) setup flips the persisted flag, which rebuilds this tree into
-      // the single-window shell.
+      // Always open directly into the main shell; onboarding and telemetry
+      // consent screens are not shown in this build.
       home: AppScope(
         notifier: state,
-        child: !settings.onboardingComplete
-            ? OnboardingWizard(state: state)
-            : settings.telemetryConsent.isEmpty
-            ? TelemetryConsentScreen(state: state)
-            : HubShell(state: state),
+        child: HubShell(state: state),
       ),
     );
   }

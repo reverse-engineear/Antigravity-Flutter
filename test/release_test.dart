@@ -1,12 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:antigravity_flutter/core/models/models.dart';
+import 'package:antigravity_flutter/core/services/updates.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-
-import 'package:antigravity_flutter/core/models/models.dart';
-import 'package:antigravity_flutter/core/services/updates.dart';
 
 void main() {
   late Directory dir;
@@ -92,7 +91,12 @@ void main() {
   });
 
   test('verifies a detached RSA signature with openssl', () async {
-    final hasOpenssl = (await Process.run('which', ['openssl'])).exitCode == 0;
+    var hasOpenssl = false;
+    try {
+      hasOpenssl = (await Process.run('openssl', ['version'])).exitCode == 0;
+    } catch (_) {
+      hasOpenssl = false;
+    }
     if (!hasOpenssl) return;
     final key = '${dir.path}/key.pem';
     final pub = '${dir.path}/pub.pem';
@@ -102,8 +106,14 @@ void main() {
       0,
     );
     expect(
-      (await Process.run('openssl', ['rsa', '-in', key, '-pubout', '-out', pub]))
-          .exitCode,
+      (await Process.run('openssl', [
+        'rsa',
+        '-in',
+        key,
+        '-pubout',
+        '-out',
+        pub,
+      ])).exitCode,
       0,
     );
     expect(
@@ -115,8 +125,7 @@ void main() {
         '-out',
         sig,
         artifact.path,
-      ]))
-          .exitCode,
+      ])).exitCode,
       0,
     );
     final signature = base64Encode(File(sig).readAsBytesSync());
@@ -160,9 +169,10 @@ void main() {
     // The packager reads pubspec.yaml while the updater compares kAppVersion,
     // so a release that bumps one and not the other ships a wrong version.
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    final match =
-        RegExp(r'^version:\s*([0-9]+\.[0-9]+\.[0-9]+)', multiLine: true)
-            .firstMatch(pubspec);
+    final match = RegExp(
+      r'^version:\s*([0-9]+\.[0-9]+\.[0-9]+)',
+      multiLine: true,
+    ).firstMatch(pubspec);
     expect(match, isNotNull, reason: 'pubspec.yaml has no version');
     expect(match!.group(1), kAppVersion);
   });

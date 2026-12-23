@@ -45,6 +45,7 @@ Future<Directory> _gitRepo() async {
   await _git(dir.path, ['init', '-q']);
   await _git(dir.path, ['config', 'user.email', 'test@example.com']);
   await _git(dir.path, ['config', 'user.name', 'Test']);
+  await _git(dir.path, ['config', 'core.autocrlf', 'false']);
   File('${dir.path}/README.md').writeAsStringSync('root\n');
   await _git(dir.path, ['add', '-A']);
   await _git(dir.path, ['commit', '-q', '-m', 'init']);

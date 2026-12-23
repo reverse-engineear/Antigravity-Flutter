@@ -16,10 +16,7 @@ import '../models/models.dart';
 /// Encodes one JSON-RPC message with the LSP `Content-Length` header.
 List<int> encodeLspMessage(Map<String, dynamic> message) {
   final body = utf8.encode(jsonEncode(message));
-  return [
-    ...utf8.encode('Content-Length: ${body.length}\r\n\r\n'),
-    ...body,
-  ];
+  return [...utf8.encode('Content-Length: ${body.length}\r\n\r\n'), ...body];
 }
 
 /// Incremental parser for LSP stdout. Chunks can split a header or a body at
@@ -91,9 +88,9 @@ class LspPosition {
   const LspPosition(this.line, this.character);
 
   factory LspPosition.fromJson(Map<String, dynamic> json) => LspPosition(
-        (json['line'] as num?)?.toInt() ?? 0,
-        (json['character'] as num?)?.toInt() ?? 0,
-      );
+    (json['line'] as num?)?.toInt() ?? 0,
+    (json['character'] as num?)?.toInt() ?? 0,
+  );
 
   Map<String, dynamic> toJson() => {'line': line, 'character': character};
 
@@ -108,18 +105,18 @@ class LspRange {
   const LspRange(this.start, this.end);
 
   factory LspRange.fromJson(Map<String, dynamic> json) => LspRange(
-        LspPosition.fromJson(
-          (json['start'] as Map?)?.cast<String, dynamic>() ?? const {},
-        ),
-        LspPosition.fromJson(
-          (json['end'] as Map?)?.cast<String, dynamic>() ?? const {},
-        ),
-      );
+    LspPosition.fromJson(
+      (json['start'] as Map?)?.cast<String, dynamic>() ?? const {},
+    ),
+    LspPosition.fromJson(
+      (json['end'] as Map?)?.cast<String, dynamic>() ?? const {},
+    ),
+  );
 
   Map<String, dynamic> toJson() => {
-        'start': start.toJson(),
-        'end': end.toJson(),
-      };
+    'start': start.toJson(),
+    'end': end.toJson(),
+  };
 }
 
 enum LspSeverity { error, warning, information, hint }
@@ -167,17 +164,17 @@ class LspDiagnostic {
   }
 
   Map<String, dynamic> toJson() => {
-        'range': range.toJson(),
-        'severity': switch (severity) {
-          LspSeverity.error => 1,
-          LspSeverity.warning => 2,
-          LspSeverity.information => 3,
-          LspSeverity.hint => 4,
-        },
-        'source': source,
-        'code': code,
-        'message': message,
-      };
+    'range': range.toJson(),
+    'severity': switch (severity) {
+      LspSeverity.error => 1,
+      LspSeverity.warning => 2,
+      LspSeverity.information => 3,
+      LspSeverity.hint => 4,
+    },
+    'source': source,
+    'code': code,
+    'message': message,
+  };
 
   @override
   String toString() => '$line:$column ${severity.name}: $message';
@@ -218,7 +215,8 @@ class LspLocation {
   factory LspLocation.fromJson(Map<String, dynamic> json) {
     // LocationLink uses `targetUri`/`targetSelectionRange`.
     final uri = json['uri']?.toString() ?? json['targetUri']?.toString() ?? '';
-    final range = json['range'] ?? json['targetSelectionRange'] ?? json['targetRange'];
+    final range =
+        json['range'] ?? json['targetSelectionRange'] ?? json['targetRange'];
     return LspLocation(
       uri: uri,
       range: LspRange.fromJson(
@@ -234,11 +232,7 @@ class LspSymbol {
   final int depth;
   final LspLocation location;
 
-  const LspSymbol({
-    required this.name,
-    required this.location,
-    this.depth = 0,
-  });
+  const LspSymbol({required this.name, required this.location, this.depth = 0});
 
   int get line => location.range.start.line + 1;
 }
@@ -251,11 +245,11 @@ class LspTextEdit {
   const LspTextEdit({required this.range, required this.newText});
 
   factory LspTextEdit.fromJson(Map<String, dynamic> json) => LspTextEdit(
-        range: LspRange.fromJson(
-          (json['range'] as Map?)?.cast<String, dynamic>() ?? const {},
-        ),
-        newText: json['newText']?.toString() ?? '',
-      );
+    range: LspRange.fromJson(
+      (json['range'] as Map?)?.cast<String, dynamic>() ?? const {},
+    ),
+    newText: json['newText']?.toString() ?? '',
+  );
 }
 
 /// A set of edits spanning one or more files, as returned by rename and code
@@ -406,9 +400,7 @@ String applyTextEdits(String text, List<LspTextEdit> edits) {
 
 /// `file://` URI for a workspace-relative path.
 String pathToUri(String workspace, String relative) {
-  final root = Uri.file(
-    workspace.endsWith('/') ? workspace : '$workspace/',
-  );
+  final root = Uri.file(workspace.endsWith('/') ? workspace : '$workspace/');
   return root.resolve(relative.replaceAll('\\', '/')).toString();
 }
 
@@ -418,8 +410,10 @@ String? uriToPath(String workspace, String uri) {
   final parsed = Uri.tryParse(uri);
   if (parsed == null || parsed.scheme != 'file') return null;
   final filePath = parsed.toFilePath().replaceAll('\\', '/');
-  final root = (workspace.endsWith('/') ? workspace : '$workspace/')
-      .replaceAll('\\', '/');
+  final root = (workspace.endsWith('/') ? workspace : '$workspace/').replaceAll(
+    '\\',
+    '/',
+  );
   if (!filePath.startsWith(root)) return null;
   return filePath.substring(root.length);
 }
@@ -484,16 +478,18 @@ class LspServerConfig {
     return LspServerConfig(
       name: json['name']?.toString() ?? '',
       command: json['command']?.toString() ?? '',
-      args: (json['args'] as List?)?.map((a) => a.toString()).toList() ??
+      args:
+          (json['args'] as List?)?.map((a) => a.toString()).toList() ??
           const [],
-      extensions: (json['extensions'] as List?)
+      extensions:
+          (json['extensions'] as List?)
               ?.map((e) => e.toString().toLowerCase())
               .toList() ??
           const [],
       languageIds: ids,
       initializationOptions:
           (json['initializationOptions'] as Map?)?.cast<String, dynamic>() ??
-              const {},
+          const {},
       enabled: json['enabled'] as bool? ?? true,
     );
   }
@@ -616,7 +612,7 @@ class LspConnection {
 
   /// Handles server-to-client requests; the manager answers the standard ones.
   Future<dynamic> Function(String method, Map<String, dynamic> params)?
-      onRequest;
+  onRequest;
 
   /// Handles notifications such as `textDocument/publishDiagnostics`.
   void Function(String method, Map<String, dynamic> params)? onNotification;
@@ -655,9 +651,7 @@ class LspConnection {
         workingDirectory: directory.isEmpty ? null : directory,
       );
     } catch (error) {
-      throw LspException(
-        'Could not start ${config.command}: $error',
-      );
+      throw LspException('Could not start ${config.command}: $error');
     }
     return LspConnection._(process, config.name);
   }
@@ -683,16 +677,18 @@ class LspConnection {
       final params =
           (message['params'] as Map?)?.cast<String, dynamic>() ?? const {};
       Future.sync(() async {
-        return await onRequest?.call(method, params);
-      }).then((result) {
-        _write({'jsonrpc': '2.0', 'id': id, 'result': result});
-      }).catchError((Object error) {
-        _write({
-          'jsonrpc': '2.0',
-          'id': id,
-          'error': {'code': -32603, 'message': '$error'},
-        });
-      });
+            return await onRequest?.call(method, params);
+          })
+          .then((result) {
+            _write({'jsonrpc': '2.0', 'id': id, 'result': result});
+          })
+          .catchError((Object error) {
+            _write({
+              'jsonrpc': '2.0',
+              'id': id,
+              'error': {'code': -32603, 'message': '$error'},
+            });
+          });
       return;
     }
     if (id is num) {
@@ -737,7 +733,9 @@ class LspConnection {
     Duration timeout = const Duration(seconds: 20),
   ]) {
     if (_closed) {
-      return Future.error(LspException('Language server "$name" is not running.'));
+      return Future.error(
+        LspException('Language server "$name" is not running.'),
+      );
     }
     final id = _nextId++;
     final completer = Completer<dynamic>();
@@ -752,7 +750,9 @@ class LspConnection {
       timeout,
       onTimeout: () {
         _pending.remove(id);
-        throw LspException('$name did not answer $method within ${timeout.inSeconds}s.');
+        throw LspException(
+          '$name did not answer $method within ${timeout.inSeconds}s.',
+        );
       },
     );
   }
@@ -765,25 +765,36 @@ class LspConnection {
     });
   }
 
-  Future<void> dispose({Duration grace = const Duration(milliseconds: 300)}) async {
+  Future<void> dispose({
+    Duration grace = const Duration(milliseconds: 300),
+  }) async {
     if (_closed) return;
     try {
-      process.stdin.add(encodeLspMessage({
-        'jsonrpc': '2.0',
-        'id': _nextId++,
-        'method': 'shutdown',
-      }));
-      process.stdin.add(encodeLspMessage({
-        'jsonrpc': '2.0',
-        'method': 'exit',
-      }));
+      process.stdin.add(
+        encodeLspMessage({
+          'jsonrpc': '2.0',
+          'id': _nextId++,
+          'method': 'shutdown',
+        }),
+      );
+      process.stdin.add(encodeLspMessage({'jsonrpc': '2.0', 'method': 'exit'}));
+      await process.stdin.close();
     } catch (_) {
       // Nothing to say goodbye to.
     }
     _closed = true;
     _failPending('Language server "$name" was shut down.');
-    await Future<void>.delayed(grace);
-    process.kill();
+    // Wait for a cooperative shutdown first, then force-kill and *wait* for
+    // the process to exit. Cancelling the pipes without waiting leaves the
+    // child holding files on Windows after dispose returns.
+    try {
+      await process.exitCode.timeout(grace);
+    } on TimeoutException {
+      process.kill();
+      try {
+        await process.exitCode.timeout(const Duration(seconds: 3));
+      } catch (_) {}
+    }
     await _stdout.cancel();
     await _stderr.cancel();
   }
@@ -838,9 +849,7 @@ class LspClient {
     };
     connection.onNotification = onNotification;
 
-    final rootUri = Uri.file(
-      root.endsWith('/') ? root : '$root/',
-    ).toString();
+    final rootUri = Uri.file(root.endsWith('/') ? root : '$root/').toString();
     final result = await connection.request('initialize', {
       'processId': pid,
       'clientInfo': {'name': 'antigravity-flutter', 'version': kAppVersion},
@@ -882,7 +891,9 @@ class LspClient {
     }, const Duration(seconds: 30));
 
     connection.notify('initialized', {});
-    final map = result is Map ? result.cast<String, dynamic>() : const <String, dynamic>{};
+    final map = result is Map
+        ? result.cast<String, dynamic>()
+        : const <String, dynamic>{};
     return LspClient._(
       connection: connection,
       config: config,
@@ -897,26 +908,19 @@ class LspClient {
   bool supports(String feature) => capabilities.containsKey(feature);
 
   Map<String, dynamic> _textDocument(String path) => {
-        'uri': pathToUri(root, path),
-        'languageId': config.languageIdFor(path),
-      };
+    'uri': pathToUri(root, path),
+    'languageId': config.languageIdFor(path),
+  };
 
   void didOpen(String path, String text) {
     connection.notify('textDocument/didOpen', {
-      'textDocument': {
-        ..._textDocument(path),
-        'version': 1,
-        'text': text,
-      },
+      'textDocument': {..._textDocument(path), 'version': 1, 'text': text},
     });
   }
 
   void didChange(String path, String text, int version) {
     connection.notify('textDocument/didChange', {
-      'textDocument': {
-        ..._textDocument(path),
-        'version': version,
-      },
+      'textDocument': {..._textDocument(path), 'version': version},
       'contentChanges': [
         {'text': text},
       ],
@@ -936,7 +940,10 @@ class LspClient {
     });
   }
 
-  Future<List<LspCompletion>> complete(String path, LspPosition position) async {
+  Future<List<LspCompletion>> complete(
+    String path,
+    LspPosition position,
+  ) async {
     if (!supports('completionProvider')) return const [];
     final result = await connection.request('textDocument/completion', {
       'textDocument': _textDocument(path),
@@ -968,7 +975,10 @@ class LspClient {
     return _renderMarkup(result['contents']);
   }
 
-  Future<List<LspLocation>> definition(String path, LspPosition position) async {
+  Future<List<LspLocation>> definition(
+    String path,
+    LspPosition position,
+  ) async {
     if (!supports('definitionProvider')) return const [];
     final result = await connection.request('textDocument/definition', {
       'textDocument': _textDocument(path),
@@ -1009,7 +1019,8 @@ class LspClient {
         if (location is Map) {
           // Flat SymbolInformation: location carries uri and range.
           uri = location['uri']?.toString() ?? uri;
-          range = (location['range'] as Map?)?.cast<String, dynamic>() ?? const {};
+          range =
+              (location['range'] as Map?)?.cast<String, dynamic>() ?? const {};
         } else {
           final selection = symbol['selectionRange'] ?? symbol['range'];
           range = (selection as Map?)?.cast<String, dynamic>() ?? const {};
@@ -1018,10 +1029,7 @@ class LspClient {
           LspSymbol(
             name: name,
             depth: depth,
-            location: LspLocation(
-              uri: uri,
-              range: LspRange.fromJson(range),
-            ),
+            location: LspLocation(uri: uri, range: LspRange.fromJson(range)),
           ),
         );
         final children = symbol['children'];
@@ -1042,10 +1050,7 @@ class LspClient {
     if (!supports('documentFormattingProvider')) return null;
     final result = await connection.request('textDocument/formatting', {
       'textDocument': _textDocument(path),
-      'options': {
-        'tabSize': tabSize,
-        'insertSpaces': spaces,
-      },
+      'options': {'tabSize': tabSize, 'insertSpaces': spaces},
     });
     if (result is! List || result.isEmpty) return null;
     final edits = <LspTextEdit>[];
@@ -1081,7 +1086,9 @@ class LspClient {
       'textDocument': _textDocument(path),
       'range': range.toJson(),
       'context': {
-        'diagnostics': [for (final diagnostic in diagnostics) diagnostic.toJson()],
+        'diagnostics': [
+          for (final diagnostic in diagnostics) diagnostic.toJson(),
+        ],
         'triggerKind': 1,
       },
     });
@@ -1145,7 +1152,9 @@ class LspClient {
   }
 
   static String _basename(String path) {
-    final normalized = path.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+    final normalized = path
+        .replaceAll('\\', '/')
+        .replaceAll(RegExp(r'/+$'), '');
     final slash = normalized.lastIndexOf('/');
     return slash < 0 ? normalized : normalized.substring(slash + 1);
   }
@@ -1181,7 +1190,7 @@ class LspManager {
   void Function(String server, String reason)? onServerExit;
 
   LspManager({List<LspServerConfig>? servers})
-      : configs = servers ?? kDefaultLspServers;
+    : configs = servers ?? kDefaultLspServers;
 
   bool get hasServers => configs.any((config) => config.isValid);
 
@@ -1202,10 +1211,8 @@ class LspManager {
   List<LspDiagnostic> diagnosticsFor(String path) =>
       diagnostics[path] ?? const [];
 
-  int get errorCount => diagnostics.values
-      .expand((list) => list)
-      .where((d) => d.isError)
-      .length;
+  int get errorCount =>
+      diagnostics.values.expand((list) => list).where((d) => d.isError).length;
 
   int get warningCount => diagnostics.values
       .expand((list) => list)
@@ -1264,8 +1271,9 @@ class LspManager {
     final count = withinWindow ? (_crashCounts[config.name] ?? 1) + 1 : 1;
     _crashCounts[config.name] = count;
     _lastCrash[config.name] = now;
-    final hasOpenDocs =
-        _open.any((path) => configFor(path)?.name == config.name);
+    final hasOpenDocs = _open.any(
+      (path) => configFor(path)?.name == config.name,
+    );
     if (count == 1 && hasOpenDocs) {
       // The next request starts a fresh process and reopens its document.
       _failures[config.name] = 'crashed: $reason (restarted once)';
@@ -1336,7 +1344,11 @@ class LspManager {
     if (diagnostics.remove(path) != null) onDiagnostics?.call(path);
   }
 
-  Future<LspCompletionResult> completions(String path, int offset, String text) async {
+  Future<LspCompletionResult> completions(
+    String path,
+    int offset,
+    String text,
+  ) async {
     final client = await clientFor(path);
     if (client == null) return const LspCompletionResult();
     try {
@@ -1365,7 +1377,11 @@ class LspManager {
     }
   }
 
-  Future<List<LspLocation>> definition(String path, int offset, String text) async {
+  Future<List<LspLocation>> definition(
+    String path,
+    int offset,
+    String text,
+  ) async {
     final client = await clientFor(path);
     if (client == null) return const [];
     try {
@@ -1421,11 +1437,16 @@ class LspManager {
     String newName,
   ) async {
     final client = await clientFor(path);
-    if (client == null) return (edit: const LspWorkspaceEdit(), error: '', server: '');
+    if (client == null) {
+      return (edit: const LspWorkspaceEdit(), error: '', server: '');
+    }
     try {
       await open(path, text);
-      final edit =
-          await client.rename(path, positionOfOffset(text, offset), newName);
+      final edit = await client.rename(
+        path,
+        positionOfOffset(text, offset),
+        newName,
+      );
       return (edit: edit, error: '', server: client.config.name);
     } catch (error) {
       return (
@@ -1439,12 +1460,7 @@ class LspManager {
   /// Quick fixes and refactors for [range]; diagnostics from the cache are sent
   /// along so fixes can attach to a specific warning.
   Future<({List<LspCodeAction> actions, String error, String server})>
-      codeActions(
-    String path,
-    int offset,
-    String text, {
-    int? endOffset,
-  }) async {
+  codeActions(String path, int offset, String text, {int? endOffset}) async {
     final client = await clientFor(path);
     if (client == null) {
       return (actions: const <LspCodeAction>[], error: '', server: '');
@@ -1614,8 +1630,9 @@ String formatDiagnosticsReport(
 }) {
   if (diagnostics.isEmpty) return '';
   final errors = diagnostics.where((d) => d.isError).length;
-  final warnings =
-      diagnostics.where((d) => d.severity == LspSeverity.warning).length;
+  final warnings = diagnostics
+      .where((d) => d.severity == LspSeverity.warning)
+      .length;
   final counts = [
     if (errors > 0) '$errors error${errors == 1 ? '' : 's'}',
     if (warnings > 0) '$warnings warning${warnings == 1 ? '' : 's'}',
@@ -1623,7 +1640,8 @@ String formatDiagnosticsReport(
       '${diagnostics.length} notice${diagnostics.length == 1 ? '' : 's'}',
   ].join(', ');
   final lines = <String>['The language server reports $counts in $path:'];
-  final sorted = [...diagnostics]..sort((a, b) {
+  final sorted = [...diagnostics]
+    ..sort((a, b) {
       final line = a.line.compareTo(b.line);
       return line != 0 ? line : a.column.compareTo(b.column);
     });

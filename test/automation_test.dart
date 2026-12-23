@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antigravity_flutter/core/state/automation_hub.dart';
 import 'package:antigravity_flutter/core/services/browser.dart';
 import 'package:antigravity_flutter/core/services/computer.dart';
 import 'package:antigravity_flutter/core/services/flags.dart';
@@ -12,6 +11,7 @@ import 'package:antigravity_flutter/core/services/memory.dart';
 import 'package:antigravity_flutter/core/services/permissions.dart';
 import 'package:antigravity_flutter/core/services/schedules.dart';
 import 'package:antigravity_flutter/core/services/tools.dart';
+import 'package:antigravity_flutter/core/state/automation_hub.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeCdp implements CdpTransport {
@@ -77,8 +77,14 @@ void main() {
     });
 
     test('scopeForTool maps tools to stable scopes', () {
-      expect(scopeForTool('write_file', {'path': 'a/b.txt'}), 'fs.write:a/b.txt');
-      expect(scopeForTool('run_command', {'command': 'git status'}), 'command:git');
+      expect(
+        scopeForTool('write_file', {'path': 'a/b.txt'}),
+        'fs.write:a/b.txt',
+      );
+      expect(
+        scopeForTool('run_command', {'command': 'git status'}),
+        'command:git',
+      );
       expect(scopeForTool('mcp__github__issues', {}), 'mcp:github');
       expect(scopeForTool('browser_click', {}), 'browser');
     });
@@ -88,11 +94,16 @@ void main() {
     test('create, due, recurring advance, cancel', () {
       final store = ScheduleStore();
       final past = DateTime.now().toUtc().subtract(const Duration(minutes: 1));
-      final item = store.add(prompt: 'run tests', when: past, recurrence: 'daily');
+      final item = store.add(
+        prompt: 'run tests',
+        when: past,
+        recurrence: 'daily',
+      );
       expect(store.due(), hasLength(1));
 
-      final next = item.advance(DateTime.now().toUtc());
-      expect(next.difference(DateTime.now().toUtc()).inHours, 23);
+      final now = DateTime.now().toUtc();
+      final next = item.advance(now);
+      expect(next.difference(now), const Duration(days: 1));
 
       final future = store.add(
         prompt: 'later',
@@ -134,8 +145,7 @@ void main() {
 
     test('recall is scoped to the project, plus global notes', () {
       final store = MemoryStore();
-      store.add('Project A uses a Makefile test target.',
-          project: '/work/a');
+      store.add('Project A uses a Makefile test target.', project: '/work/a');
       store.add('Project B uses pnpm workspaces.', project: '/work/b');
       store.add('The user prefers concise answers.', scope: 'user');
       store.add('Legacy note from before scoping existed.');
@@ -153,8 +163,10 @@ void main() {
 
       final globalOnly = store.search('pnpm', project: '/work/c');
       expect(globalOnly, isEmpty);
-      expect(store.render('makefile', project: '/work/a'),
-          contains('Makefile'));
+      expect(
+        store.render('makefile', project: '/work/a'),
+        contains('Makefile'),
+      );
       expect(store.render('makefile', project: '/work/b'), isEmpty);
     });
 
@@ -183,7 +195,11 @@ void main() {
   group('inbox', () {
     test('unread count, mark read, remove', () {
       final store = InboxStore();
-      final item = store.add(title: 'Done', body: 'build finished', kind: 'result');
+      final item = store.add(
+        title: 'Done',
+        body: 'build finished',
+        kind: 'result',
+      );
       expect(store.unread, 1);
       store.markRead(item.id);
       expect(store.unread, 0);
@@ -235,10 +251,11 @@ void main() {}
       addTearDown(() => dir.delete(recursive: true));
       await File('${dir.path}/a.txt').writeAsString('one\ntwo\nthree\n');
       final runner = ToolRunner(dir.path);
-      final result = await runner.run(
-        'view_file',
-        {'path': 'a.txt', 'start_line': 2, 'end_line': 3},
-      );
+      final result = await runner.run('view_file', {
+        'path': 'a.txt',
+        'start_line': 2,
+        'end_line': 3,
+      });
       expect(result.failed, isFalse);
       expect(result.output, '2: two\n3: three');
     });
@@ -246,18 +263,21 @@ void main() {}
     test('code_action organize_imports rewrites the file', () async {
       final dir = await Directory.systemTemp.createTemp('agy-tools');
       addTearDown(() => dir.delete(recursive: true));
-      await File('${dir.path}/a.dart').writeAsString(
-        "import 'z.dart';\nimport 'a.dart';\n\nvoid main() {}\n",
-      );
+      await File(
+        '${dir.path}/a.dart',
+      ).writeAsString("import 'z.dart';\nimport 'a.dart';\n\nvoid main() {}\n");
       final runner = ToolRunner(dir.path);
-      final result = await runner.run(
-        'code_action',
-        {'path': 'a.dart', 'action': 'organize_imports'},
-      );
+      final result = await runner.run('code_action', {
+        'path': 'a.dart',
+        'action': 'organize_imports',
+      });
       expect(result.failed, isFalse);
       expect(result.diff, isNotNull);
       final text = await File('${dir.path}/a.dart').readAsString();
-      expect(text.indexOf("import 'a.dart'"), lessThan(text.indexOf("import 'z.dart'")));
+      expect(
+        text.indexOf("import 'a.dart'"),
+        lessThan(text.indexOf("import 'z.dart'")),
+      );
     });
   });
 
@@ -347,7 +367,9 @@ void main() {}
           case 'Target.getTargets':
             cdp.reply(message, {'targetInfos': pages});
           case 'Target.attachToTarget':
-            cdp.reply(message, {'sessionId': 's-${message['params']['targetId']}'});
+            cdp.reply(message, {
+              'sessionId': 's-${message['params']['targetId']}',
+            });
           case 'Target.createTarget':
             created += 1;
             pages.add({
@@ -384,7 +406,10 @@ void main() {}
       expect(session.targetId, 'tab-7');
 
       await session.closeTab('tab-7');
-      expect(cdp.commands('Target.closeTarget').single['params']['targetId'], 'tab-7');
+      expect(
+        cdp.commands('Target.closeTarget').single['params']['targetId'],
+        'tab-7',
+      );
 
       await expectLater(
         session.selectTab('missing'),
@@ -404,7 +429,9 @@ void main() {}
           case 'Target.attachToTarget':
             cdp.reply(message, {'sessionId': 'session-1'});
           case 'DOM.getDocument':
-            cdp.reply(message, {'root': {'nodeId': 1}});
+            cdp.reply(message, {
+              'root': {'nodeId': 1},
+            });
           case 'DOM.querySelector':
             cdp.reply(message, {'nodeId': 7});
           default:
@@ -430,15 +457,16 @@ void main() {}
 
       await session.setDownloadDir('${dir.path}/downloads');
       expect(
-        cdp.commands('Browser.setDownloadBehavior').single['params']['downloadPath'],
+        cdp
+            .commands('Browser.setDownloadBehavior')
+            .single['params']['downloadPath'],
         '${dir.path}/downloads',
       );
 
       await session.uploadFiles('input[type=file]', [upload.path]);
-      expect(
-        cdp.commands('DOM.setFileInputFiles').single['params']['files'],
-        [upload.path],
-      );
+      expect(cdp.commands('DOM.setFileInputFiles').single['params']['files'], [
+        upload.path,
+      ]);
 
       await expectLater(
         session.uploadFiles('input', ['${dir.path}/missing.txt']),
@@ -447,63 +475,63 @@ void main() {}
     });
   });
 
-    test('hover, scroll, wait, select and network capture', () async {
-      final cdp = FakeCdp();
-      cdp.respond = (message) {
-        switch (message['method']) {
-          case 'Target.createTarget':
-            cdp.reply(message, {'targetId': 'tab-1'});
-          case 'Target.attachToTarget':
-            cdp.reply(message, {'sessionId': 'session-1'});
-          case 'Runtime.evaluate':
-            final expression = message['params']['expression'] as String;
-            String value = 'true';
-            if (expression.contains('#missing')) {
-              value = 'null';
-            } else if (expression.contains('getBoundingClientRect')) {
-              value = '{"x":10,"y":20}';
-            } else if (expression.contains('el.value =')) {
-              value = 'chosen';
-            }
-            cdp.reply(message, {
-              'result': {'type': 'string', 'value': value},
-            });
-          default:
-            cdp.reply(message);
-        }
-      };
-      final session = BrowserSession(cdp, const BrowserConfig());
-      await session.attach();
+  test('hover, scroll, wait, select and network capture', () async {
+    final cdp = FakeCdp();
+    cdp.respond = (message) {
+      switch (message['method']) {
+        case 'Target.createTarget':
+          cdp.reply(message, {'targetId': 'tab-1'});
+        case 'Target.attachToTarget':
+          cdp.reply(message, {'sessionId': 'session-1'});
+        case 'Runtime.evaluate':
+          final expression = message['params']['expression'] as String;
+          String value = 'true';
+          if (expression.contains('#missing')) {
+            value = 'null';
+          } else if (expression.contains('getBoundingClientRect')) {
+            value = '{"x":10,"y":20}';
+          } else if (expression.contains('el.value =')) {
+            value = 'chosen';
+          }
+          cdp.reply(message, {
+            'result': {'type': 'string', 'value': value},
+          });
+        default:
+          cdp.reply(message);
+      }
+    };
+    final session = BrowserSession(cdp, const BrowserConfig());
+    await session.attach();
 
-      await session.hover('#menu');
-      expect(
-        cdp.commands('Input.dispatchMouseEvent').single['params']['type'],
-        'mouseMoved',
-      );
-      await session.scroll(deltaY: 300);
-      expect(
-        cdp.commands('Runtime.evaluate').last['params']['expression'],
-        contains('300'),
-      );
-      expect(await session.waitFor(selector: '#ready'), contains('#ready'));
-      expect(await session.selectOption('select', 'chosen'), 'chosen');
+    await session.hover('#menu');
+    expect(
+      cdp.commands('Input.dispatchMouseEvent').single['params']['type'],
+      'mouseMoved',
+    );
+    await session.scroll(deltaY: 300);
+    expect(
+      cdp.commands('Runtime.evaluate').last['params']['expression'],
+      contains('300'),
+    );
+    expect(await session.waitFor(selector: '#ready'), contains('#ready'));
+    expect(await session.selectOption('select', 'chosen'), 'chosen');
 
-      cdp.event('Network.requestWillBeSent', {
-        'requestId': 'r1',
-        'type': 'Fetch',
-        'request': {'method': 'GET', 'url': 'https://api.test/data'},
-      });
-      cdp.event('Network.responseReceived', {
-        'requestId': 'r1',
-        'response': {'status': 200, 'mimeType': 'application/json'},
-      });
-      expect(session.networkText(), contains('200 GET https://api.test/data'));
-
-      await expectLater(
-        session.hover('#missing'),
-        throwsA(isA<BrowserException>()),
-      );
+    cdp.event('Network.requestWillBeSent', {
+      'requestId': 'r1',
+      'type': 'Fetch',
+      'request': {'method': 'GET', 'url': 'https://api.test/data'},
     });
+    cdp.event('Network.responseReceived', {
+      'requestId': 'r1',
+      'response': {'status': 200, 'mimeType': 'application/json'},
+    });
+    expect(session.networkText(), contains('200 GET https://api.test/data'));
+
+    await expectLater(
+      session.hover('#missing'),
+      throwsA(isA<BrowserException>()),
+    );
+  });
 
   group('hooks', () {
     test('parse, match and block on failure', () async {
@@ -524,7 +552,13 @@ void main() {}
       final runner = HookRunner(dir.path);
       final hooks = await runner.load();
       expect(hooks, hasLength(3));
-      expect(hooks.where((h) => h.event == 'after_tool').single.appliesTo('write_file'), isTrue);
+      expect(
+        hooks
+            .where((h) => h.event == 'after_tool')
+            .single
+            .appliesTo('write_file'),
+        isTrue,
+      );
 
       final before = await runner.run(hooks, 'before_tool', 'run_command');
       expect(before, isNotNull);
@@ -540,113 +574,113 @@ void main() {}
     });
   });
 
-    test('live view: screenshot bytes, viewport and click at', () async {
-      final cdp = FakeCdp();
-      cdp.respond = (message) {
-        switch (message['method']) {
-          case 'Target.createTarget':
-            cdp.reply(message, {'targetId': 'tab-1'});
-          case 'Target.attachToTarget':
-            cdp.reply(message, {'sessionId': 'session-1'});
-          case 'Page.captureScreenshot':
-            cdp.reply(message, {'data': base64Encode(utf8.encode('png!'))});
-          case 'Page.getLayoutMetrics':
-            cdp.reply(message, {
-              'cssVisualViewport': {'clientWidth': 1000, 'clientHeight': 700},
-            });
-          case 'Runtime.evaluate':
-            cdp.reply(message, {
-              'result': {'type': 'string', 'value': 'https://example.com/a'},
-            });
-          default:
-            cdp.reply(message);
-        }
-      };
-      final session = BrowserSession(cdp, const BrowserConfig());
-      await session.attach();
-
-      expect(utf8.decode(await session.screenshotBytes()), 'png!');
-      expect(
-        cdp.commands('Page.captureScreenshot').single['params']['format'],
-        'png',
-      );
-      expect(await session.currentUrl(), 'https://example.com/a');
-
-      final viewport = await session.viewportSize();
-      expect(viewport.width, 1000);
-      expect(viewport.height, 700);
-
-      await session.clickAt(12.5, 34.5);
-      final clicks = cdp.commands('Input.dispatchMouseEvent');
-      expect(clicks.map((c) => c['params']['type']), [
-        'mousePressed',
-        'mouseReleased',
-      ]);
-      expect(clicks.first['params']['x'], 12.5);
-      expect(clicks.first['params']['y'], 34.5);
-    });
-
-    test('url policy blocks non-web schemes and normalizes hosts', () async {
-      expect(BrowserUrlPolicy.allows('https://example.com/a'), isTrue);
-      expect(BrowserUrlPolicy.allows('http://localhost:3000'), isTrue);
-      expect(BrowserUrlPolicy.allows('example.com/docs'), isTrue);
-      expect(BrowserUrlPolicy.allows('about:blank'), isTrue);
-      expect(BrowserUrlPolicy.allows('file:///etc/passwd'), isFalse);
-      expect(BrowserUrlPolicy.allows('chrome://settings'), isFalse);
-      expect(BrowserUrlPolicy.allows('javascript:alert(1)'), isFalse);
-      expect(BrowserUrlPolicy.allows('data:text/html,hi'), isFalse);
-      expect(BrowserUrlPolicy.allows('   '), isFalse);
-      expect(BrowserUrlPolicy.rejectReason('ftp://x'), contains('http'));
-
-      expect(BrowserUrlPolicy.normalize('example.com'), 'https://example.com');
-      expect(BrowserUrlPolicy.normalize('  '), 'about:blank');
-      expect(
-        BrowserUrlPolicy.normalize('https://example.com/a?b=1'),
-        'https://example.com/a?b=1',
-      );
-
-      final cdp = FakeCdp();
-      cdp.respond = (message) {
-        if (message['method'] == 'Target.createTarget') {
+  test('live view: screenshot bytes, viewport and click at', () async {
+    final cdp = FakeCdp();
+    cdp.respond = (message) {
+      switch (message['method']) {
+        case 'Target.createTarget':
           cdp.reply(message, {'targetId': 'tab-1'});
-        } else if (message['method'] == 'Target.attachToTarget') {
+        case 'Target.attachToTarget':
           cdp.reply(message, {'sessionId': 'session-1'});
-        } else {
+        case 'Page.captureScreenshot':
+          cdp.reply(message, {'data': base64Encode(utf8.encode('png!'))});
+        case 'Page.getLayoutMetrics':
+          cdp.reply(message, {
+            'cssVisualViewport': {'clientWidth': 1000, 'clientHeight': 700},
+          });
+        case 'Runtime.evaluate':
+          cdp.reply(message, {
+            'result': {'type': 'string', 'value': 'https://example.com/a'},
+          });
+        default:
           cdp.reply(message);
-        }
-      };
-      final session = BrowserSession(cdp, const BrowserConfig());
-      await session.attach();
-      await expectLater(
-        session.navigate('file:///etc/passwd'),
-        throwsA(isA<BrowserException>()),
-      );
-      expect(cdp.commands('Page.navigate'), isEmpty);
-      await expectLater(
-        session.newTab('chrome://version'),
-        throwsA(isA<BrowserException>()),
-      );
-    });
+      }
+    };
+    final session = BrowserSession(cdp, const BrowserConfig());
+    await session.attach();
+
+    expect(utf8.decode(await session.screenshotBytes()), 'png!');
+    expect(
+      cdp.commands('Page.captureScreenshot').single['params']['format'],
+      'png',
+    );
+    expect(await session.currentUrl(), 'https://example.com/a');
+
+    final viewport = await session.viewportSize();
+    expect(viewport.width, 1000);
+    expect(viewport.height, 700);
+
+    await session.clickAt(12.5, 34.5);
+    final clicks = cdp.commands('Input.dispatchMouseEvent');
+    expect(clicks.map((c) => c['params']['type']), [
+      'mousePressed',
+      'mouseReleased',
+    ]);
+    expect(clicks.first['params']['x'], 12.5);
+    expect(clicks.first['params']['y'], 34.5);
+  });
+
+  test('url policy blocks non-web schemes and normalizes hosts', () async {
+    expect(BrowserUrlPolicy.allows('https://example.com/a'), isTrue);
+    expect(BrowserUrlPolicy.allows('http://localhost:3000'), isTrue);
+    expect(BrowserUrlPolicy.allows('example.com/docs'), isTrue);
+    expect(BrowserUrlPolicy.allows('about:blank'), isTrue);
+    expect(BrowserUrlPolicy.allows('file:///etc/passwd'), isFalse);
+    expect(BrowserUrlPolicy.allows('chrome://settings'), isFalse);
+    expect(BrowserUrlPolicy.allows('javascript:alert(1)'), isFalse);
+    expect(BrowserUrlPolicy.allows('data:text/html,hi'), isFalse);
+    expect(BrowserUrlPolicy.allows('   '), isFalse);
+    expect(BrowserUrlPolicy.rejectReason('ftp://x'), contains('http'));
+
+    expect(BrowserUrlPolicy.normalize('example.com'), 'https://example.com');
+    expect(BrowserUrlPolicy.normalize('  '), 'about:blank');
+    expect(
+      BrowserUrlPolicy.normalize('https://example.com/a?b=1'),
+      'https://example.com/a?b=1',
+    );
+
+    final cdp = FakeCdp();
+    cdp.respond = (message) {
+      if (message['method'] == 'Target.createTarget') {
+        cdp.reply(message, {'targetId': 'tab-1'});
+      } else if (message['method'] == 'Target.attachToTarget') {
+        cdp.reply(message, {'sessionId': 'session-1'});
+      } else {
+        cdp.reply(message);
+      }
+    };
+    final session = BrowserSession(cdp, const BrowserConfig());
+    await session.attach();
+    await expectLater(
+      session.navigate('file:///etc/passwd'),
+      throwsA(isA<BrowserException>()),
+    );
+    expect(cdp.commands('Page.navigate'), isEmpty);
+    await expectLater(
+      session.newTab('chrome://version'),
+      throwsA(isA<BrowserException>()),
+    );
+  });
 
   test('screen geometry parses each platform and maps preview clicks', () {
     expect(ScreenGeometry.parseDisplayGeometry('1920 1080'), (
       width: 1920,
-      height: 1080
+      height: 1080,
     ));
     expect(ScreenGeometry.parseDisplayGeometry('  3840\t2160\n'), (
       width: 3840,
-      height: 2160
+      height: 2160,
     ));
     expect(ScreenGeometry.parseDisplayGeometry('not a size'), isNull);
     expect(ScreenGeometry.parseDisplayGeometry('0 0'), isNull);
 
     expect(ScreenGeometry.parseDesktopBounds('0, 0, 1440, 900'), (
       width: 1440,
-      height: 900
+      height: 900,
     ));
     expect(ScreenGeometry.parseDesktopBounds('-100, -50, 1820, 1030'), (
       width: 1920,
-      height: 1080
+      height: 1080,
     ));
     expect(ScreenGeometry.parseDesktopBounds('1440, 900'), isNull);
 
@@ -666,11 +700,7 @@ void main() {}
     expect(bottomRight, (x: 1919, y: 1079));
 
     expect(
-      ScreenGeometry.toScreen(
-        (x: 10, y: 10),
-        (width: 0, height: 0),
-        screen,
-      ),
+      ScreenGeometry.toScreen((x: 10, y: 10), (width: 0, height: 0), screen),
       (x: 0, y: 0),
     );
   });

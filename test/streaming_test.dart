@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:antigravity_flutter/core/services/llm.dart';
 import 'package:antigravity_flutter/core/state/automation_hub.dart';
-import 'package:antigravity_flutter/core/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A tiny scripted HTTP server: each request pops the next response body and
@@ -26,8 +26,9 @@ class MockServer {
         return;
       }
       final next = _responses.removeAt(0);
-      request.response.headers.contentType =
-          ContentType.parse(next.contentType);
+      request.response.headers.contentType = ContentType.parse(
+        next.contentType,
+      );
       request.response.statusCode = next.status;
       request.response.write(next.body);
       await request.response.close();
@@ -67,28 +68,28 @@ const openAiModel = ModelInfo(
 );
 
 List<ChatMessage> history() => [
-      ChatMessage(id: 'u1', role: ChatRole.user, text: 'read a.txt'),
-      ChatMessage(
-        id: 'a1',
-        role: ChatRole.assistant,
-        text: 'Sure.',
-        toolCalls: [
-          ToolCallRecord(
-            id: 't1',
-            name: 'read_file',
-            args: {'path': 'a.txt'},
-            output: 'hello',
-            status: ToolStatus.done,
-          ),
-        ],
+  ChatMessage(id: 'u1', role: ChatRole.user, text: 'read a.txt'),
+  ChatMessage(
+    id: 'a1',
+    role: ChatRole.assistant,
+    text: 'Sure.',
+    toolCalls: [
+      ToolCallRecord(
+        id: 't1',
+        name: 'read_file',
+        args: {'path': 'a.txt'},
+        output: 'hello',
+        status: ToolStatus.done,
       ),
-      ChatMessage(
-        id: 't2',
-        role: ChatRole.tool,
-        toolName: 'read_file',
-        text: 'hello',
-      ),
-    ];
+    ],
+  ),
+  ChatMessage(
+    id: 't2',
+    role: ChatRole.tool,
+    toolName: 'read_file',
+    text: 'hello',
+  ),
+];
 
 void main() {
   group('GeminiClient', () {
@@ -102,8 +103,10 @@ void main() {
         ),
       ]);
 
-      final client =
-          GeminiClient(apiKey: 'k', endpoint: Uri.parse(server.baseUrl));
+      final client = GeminiClient(
+        apiKey: 'k',
+        endpoint: Uri.parse(server.baseUrl),
+      );
       final events = await client
           .stream(
             model: model,
@@ -113,8 +116,10 @@ void main() {
           )
           .toList();
 
-      final thinking =
-          events.whereType<LlmThinking>().map((e) => e.text).join();
+      final thinking = events
+          .whereType<LlmThinking>()
+          .map((e) => e.text)
+          .join();
       final text = events.whereType<LlmText>().map((e) => e.text).join();
       final call = events.whereType<LlmToolCall>().single;
       final done = events.whereType<LlmDone>().single;
@@ -127,19 +132,27 @@ void main() {
 
       // Request shape: SSE endpoint, api key header, tools + system prompt.
       expect(
-          server.paths.single, contains('gemini-test:streamGenerateContent'));
+        server.paths.single,
+        contains('gemini-test:streamGenerateContent'),
+      );
       final sent = jsonDecode(server.bodies.single) as Map<String, dynamic>;
       expect(sent['systemInstruction']['parts'][0]['text'], 'be useful');
-      expect((sent['tools'] as List).single['functionDeclarations'],
-          hasLength(kToolSpecs.length));
+      expect(
+        (sent['tools'] as List).single['functionDeclarations'],
+        hasLength(kToolSpecs.length),
+      );
       final contents = sent['contents'] as List;
       expect(contents.first['role'], 'user');
       expect(contents[1]['role'], 'model');
       expect(
-          contents[1]['parts'][0]['text'], contains('[tool call] read_file'));
+        contents[1]['parts'][0]['text'],
+        contains('[tool call] read_file'),
+      );
       expect(contents.last['role'], 'user');
-      expect(contents.last['parts'][0]['text'],
-          contains('Tool result (read_file)'));
+      expect(
+        contents.last['parts'][0]['text'],
+        contains('Tool result (read_file)'),
+      );
       expect(server.headers.single, contains('k'));
 
       await server.close();
@@ -155,8 +168,10 @@ void main() {
           'data: {"candidates":[{"content":{"parts":[{"text":"ok"}]},"finishReason":"STOP"}]}\n\n',
         ),
       ]);
-      final client =
-          GeminiClient(apiKey: 'k', endpoint: Uri.parse(server.baseUrl));
+      final client = GeminiClient(
+        apiKey: 'k',
+        endpoint: Uri.parse(server.baseUrl),
+      );
       await client
           .stream(
             model: model,
@@ -191,28 +206,40 @@ void main() {
       final server = await MockServer.start([
         json('{"error":{"message":"API key not valid"}}', 400),
       ]);
-      final client =
-          GeminiClient(apiKey: 'bad', endpoint: Uri.parse(server.baseUrl));
-      final events = await client.stream(
-          model: model,
-          history: history(),
-          systemPrompt: '',
-          tools: const []).toList();
+      final client = GeminiClient(
+        apiKey: 'bad',
+        endpoint: Uri.parse(server.baseUrl),
+      );
+      final events = await client
+          .stream(
+            model: model,
+            history: history(),
+            systemPrompt: '',
+            tools: const [],
+          )
+          .toList();
       expect(events.single, isA<LlmFailure>());
       expect(
-          (events.single as LlmFailure).message, contains('API key not valid'));
+        (events.single as LlmFailure).message,
+        contains('API key not valid'),
+      );
       await server.close();
     });
 
     test('fails fast without a key', () async {
       final client = GeminiClient(apiKey: '');
-      final events = await client.stream(
-          model: model,
-          history: history(),
-          systemPrompt: '',
-          tools: const []).toList();
+      final events = await client
+          .stream(
+            model: model,
+            history: history(),
+            systemPrompt: '',
+            tools: const [],
+          )
+          .toList();
       expect(
-          (events.single as LlmFailure).message, contains('No Gemini API key'));
+        (events.single as LlmFailure).message,
+        contains('No Gemini API key'),
+      );
     });
 
     test('lists models, keeping generateContent entries', () async {
@@ -226,8 +253,10 @@ void main() {
           200,
         ),
       ]);
-      final client =
-          GeminiClient(apiKey: 'k', endpoint: Uri.parse(server.baseUrl));
+      final client = GeminiClient(
+        apiKey: 'k',
+        endpoint: Uri.parse(server.baseUrl),
+      );
       final models = await client.listModels(model);
       expect(models.single.modelId, 'gemini-test');
       expect(models.single.contextTokens, 1000);
@@ -247,10 +276,7 @@ void main() {
         ),
       ]);
 
-      final client = OpenAiClient(
-        apiKey: 'k',
-        baseUrl: server.baseUrl,
-      );
+      final client = OpenAiClient(apiKey: 'k', baseUrl: server.baseUrl);
       final events = await client
           .stream(
             model: openAiModel,
@@ -260,8 +286,10 @@ void main() {
           )
           .toList();
 
-      expect(events.whereType<LlmText>().map((e) => e.text).join(),
-          'I will read it.');
+      expect(
+        events.whereType<LlmText>().map((e) => e.text).join(),
+        'I will read it.',
+      );
       final call = events.whereType<LlmToolCall>().single;
       expect(call.id, 'call_1');
       expect(call.name, 'read_file');
@@ -276,8 +304,17 @@ void main() {
       expect(messages.first['role'], 'system');
       expect(messages[1]['role'], 'user');
       expect(messages[2]['role'], 'assistant');
-      expect(messages[2]['content'], contains('[tool call] read_file'));
-      expect(messages.last['content'], contains('Tool result'));
+      expect(messages[2]['content'], 'Sure.');
+      final calls = messages[2]['tool_calls'] as List;
+      expect(calls.single['id'], 't1');
+      expect(calls.single['type'], 'function');
+      expect(calls.single['function']['name'], 'read_file');
+      expect(jsonDecode(calls.single['function']['arguments'] as String), {
+        'path': 'a.txt',
+      });
+      expect(messages.last['role'], 'tool');
+      expect(messages.last['tool_call_id'], 't1');
+      expect(messages.last['content'], 'hello');
 
       await server.close();
     });
@@ -334,24 +371,32 @@ void main() {
         json('{"error":{"message":"model not found"}}', 404),
       ]);
       final client = OpenAiClient(apiKey: '', baseUrl: server.baseUrl);
-      final events = await client.stream(
-          model: openAiModel,
-          history: history(),
-          systemPrompt: '',
-          tools: const []).toList();
+      final events = await client
+          .stream(
+            model: openAiModel,
+            history: history(),
+            systemPrompt: '',
+            tools: const [],
+          )
+          .toList();
       expect((events.single as LlmFailure).message, contains('404'));
       expect(
-          (events.single as LlmFailure).message, contains('model not found'));
+        (events.single as LlmFailure).message,
+        contains('model not found'),
+      );
       await server.close();
     });
 
     test('network failures become LlmFailure instead of throwing', () async {
       final client = OpenAiClient(apiKey: '', baseUrl: 'http://127.0.0.1:1/v1');
-      final events = await client.stream(
-          model: openAiModel,
-          history: history(),
-          systemPrompt: '',
-          tools: const []).toList();
+      final events = await client
+          .stream(
+            model: openAiModel,
+            history: history(),
+            systemPrompt: '',
+            tools: const [],
+          )
+          .toList();
       expect(events.single, isA<LlmFailure>());
     });
   });
@@ -366,8 +411,10 @@ void main() {
           '"cachedContentTokenCount":3}}\n\n',
         ),
       ]);
-      final client =
-          GeminiClient(apiKey: 'k', endpoint: Uri.parse(server.baseUrl));
+      final client = GeminiClient(
+        apiKey: 'k',
+        endpoint: Uri.parse(server.baseUrl),
+      );
       final events = await client
           .stream(
             model: model,

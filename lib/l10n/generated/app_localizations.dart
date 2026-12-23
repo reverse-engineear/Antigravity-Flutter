@@ -131,7 +131,7 @@ abstract class AppLocalizations {
   /// No description provided for @emptyGreeting.
   ///
   /// In en, this message translates to:
-  /// **'Hey {name}, what should we build today?'**
+  /// **'Good to see you, {name}. What\'s next?'**
   String emptyGreeting(String name);
 
   /// No description provided for @emptyGreetingReturning.
